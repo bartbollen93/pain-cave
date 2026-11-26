@@ -186,3 +186,38 @@ describe('shortcut hints', () => {
     expect(screen.getByText('Session 2%')).toBeInTheDocument()
   })
 })
+
+describe('steady score row', () => {
+  it('keeps the same layout classes with and without chips and label', () => {
+    const plain = render(<PowerPanel snapshot={base} settings={DEFAULT_SETTINGS} />)
+    const plainClass = part(plain.container, 'figures')?.className
+    plain.unmount()
+    const busy = render(<PowerPanel snapshot={{ ...base, blockOffsetW: 10, sessionPercent: 1 }} settings={DEFAULT_SETTINGS} />)
+    busy.rerender(
+      <PowerPanel
+        snapshot={{ ...base, blockOffsetW: 10, sessionPercent: 1, adjust: { seq: 1, dir: 'up', size: 'block', target: 'target' } }}
+        settings={DEFAULT_SETTINGS}
+      />,
+    )
+    // The label is not tested in flow: it is absolute, and the row reserves its height.
+    expect(part(busy.container, 'figures')?.className).toBe(plainClass)
+    expect(plainClass).toContain('min-h-')
+    const label = part(busy.container, 'intensity-feedback')
+    expect(label).toHaveClass('absolute')
+    expect(label).not.toHaveAttribute('role')
+  })
+
+  it('restarts the highlight on a second tap within the flash time', () => {
+    const { container, rerender } = render(<PowerPanel snapshot={base} settings={DEFAULT_SETTINGS} />)
+    const press = (seq: number) =>
+      rerender(
+        <PowerPanel snapshot={{ ...base, adjust: { seq, dir: 'up', size: 'block', target: 'target' } }} settings={DEFAULT_SETTINGS} />,
+      )
+    press(1)
+    const first = container.querySelector('[data-part="target-value"]')
+    act(() => void vi.advanceTimersByTime(300))
+    press(2)
+    expect(container.querySelector('[data-part="target-value"]')).not.toBe(first)
+    expect(container.querySelector('[data-changed="up"]')).not.toBeNull()
+  })
+})
