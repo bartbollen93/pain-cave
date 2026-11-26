@@ -52,6 +52,17 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* A value the rider just changed with the arrow keys: the accent fades back to the normal colour. */
+@keyframes intensity-flash {
+  from { color: var(--accent); text-shadow: 0 0 14px var(--accent); }
+}
+.intensity-flash {
+  animation: intensity-flash 600ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .intensity-flash { animation: none; }
+}
+
 @keyframes block-pulse {
   0%,
   100% {

@@ -2,6 +2,7 @@ import { powerZone } from '../../metrics/zones'
 import type { RideSnapshot } from '../../ride/controller'
 import type { Settings } from '../../storage/settings'
 import { MarginBar } from './MarginBar'
+import { useAdjustFeedback } from './useAdjustFeedback'
 import { LABEL, ZONE_BG } from './zoneClasses'
 
 type Props = { snapshot: RideSnapshot; settings: Settings }
@@ -15,6 +16,12 @@ export function PowerPanel({ snapshot, settings }: Props) {
   const nextZone = powerZone(next?.targetW != null ? next.targetW / settings.ftp : 0)
   const colour = margin ? VALUE_COLOUR[margin] : 'text-fg'
   // Theme hook: the zone of the shown average, for themes that draw a zone meter.
+  const feedback = useAdjustFeedback(snapshot.adjust, 'target')
+  const feedbackText = feedback.label
+    ? feedback.label.size === 'block'
+      ? `${feedback.label.dir === 'up' ? '+' : '-'}${settings.targetStepW} W`
+      : `${feedback.label.dir === 'up' ? '+' : '-'}${settings.sessionStepPct}% session`
+    : null
   const zone = wattsAvg !== null ? powerZone(wattsAvg / settings.ftp) : undefined
 
   return (
@@ -41,8 +48,26 @@ export function PowerPanel({ snapshot, settings }: Props) {
       {targetW !== null ? (
         <MarginBar watts={margin === null ? null : wattsAvg} targetW={targetW} marginPct={settings.marginPct} />
       ) : null}
-      <div data-part="figures" className="flex gap-10 text-lg text-muted">
-        {targetW !== null ? <Figure label="Target" watts={targetW} /> : null}
+      <div data-part="figures" className="flex flex-wrap items-baseline gap-x-10 gap-y-2 text-lg text-muted">
+        {targetW !== null ? (
+          <span className="whitespace-nowrap">
+            Target{' '}
+            <strong
+              data-part="target-value"
+              data-changed={feedback.flash ?? undefined}
+              className={feedback.flash ? 'font-bold text-fg intensity-flash' : 'font-bold text-fg'}
+            >
+              {targetW} W
+            </strong>
+            {feedbackText ? (
+              <span data-part="intensity-feedback" role="status" className="ml-2 text-base font-semibold text-accent">
+                {feedbackText}
+              </span>
+            ) : null}
+            <Chip part="intensity-block" value={snapshot.blockOffsetW} text={w => `${signed(w)} W`} />
+            <Chip part="intensity-session" value={snapshot.sessionPercent} text={p => `Session ${signed(p)}%`} />
+          </span>
+        ) : null}
         <Figure label="Session avg" watts={snapshot.sessionAvgW} />
         {snapshot.mode === 'erg' && session ? <Figure label="Interval avg" watts={snapshot.intervalAvgW} /> : null}
       </div>
@@ -52,8 +77,23 @@ export function PowerPanel({ snapshot, settings }: Props) {
 
 function Figure({ label, watts }: { label: string; watts: number | null }) {
   return (
-    <span>
+    <span className="whitespace-nowrap">
       {label} <strong className="font-bold text-fg">{watts === null ? '-' : `${watts} W`}</strong>
+    </span>
+  )
+}
+
+const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`)
+
+// An intensity adjustment next to the target: accent when above plan, near when below, nothing at 0.
+function Chip({ part, value, text }: { part: string; value: number | null; text: (n: number) => string }) {
+  if (!value) return null
+  return (
+    <span
+      data-part={part}
+      className={`ml-2 rounded-full bg-panel-raised px-2.5 py-0.5 text-base font-semibold ${value > 0 ? 'text-accent' : 'text-near'}`}
+    >
+      {text(value)}
     </span>
   )
 }

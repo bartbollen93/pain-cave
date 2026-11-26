@@ -4,12 +4,15 @@ import type { RideMode } from '../../ride/controller'
 
 // `gears`: the gears drive the trainer (ERG off, no workout, or a free block in the workout).
 // `hasWorkout`: without a workout E does nothing, so its hint is left out.
-type Props = { bindings: Record<Action, Binding>; mode: RideMode; gears: boolean; hasWorkout: boolean }
+type Props = { bindings: Record<Action, Binding>; mode: RideMode; gears: boolean; hasWorkout: boolean
+  targetStepW?: number; sessionStepPct?: number }
 
-const ERG: [Action[], string][] = [
-  [['togglePause'], 'Pause'], [['up', 'down'], 'Target'], [['prevBlock', 'nextBlock'], 'Block'],
-  [['toggleErg'], 'ERG'], [['help'], 'All shortcuts'],
-]
+function ergItems(targetStepW: number, sessionStepPct: number): [Action[], string][] {
+  return [
+    [['togglePause'], 'Pause'], [['up', 'down'], `Target ${targetStepW} W`], [['bigUp', 'bigDown'], `Session ${sessionStepPct}%`],
+    [['prevBlock', 'nextBlock'], 'Block'], [['toggleErg'], 'ERG'], [['help'], 'All shortcuts'],
+  ]
+}
 // In a free block of an ERG workout E switches ERG off; with ERG off it switches it back on.
 function gearItems(mode: RideMode, hasWorkout: boolean): [Action[], string][] {
   const erg: [Action[], string][] = hasWorkout ? [[['toggleErg'], mode === 'free' ? 'Back to ERG' : 'ERG off']] : []
@@ -25,8 +28,8 @@ export function Kbd({ children }: { children: string }) {
   )
 }
 
-export function ShortcutBar({ bindings, mode, gears, hasWorkout }: Props) {
-  const items = gears ? gearItems(mode, hasWorkout) : ERG
+export function ShortcutBar({ bindings, mode, gears, hasWorkout, targetStepW = 5, sessionStepPct = 1 }: Props) {
+  const items = gears ? gearItems(mode, hasWorkout) : ergItems(targetStepW, sessionStepPct)
   return (
     <footer data-part="shortcuts" className="flex flex-wrap gap-5 text-[13px] text-muted">
       {items.map(([actions, text]) => (

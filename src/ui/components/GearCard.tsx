@@ -1,18 +1,25 @@
 import type { Gear } from '../../gears/gears'
+import type { Adjustment } from '../../ride/controller'
 import type { SessionView } from '../../engine/session'
 import { BlockProgress } from './BlockProgress'
 import { clockText } from './profileBars'
+import { useAdjustFeedback } from './useAdjustFeedback'
 import { LABEL } from './zoneClasses'
 
 // session: the workout view, set when a free block replaces the time-left card.
-type Props = { gear: Gear; total: number; session?: SessionView | null }
+type Props = { gear: Gear; total: number; session?: SessionView | null; adjust?: Adjustment | null }
 
-export function GearCard({ gear, total, session }: Props) {
+export function GearCard({ gear, total, session, adjust = null }: Props) {
+  const { flash } = useAdjustFeedback(adjust, 'gear')
   return (
     <div className="theme-card flex flex-col justify-between gap-4 rounded-[20px] bg-panel px-7 py-6">
       <span data-part="label" className={LABEL}>Gear</span>
       <div className="flex items-baseline gap-3">
-        <span data-readout="gear" className="theme-big font-numeric text-[104px] font-bold leading-none">{gear.index}</span>
+        <span
+          data-readout="gear"
+          data-changed={flash ?? undefined}
+          className={`theme-big font-numeric text-[104px] font-bold leading-none${flash ? ' intensity-flash' : ''}`}
+        >{gear.index}</span>
         <span data-part="unit" className="text-[22px] text-muted">of {total}</span>
       </div>
       <div aria-hidden="true" className="flex h-12 items-end gap-1">

@@ -12,6 +12,9 @@ import type { Settings } from '../storage/settings'
 import type { Workout } from '../workout/types'
 
 export type RideMode = 'erg' | 'free'
+// The last Up, Down, Shift+Up or Shift+Down press. `seq` counts presses so the screen can react to a repeat.
+// `target` says what moved: the ERG target (block or session step) or the gear.
+export type Adjustment = { seq: number; dir: 'up' | 'down'; size: 'block' | 'session'; target: 'target' | 'gear' }
 export type RideSnapshot = {
   session: SessionView | null; mode: RideMode; paused: boolean; connection: ConnectionState
   wattsAvg: number | null; wattsNow: number | null; targetW: number | null; margin: MarginState | null
@@ -26,6 +29,10 @@ export type RideSnapshot = {
   finished: boolean
   // True once this controller has run the clock at least once: the rider pressed Start (or Resume).
   begun: boolean
+  // Intensity adjustments of the ERG workout: the offset of the current block in W and the session percentage.
+  // Null in free mode or without a session, where the gears are the only adjustment.
+  blockOffsetW: number | null; sessionPercent: number | null
+  adjust: Adjustment | null
 }
 
 export type RideDeps = {
@@ -116,6 +123,7 @@ export class RideController {
   private targetInFlight: number | null = null
   private lastGearAt = -Infinity
   private gearInFlight: number | null = null
+  private lastAdjust: Adjustment | null = null
 
   private wakeLock: WakeLockSentinelLike | null = null
   private wakeLockPending = false
@@ -576,7 +584,11 @@ export class RideController {
   private adjust(dir: 1 | -1, size: 'block' | 'session'): void {
     if (this.finished) return
     const now = this.now()
-    if (this.session && !this.gearsActive(now)) {
+    const ergTarget = this.session !== null && !this.gearsActive(now)
+    this.lastAdjust = {
+      seq: (this.lastAdjust?.seq ?? 0) + 1, dir: dir === 1 ? 'up' : 'down', size, target: ergTarget ? 'target' : 'gear',
+    }
+    if (this.session && ergTarget) {
       this.session =
         size === 'block'
           ? engine.adjustBlock(this.session, now, dir * this.settings.targetStepW)
@@ -657,6 +669,9 @@ export class RideController {
       loadReleaseFailed: this.loadReleaseFailed,
       finished: this.finished,
       begun: this.begun,
+      blockOffsetW: this.mode === 'erg' && this.session && view ? (this.session.blockOffsetW[view.blockIndex] ?? 0) : null,
+      sessionPercent: this.mode === 'erg' && this.session ? this.session.sessionPercent : null,
+      adjust: this.lastAdjust,
     }
   }
 

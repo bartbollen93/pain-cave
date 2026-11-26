@@ -230,7 +230,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
         <section className="flex flex-col gap-5">
           {gears || !view ? (
             <div className="flex grow flex-col [&>div]:grow">
-              <GearCard gear={snap.gear} total={GEARS.length} session={view} />
+              <GearCard gear={snap.gear} total={GEARS.length} session={view} adjust={snap.adjust} />
             </div>
           ) : (
             <div className="theme-card flex grow flex-col justify-between rounded-[20px] bg-panel px-7 py-6">
@@ -272,7 +272,8 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
         {view && workout ? <WorkoutProfile workout={workout} ftp={settings.ftp} elapsedMs={view.elapsedMs} /> : null}
       </section>
 
-      <ShortcutBar bindings={settings.shortcuts} mode={snap.mode} gears={gears} hasWorkout={workout !== null} />
+      <ShortcutBar bindings={settings.shortcuts} mode={snap.mode} gears={gears} hasWorkout={workout !== null}
+        targetStepW={settings.targetStepW} sessionStepPct={settings.sessionStepPct} />
       {gateOpen ? (
         <RideGate
           state={gateState}

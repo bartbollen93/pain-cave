@@ -197,6 +197,28 @@
 }
 [data-theme="insert-coin"] [data-part="chip-dot"] { border-radius: 0; width: 8px; height: 8px; }
 
+/* ----- Intensity chips and press feedback next to the target ----- */
+[data-theme="insert-coin"] :is([data-part="intensity-block"], [data-part="intensity-session"]) {
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 2px currentColor, 0 3px 0 var(--bezel);
+  font-family: var(--face-label);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  margin-left: 12px;
+  vertical-align: 6px;
+  background: var(--bezel);
+}
+[data-theme="insert-coin"] [data-part="intensity-feedback"] {
+  font-family: var(--face-label);
+  font-size: 14px;
+  margin-left: 12px;
+  vertical-align: 6px;
+  text-shadow: 0 0 10px var(--accent);
+}
+[data-theme="insert-coin"] [data-changed] { color: var(--accent); }
+[data-theme="insert-coin"] [data-readout="gear"][data-changed] { text-shadow: 0 0 22px var(--accent); }
+
 /* ----- Margin bar: a segmented LED strip, square marker ----- */
 [data-theme="insert-coin"] [data-part="margin-track"] {
   height: 22px;
