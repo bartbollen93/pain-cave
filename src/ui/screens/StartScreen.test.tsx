@@ -286,3 +286,89 @@ describe('StartScreen', () => {
     expect(await activeRide()).toBeNull()
   })
 })
+
+describe('StartScreen device cards: disconnect and icons', () => {
+  const card = (title: string) => screen.getByRole('group', { name: title })
+  const rideButtons = () => screen.getAllByRole('button', { name: /^Ride / })
+
+  function gate() {
+    let release!: () => void
+    let fail!: (e: Error) => void
+    const promise = new Promise<void>((res, rej) => {
+      release = res
+      fail = rej
+    })
+    return { promise, release, fail }
+  }
+
+  it('disconnects the trainer: Disconnecting while it runs, then Connect, Ride disabled, id kept', async () => {
+    const trainer = fakeTrainer('keep-me')
+    const g = gate()
+    trainer.disconnect = vi.fn(() => g.promise)
+    const { user } = setup({ connectTrainer: vi.fn(async () => trainer) })
+    await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Connect' }))
+    const disconnect = await within(card('Smart trainer')).findByRole('button', { name: 'Disconnect' })
+    for (const b of rideButtons()) expect(b).toBeEnabled()
+    await user.click(disconnect)
+    expect(trainer.disconnect).toHaveBeenCalledTimes(1)
+    expect(await within(card('Smart trainer')).findByText('Disconnecting')).toBeInTheDocument()
+    await act(async () => g.release())
+    expect(await within(card('Smart trainer')).findByRole('button', { name: 'Connect' })).toBeInTheDocument()
+    expect(within(card('Smart trainer')).queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument()
+    for (const b of rideButtons()) expect(b).toBeDisabled()
+    expect((await loadSettings()).devices.trainerId).toBe('keep-me')
+  })
+
+  it('disconnects the heart rate strap', async () => {
+    const hr = fakeHr()
+    const g = gate()
+    hr.disconnect = vi.fn(() => g.promise)
+    const { user } = setup({ connectHeartRate: vi.fn(async () => hr) })
+    await user.click(within(card('Heart rate')).getByRole('button', { name: 'Connect' }))
+    await user.click(await within(card('Heart rate')).findByRole('button', { name: 'Disconnect' }))
+    expect(hr.disconnect).toHaveBeenCalledTimes(1)
+    expect(await within(card('Heart rate')).findByText('Disconnecting')).toBeInTheDocument()
+    await act(async () => g.release())
+    expect(await within(card('Heart rate')).findByRole('button', { name: 'Connect' })).toBeInTheDocument()
+  })
+
+  it('disconnects the simulated trainer and disables Ride', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
+    await user.click(await within(card('Smart trainer')).findByRole('button', { name: 'Disconnect' }))
+    expect(await within(card('Smart trainer')).findByRole('button', { name: 'Connect' })).toBeInTheDocument()
+    for (const b of rideButtons()) expect(b).toBeDisabled()
+  })
+
+  it('returns to Connect when disconnect rejects, without an unhandled rejection', async () => {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    const trainer = fakeTrainer()
+    trainer.disconnect = vi.fn(async () => {
+      throw new Error('gatt gone')
+    })
+    const { user } = setup({ connectTrainer: vi.fn(async () => trainer) })
+    await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Connect' }))
+    await user.click(await within(card('Smart trainer')).findByRole('button', { name: 'Disconnect' }))
+    expect(await within(card('Smart trainer')).findByRole('button', { name: 'Connect' })).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 20))
+    process.off('unhandledRejection', unhandled)
+    expect(unhandled).not.toHaveBeenCalled()
+  })
+
+  it('shows an icon per card: muted when disconnected, accent when connected', async () => {
+    const { user } = setup()
+    for (const title of ['Smart trainer', 'Heart rate']) {
+      const icon = within(card(title)).getByTestId('device-icon')
+      expect(icon.tagName.toLowerCase()).toBe('svg')
+      expect(icon).toHaveAttribute('aria-hidden', 'true')
+      expect(icon).toHaveClass('text-muted')
+      expect(icon).not.toHaveClass('text-accent')
+    }
+    await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Connect' }))
+    await within(card('Smart trainer')).findByRole('button', { name: 'Disconnect' })
+    expect(within(card('Smart trainer')).getByTestId('device-icon')).toHaveClass('text-accent')
+    expect(within(card('Smart trainer')).getByTestId('device-icon')).not.toHaveClass('text-muted')
+    expect(within(card('Heart rate')).getByTestId('device-icon')).toHaveClass('text-muted')
+  })
+})

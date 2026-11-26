@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../
 import { deleteWorkout, listWorkouts, saveWorkout } from '../../storage/workouts'
 import type { Workout } from '../../workout/types'
 import { parseZwo, ZwoError } from '../../workout/zwo'
+import { DeviceIcon, type DeviceIconKind } from '../components/DeviceIcon'
 import { MiniProfile } from '../components/MiniProfile'
 
 export type ConnectTrainer = (rememberedId?: string) => Promise<TrainerDevice>
@@ -45,6 +46,9 @@ function cancelled(e: unknown): boolean {
 
 function DeviceCard(props: {
   title: string
+  icon: DeviceIconKind
+  disconnecting: boolean
+  onDisconnect: () => void
   device: { name: string } | null
   state: ConnectionState
   idle: string
@@ -54,18 +58,25 @@ function DeviceCard(props: {
   extra?: ReactNode
 }) {
   const connected = props.device !== null && props.state === 'connected'
-  const status = connected
+  const status = props.disconnecting
+    ? 'Disconnecting'
+    : connected
     ? `${props.device?.name}, connected`
     : props.state === 'connecting' ? 'Connecting' : props.idle
   return (
     <div role="group" aria-label={props.title} className="theme-card flex flex-col gap-3 rounded-2xl bg-panel p-5">
       <div className="flex items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-[17px] font-semibold">{props.title}</span>
-          <span className="text-sm text-muted">{status}</span>
+        <div className="flex items-center gap-3">
+          <DeviceIcon kind={props.icon} connected={connected} />
+          <div className="flex flex-col gap-1">
+            <span className="text-[17px] font-semibold">{props.title}</span>
+            <span className="text-sm text-muted">{status}</span>
+          </div>
         </div>
-        {connected ? (
-          <span aria-hidden="true" className="size-3 rounded-full bg-accent" />
+        {connected || props.disconnecting ? (
+          <button type="button" className={SECONDARY} disabled={props.disconnecting} onClick={props.onDisconnect}>
+            Disconnect
+          </button>
         ) : (
           <div className="flex gap-2">
             {props.extra}
@@ -99,6 +110,8 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
   const [rideError, setRideError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+
+  const [disconnecting, setDisconnecting] = useState<{ trainer: boolean; hr: boolean }>({ trainer: false, hr: false })
 
   const trainerState = useDeviceState(trainer?.device ?? null)
   const hrState = useDeviceState(hr)
@@ -180,6 +193,22 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
       .finally(() => setConnecting(c => ({ ...c, hr: false })))
   }
 
+  // Runs in the background so the screen stays usable while the trainer releases its load.
+  // The card goes back to Connect when the promise settles, whether it resolved or not.
+  function onDisconnect(which: 'trainer' | 'hr') {
+    const device = which === 'trainer' ? trainer?.device : hr
+    if (!device) return
+    setDisconnecting(d => ({ ...d, [which]: true }))
+    void device
+      .disconnect()
+      .catch((e: unknown) => console.warn('Could not disconnect cleanly', e))
+      .finally(() => {
+        if (which === 'trainer') setTrainer(t => (t?.device === device ? null : t))
+        else setHr(h => (h === device ? null : h))
+        setDisconnecting(d => ({ ...d, [which]: false }))
+      })
+  }
+
   async function ride(workout: Workout | null, resume?: Ride) {
     if (!trainer || !trainerReady || starting) return
     setRideError(null)
@@ -237,7 +266,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
     await reloadWorkouts()
   }
 
-  const rideDisabled = !trainerReady || starting
+  const rideDisabled = !trainerReady || starting || disconnecting.trainer
 
   return (
     <main className="flex min-h-screen flex-col gap-8 bg-bg px-6 py-10 text-fg lg:px-14">
@@ -293,6 +322,9 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
           {!hasBluetooth ? <p className="text-sm text-near">Use Chrome or Edge to connect your trainer.</p> : null}
           <DeviceCard
             title="Smart trainer"
+            icon="trainer"
+            disconnecting={disconnecting.trainer}
+            onDisconnect={() => onDisconnect('trainer')}
             device={trainer?.device ?? null}
             state={connecting.trainer ? 'connecting' : trainerState}
             idle="Not connected"
@@ -309,6 +341,9 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
           />
           <DeviceCard
             title="Heart rate"
+            icon="heartRate"
+            disconnecting={disconnecting.hr}
+            onDisconnect={() => onDisconnect('hr')}
             device={hr}
             state={connecting.hr ? 'connecting' : hrState}
             idle="Not connected, optional"
