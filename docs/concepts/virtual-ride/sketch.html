@@ -10,52 +10,50 @@
 [data-theme="cryo"]{--bg:#04070C;--panel:#0A1220;--panel-raised:#101B2C;--fg:#E6F3FF;--muted:#8CA3BD;--accent:#5CE1FF;--border:#1E3550;--in-range:#5CF5C8;--near:#FFB547;--out:#FF5C7C;--zone-1:#6F8199;--zone-2:#62B6FF;--zone-3:#45E8B0;--zone-4:#FFF08F;--zone-5:#FF6383;--on-zone:#04070C;--world-sky:#0a1a2c;--world-horizon:#2a5a78;--world-ground:#0b1626}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums}
 canvas{display:block}
-.computer{position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);width:min(34vw,560px);background:var(--panel);border:2px solid var(--border);border-radius:18px;padding:14px 18px 12px;box-shadow:0 10px 40px rgba(0,0,0,.6);box-sizing:border-box}
-.label{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-.row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
-.power{font-size:clamp(64px,8.5vw,128px);font-weight:700;line-height:.95}
+.computer{position:fixed;left:50%;top:10px;transform:translateX(-50%);width:min(calc(100vw - 32px),1240px);display:grid;grid-template-columns:auto auto 1fr;align-items:center;column-gap:26px;background:linear-gradient(to bottom,var(--panel) 0,var(--panel) 78%,color-mix(in oklab,var(--panel) 72%,transparent) 100%);border:2px solid var(--border);border-radius:18px;padding:8px 20px 6px;box-shadow:0 8px 30px rgba(0,0,0,.45);box-sizing:border-box}
+.label{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.power{font-size:clamp(64px,min(8vw,12.5vh),124px);font-weight:700;line-height:.92;white-space:nowrap}
 .power small{font-size:.3em;color:var(--muted);font-weight:500}
-.block{text-align:right}
-.block .t{font-size:clamp(28px,3.2vw,52px);font-weight:700}
-.margin{position:relative;height:12px;border-radius:6px;background:var(--panel-raised);margin:8px 0 10px}
-.margin .band{position:absolute;top:0;bottom:0;left:40%;width:20%;background:color-mix(in oklab,var(--in-range) 30%,transparent);border-radius:6px}
-.margin .mark{position:absolute;top:-4px;width:6px;height:20px;border-radius:3px;background:var(--in-range);transform:translateX(-50%)}
+.block{min-width:12ch}
+.block .t{font-size:clamp(30px,min(3.8vw,6.4vh),58px);font-weight:700;line-height:1.05}
+.margin{grid-column:1/-1;position:relative;height:10px;border-radius:5px;background:color-mix(in oklab,var(--panel-raised) 85%,transparent);margin:8px 0 4px}
+.margin .band{position:absolute;top:0;bottom:0;left:40%;width:20%;background:color-mix(in oklab,var(--in-range) 30%,transparent);border-radius:5px}
+.margin .mark{position:absolute;top:-4px;width:6px;height:18px;border-radius:3px;background:var(--in-range);transform:translateX(-50%)}
 .stats{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:8px}
-.stat{background:var(--panel-raised);border-radius:10px;padding:6px 10px}
-.stat .v{font-size:clamp(22px,2.4vw,40px);font-weight:700}
+.stat{background:var(--panel-raised);border-radius:10px;padding:6px 12px}
+.stat .v{font-size:clamp(24px,min(3vw,5.2vh),46px);font-weight:700;line-height:1.1}
 .hr{background:var(--zone-3);color:var(--on-zone)}
 .hr .label{color:var(--on-zone);opacity:.8}
-.warn{font-size:15px;font-weight:600;height:20px}
+.warn{font-size:15px;font-weight:600;height:20px;white-space:nowrap}
 .pulse{animation:pulse 1s ease-in-out infinite}
-@keyframes pulse{0%,100%{box-shadow:0 0 0 2px var(--pc),0 10px 40px rgba(0,0,0,.6)}50%{box-shadow:0 0 0 8px var(--pc),inset 0 0 0 2000px color-mix(in oklab,var(--pc) 25%,transparent)}}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 2px var(--pc),0 8px 30px rgba(0,0,0,.45)}50%{box-shadow:0 0 0 8px var(--pc),inset 0 0 0 2000px color-mix(in oklab,var(--pc) 25%,transparent)}}
 @media (prefers-reduced-motion: reduce){.pulse{animation:none;box-shadow:0 0 0 5px var(--pc)}}
+.reduced .pulse{animation:none;box-shadow:0 0 0 5px var(--pc)}
 .hint{position:fixed;left:0;right:0;bottom:0;padding:6px 16px;font-size:12px;color:var(--muted);text-align:center;background:color-mix(in oklab,var(--bg) 70%,transparent)}
 kbd{background:var(--panel-raised);border:1px solid var(--border);border-radius:4px;padding:0 5px;color:var(--fg)}
-.note{position:fixed;top:12px;left:16px;font-size:12px;color:var(--muted)}
-@media (max-width:700px){.computer{width:calc(100vw - 32px);bottom:44px}}
+.note{position:fixed;bottom:6px;left:16px;font-size:12px;line-height:20px;color:var(--muted);z-index:1}
+@media (max-width:900px){.computer{grid-template-columns:auto 1fr}.stats{grid-column:1/-1;margin-top:6px}.note{display:none}}
 </style>
 </head>
 <body>
 <div class="note">Sketch, simulated data. Signal Valley world, ERG workout.</div>
 <div class="computer" id="computer">
-  <div class="row">
-    <div>
-      <div class="label">Power, 3 s average</div>
-      <div class="power"><span id="pw">0</span><small> W</small></div>
-    </div>
-    <div class="block">
-      <div class="label" id="blockName">Block</div>
-      <div class="t" id="left">0:00</div>
-      <div class="warn" id="warn"></div>
-    </div>
+  <div>
+    <div class="label">Power, 3 s average</div>
+    <div class="power"><span id="pw">0</span><small> W</small></div>
   </div>
-  <div class="margin"><div class="band"></div><div class="mark" id="mark"></div></div>
+  <div class="block">
+    <div class="label" id="blockName">Block</div>
+    <div class="t" id="left">0:00</div>
+    <div class="warn" id="warn"></div>
+  </div>
   <div class="stats">
     <div class="stat hr" id="hrBox"><div class="label" id="hrLabel">HR Z3</div><div class="v" id="hr">0</div></div>
     <div class="stat"><div class="label">Cadence</div><div class="v" id="cad">0</div></div>
     <div class="stat"><div class="label">km/h</div><div class="v" id="spd">0</div></div>
     <div class="stat"><div class="label" id="posLabel">Hoods</div><div class="v" id="dist">0.0</div></div>
   </div>
+  <div class="margin"><div class="band"></div><div class="mark" id="mark"></div></div>
 </div>
 <div class="hint"><kbd>Space</kbd> pause <kbd>A</kbd> position <kbd>T</kbd> theme <kbd>M</kbd> reduced motion <kbd>Right</kbd> next block</div>
 
@@ -158,27 +156,190 @@ function drawSign(watts, name, zone){
   signTex.needsUpdate = true;
 }
 
-// Cockpit: bars built from tubes, attached to the camera so it never moves on screen.
+// Cockpit: bars, stem, head unit and gloved hands, attached to the camera so it never moves on screen.
+// Built once; the riding position only toggles visibility and the group offset.
 const cockpit = new THREE.Group(); camera.add(cockpit);
-const barMat = new THREE.MeshBasicMaterial({color:0x50565c});
-const tapeMat = new THREE.MeshBasicMaterial({color:0x2a2e33});
-function tube(points, r, mat){ return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),40,r,10,false), mat); }
-function buildBars(pos){
-  cockpit.clear();
-  const y=-0.3, z=-0.5, W=1.3;
-  for (const sx of [-1,1]) {
-    const pts = [[0,y,z],[sx*0.12,y,z],[sx*0.2,y,z+0.01],[sx*0.21,y-0.01,z-0.09],[sx*0.21,y-0.08,z-0.12],
-      [sx*0.21,y-0.16,z-0.07],[sx*0.21,y-0.17,z+0.04]].map(([a,b,c])=>new THREE.Vector3(a*W,b,c));
-    cockpit.add(tube(pts,0.016,tapeMat));
-    if (pos === 'aero') cockpit.add(tube([new THREE.Vector3(sx*0.07,y+0.04,z+0.03),new THREE.Vector3(sx*0.07,y+0.05,z-0.2),new THREE.Vector3(sx*0.06,y+0.07,z-0.3)],0.012,barMat));
-  }
-  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.05,0.04,0.16), barMat); stem.position.set(0,y-0.01,z+0.07); cockpit.add(stem);
-  // hands as simple capsules where the rider holds the bar
-  const handMat = new THREE.MeshBasicMaterial({color:0x6b5a4e});
-  const hp = pos==='drops' ? [0.21,y-0.15,z-0.04] : pos==='aero' ? [0.07,y+0.06,z-0.2] : [0.21,y-0.01,z-0.06];
-  for (const sx of [-1,1]) { const h = new THREE.Mesh(new THREE.CapsuleGeometry(0.03,0.05,4,8),handMat); h.position.set(sx*hp[0]*(pos==='aero'?1:W),hp[1]+0.02,hp[2]); h.rotation.x=Math.PI/2.4; cockpit.add(h); }
+// Lights for the cockpit only matter to MeshStandardMaterial; the world stays unlit (MeshBasic).
+const hemi = new THREE.HemisphereLight(0xdfe8f2, 0x1a1d22, 1.6); camera.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-0.6, 1.2, 0.4); camera.add(sun); camera.add(sun.target); sun.target.position.set(0, -0.3, -0.6);
+const rim = new THREE.DirectionalLight(0xffffff, 0.9); rim.position.set(0.3, 0.4, -1); camera.add(rim); camera.add(rim.target); rim.target.position.set(0, -0.3, -0.4);
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const deg = d => d * Math.PI / 180;
+const carbonMat = new THREE.MeshStandardMaterial({color: 0x2a2f35, roughness: 0.45, metalness: 0.2});
+const alloyMat = new THREE.MeshStandardMaterial({color: 0x6b737b, roughness: 0.35, metalness: 0.6});
+const rubberMat = new THREE.MeshStandardMaterial({color: 0x1c1f23, roughness: 0.85});
+const gloveMat = new THREE.MeshStandardMaterial({color: 0x59626c, roughness: 0.8});
+const glovePadMat = new THREE.MeshStandardMaterial({color: 0x23272c, roughness: 0.9});
+const fingerMat = new THREE.MeshStandardMaterial({color: 0x3c434b, roughness: 0.8});
+const sleeveMat = new THREE.MeshStandardMaterial({color: 0x2a3038, roughness: 0.9});
+const foamMat = new THREE.MeshStandardMaterial({color: 0x15181b, roughness: 0.95, side: THREE.DoubleSide});
+const accentMat = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 0.6});
+
+// Bar tape: diagonal bands on a small canvas, repeated along the tube so it reads as a wrap.
+const tapeCanvas = document.createElement('canvas'); tapeCanvas.width = tapeCanvas.height = 64;
+{ const g = tapeCanvas.getContext('2d'); g.fillStyle = '#34393f'; g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = '#22262b'; g.lineWidth = 7;
+  for (const o of [-64, 0, 64]) { g.beginPath(); g.moveTo(o, 64); g.lineTo(o + 64, 0); g.stroke(); }
+  g.strokeStyle = '#454b52'; g.lineWidth = 2;
+  for (const o of [-64, 0, 64]) { g.beginPath(); g.moveTo(o + 14, 64); g.lineTo(o + 78, 0); g.stroke(); } }
+const tapeTex = new THREE.CanvasTexture(tapeCanvas); tapeTex.colorSpace = THREE.SRGBColorSpace;
+tapeTex.wrapS = tapeTex.wrapT = THREE.RepeatWrapping;
+const tapeMat = new THREE.MeshStandardMaterial({map: tapeTex, roughness: 0.9});
+
+function tubeMesh(points, r, mat, seg = 48, radial = 10){
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, seg, r, radial, false), mat);
+  m.userData.curve = curve; return m;
 }
-const positions=['hoods','drops','aero']; let posI=0; buildBars('hoods');
+function cyl(a, b, r0, r1, mat, radial = 10){ // cylinder from a to b
+  const d = b.clone().sub(a), m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, d.length(), radial), mat);
+  m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); return m;
+}
+function ball(p, r, mat, sx = 1, sy = 1, sz = 1){ const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), mat); m.position.copy(p); m.scale.set(sx, sy, sz); return m; }
+// Build the right side once, mirror it for the left (negative scale flips winding, three.js handles that).
+function mirrored(build){ const g = new THREE.Group(); for (const sx of [1, -1]) { const s = build(); s.scale.x = sx; g.add(s); } return g; }
+
+// Road bar, right half in cockpit space: x right, y up, -z forward. Tops, a forward bend
+// into the ramps and hoods, then the drop hook with a slight outward flare.
+const BAR = [V(0.055,0,0),V(0.12,0,0),V(0.19,0,0.004),V(0.226,-0.002,-0.014),V(0.245,-0.006,-0.052),
+  V(0.25,-0.012,-0.092),V(0.253,-0.022,-0.124),V(0.257,-0.046,-0.154),V(0.263,-0.088,-0.158),
+  V(0.27,-0.124,-0.128),V(0.276,-0.142,-0.072),V(0.28,-0.146,-0.012),V(0.282,-0.146,0.045)];
+const barSide = () => {
+  const s = new THREE.Group();
+  const tape = tubeMesh(BAR, 0.0145, tapeMat, 120, 12); s.add(tape);
+  tapeTex.repeat.set(Math.round(tape.userData.curve.getLength() / 0.022), 1);
+  s.add(ball(BAR[BAR.length - 1].clone().add(V(0, 0, 0.001)), 0.0148, rubberMat, 1, 1, 0.35)); // bar end plug
+  // brake and shift hood: rubber body on the front of the bend, a horn at the front, the lever below it
+  const hood = new THREE.Mesh(new THREE.CapsuleGeometry(0.0155, 0.05, 6, 12), rubberMat);
+  hood.position.set(0.253, -0.006, -0.163); hood.rotation.x = Math.PI / 2 - deg(16); hood.scale.set(0.85, 1, 1.15); s.add(hood);
+  s.add(ball(V(0.253, 0.012, -0.198), 0.012, rubberMat, 0.85, 1.1, 1));
+  s.add(tubeMesh([V(0.253,-0.016,-0.196),V(0.255,-0.055,-0.205),V(0.258,-0.095,-0.19),V(0.262,-0.125,-0.163)], 0.0058, alloyMat, 20, 8));
+  return s;
+};
+const bars = mirrored(barSide); cockpit.add(bars);
+cockpit.add(cyl(V(-0.06,0,0), V(0.06,0,0), 0.0165, 0.0165, carbonMat, 16)); // bare clamp section
+
+// Stem with faceplate and four bolts, steerer top cap and spacer
+const stem = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.034, 0.13), carbonMat);
+stem.position.set(0, -0.008, 0.062); stem.rotation.x = deg(-6); cockpit.add(stem);
+const face = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.044, 0.012), carbonMat); face.position.set(0, 0, -0.022); cockpit.add(face);
+const boltGeo = new THREE.CylinderGeometry(0.0042, 0.0042, 0.006, 10); boltGeo.rotateX(Math.PI / 2);
+for (const bx of [-0.017, 0.017]) for (const by of [-0.014, 0.014]) { const b = new THREE.Mesh(boltGeo, alloyMat); b.position.set(bx, by, -0.03); cockpit.add(b); }
+cockpit.add(cyl(V(0,-0.04,0.122), V(0,0.012,0.122), 0.017, 0.017, carbonMat, 16));
+cockpit.add(cyl(V(0,0.012,0.122), V(0,0.017,0.122), 0.016, 0.014, alloyMat, 16));
+
+// Out-front mount: an arm under the faceplate reaching forward to a cradle
+cockpit.add(cyl(V(0,-0.02,-0.028), V(0,0.004,-0.12), 0.009, 0.008, alloyMat, 10));
+const cradle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.01, 16), alloyMat);
+cradle.position.set(0, 0.006, -0.125); cockpit.add(cradle);
+
+// Head unit: rounded body with a bezel, screen drawn from a canvas, tilted toward the rider.
+const UW = 0.096, UH = 0.07, UR = 0.01, UD = 0.016;
+function rrect(w, h, r){ const s = new THREE.Shape(); s.moveTo(-w/2 + r, -h/2); s.lineTo(w/2 - r, -h/2); s.quadraticCurveTo(w/2, -h/2, w/2, -h/2 + r);
+  s.lineTo(w/2, h/2 - r); s.quadraticCurveTo(w/2, h/2, w/2 - r, h/2); s.lineTo(-w/2 + r, h/2); s.quadraticCurveTo(-w/2, h/2, -w/2, h/2 - r);
+  s.lineTo(-w/2, -h/2 + r); s.quadraticCurveTo(-w/2, -h/2, -w/2 + r, -h/2); return s; }
+const unit = new THREE.Group();
+const bodyGeo = new THREE.ExtrudeGeometry(rrect(UW - 0.006, UH - 0.006, UR), {depth: UD - 0.006, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 3, curveSegments: 6});
+bodyGeo.translate(0, 0, -UD + 0.003);
+unit.add(new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({color: 0x1b1e22, roughness: 0.55})));
+const bezel = new THREE.Mesh(new THREE.ShapeGeometry(rrect(UW - 0.004, UH - 0.004, UR - 0.002), 6), new THREE.MeshStandardMaterial({color: 0x0c0d0f, roughness: 0.3}));
+bezel.position.z = 0.0005; unit.add(bezel);
+const screenCanvas = document.createElement('canvas'); screenCanvas.width = 384; screenCanvas.height = 264;
+const screenTex = new THREE.CanvasTexture(screenCanvas); screenTex.colorSpace = THREE.SRGBColorSpace; screenTex.anisotropy = 4;
+// no mipmaps: the screen is redrawn four times a second and stays close to its native size on screen
+screenTex.generateMipmaps = false; screenTex.minFilter = THREE.LinearFilter;
+const SW = UW - 0.014, SH = SW * screenCanvas.height / screenCanvas.width;
+const screen = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({map: screenTex, toneMapped: false}));
+screen.position.set(0, 0.0025, 0.001); unit.add(screen);
+for (const bx of [-0.02, 0.02]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.003, 0.005), rubberMat); b.position.set(bx, -UH/2 - 0.0005, -UD/2); unit.add(b); }
+// lying on the cradle, face up, leaned back toward the rider
+unit.position.set(0, 0.032, -0.13); unit.rotation.x = -(Math.PI / 2 - deg(55)); cockpit.add(unit);
+
+let screenAt = -1e9; // draw on the first frame
+function drawScreen(d){
+  const g = screenCanvas.getContext('2d', {willReadFrequently: true}), W = 512, H = 352;
+  g.setTransform(screenCanvas.width / W, 0, 0, screenCanvas.height / H, 0, 0);
+  g.fillStyle = '#050607'; g.fillRect(0, 0, W, H);
+  g.fillStyle = css(`--zone-${d.zone}`); g.fillRect(0, 0, W, 14);
+  g.strokeStyle = '#3a4046'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(0, 214); g.lineTo(W, 214); g.moveTo(W/3, 214); g.lineTo(W/3, H); g.moveTo(2*W/3, 214); g.lineTo(2*W/3, H); g.stroke();
+  g.fillStyle = '#aab4bb'; g.font = '600 28px system-ui, sans-serif'; g.textBaseline = 'alphabetic';
+  g.textAlign = 'left'; g.fillText('POWER', 18, 48); g.textAlign = 'right'; g.fillText('W', W - 18, 48);
+  g.textAlign = 'center'; for (const [i, l] of ['TIME', 'KM/H', 'BPM'].entries()) g.fillText(l, W/6 + i*W/3, 248);
+  g.fillStyle = '#ffffff'; g.font = '700 168px system-ui, sans-serif'; g.textAlign = 'center';
+  g.fillText(String(d.power), W/2, 196);
+  g.font = '700 62px system-ui, sans-serif';
+  for (const [i, v] of [d.time, d.speed, d.hr].entries()) g.fillText(v, W/6 + i*W/3, 322);
+  screenTex.needsUpdate = true;
+}
+
+// Clip-on aero bars: clamps on the tops, pads with cups, extensions ending in a short upturn.
+const aeroBars = mirrored(() => {
+  const s = new THREE.Group();
+  s.add(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.056, 0.036), carbonMat).translateX(0.09).translateY(0.02).translateZ(0.002));
+  s.add(tubeMesh([V(0.078,0.058,0.05),V(0.078,0.058,-0.1),V(0.077,0.06,-0.25),V(0.076,0.072,-0.3),V(0.075,0.097,-0.325)], 0.0105, carbonMat, 40, 10));
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.006, 0.1), carbonMat); plate.position.set(0.1, 0.05, 0.03); s.add(plate);
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.1, 16, 1, true, Math.PI / 2, Math.PI), foamMat);
+  cup.rotation.x = Math.PI / 2; cup.position.set(0.1, 0.088, 0.03); s.add(cup);
+  return s;
+});
+cockpit.add(aeroBars);
+
+// Gloved hand wrapped around a tube that runs along local z (+z toward the rider).
+// palm: angle (deg, in the tube cross-section, 0 = outward, 90 = up) where the palm sits;
+// wrap: -1 means the fingers run from there over the outside and underneath;
+// len: mix of (tangent, back, out) for the direction from knuckles to wrist; arm: forearm direction.
+function hand({r, palm, wrap = -1, len, arm, armLen = 0.3, elbow = false}){
+  const h = new THREE.Group();
+  const ring = (rad, a, z) => V(rad * Math.cos(deg(a)), rad * Math.sin(deg(a)), z);
+  const zs = [-0.027, -0.009, 0.009, 0.026], sweep = [195, 210, 195, 170], fr = [0.0088, 0.0092, 0.0087, 0.0076];
+  zs.forEach((z, i) => {
+    const pts = [ring(r + 0.02, palm + wrap * 8, z * 1.05)];
+    for (let k = 0; k <= 4; k++) pts.push(ring(r + fr[i], palm + wrap * (32 + k * (sweep[i] - 32) / 4), z));
+    h.add(tubeMesh(pts, fr[i], fingerMat, 16, 8)); h.add(ball(pts[pts.length - 1], fr[i], fingerMat));
+  });
+  const n = V(Math.cos(deg(palm)), Math.sin(deg(palm)), 0), tan = V(-Math.sin(deg(palm)), Math.cos(deg(palm)), 0).multiplyScalar(-wrap);
+  const L = tan.clone().multiplyScalar(len[0]).add(V(0, 0, len[1])).addScaledVector(n, len[2]).normalize();
+  const Wd = V(0, 0, 1).addScaledVector(L, -L.z).normalize(), N = new THREE.Vector3().crossVectors(Wd, L);
+  const P = ring(r + 0.012, palm, 0.002).addScaledVector(L, 0.03);
+  const palmM = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), gloveMat);
+  palmM.matrixAutoUpdate = false; palmM.matrix.makeBasis(L, N, Wd).scale(V(0.05, 0.017, 0.043)).setPosition(P); h.add(palmM);
+  // padded knuckle panel on the back of the hand
+  const kn = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.05, 4, 8), glovePadMat);
+  kn.matrixAutoUpdate = false; kn.matrix.makeBasis(N, Wd, L).setPosition(ring(r + 0.019, palm + wrap * 12, 0).addScaledVector(N, 0.006)); h.add(kn);
+  // thumb wraps the other way round the tube, ahead of the index finger
+  const tb = [P.clone().addScaledVector(L, -0.012).add(V(0, 0, -0.03)), ring(r + 0.012, palm - wrap * 40, -0.042), ring(r + 0.0095, palm - wrap * 78, -0.046), ring(r + 0.0095, palm - wrap * 100, -0.04)];
+  h.add(tubeMesh(tb, 0.0098, fingerMat, 14, 8)); h.add(ball(tb[3], 0.0098, fingerMat));
+  // wrist, cuff in the accent colour, then the sleeved forearm leaving the frame
+  const wrist = P.clone().addScaledVector(L, 0.04), F = V(...arm).normalize();
+  h.add(ball(wrist, 0.026, gloveMat, 1, 0.8, 1));
+  h.add(cyl(wrist, wrist.clone().addScaledVector(F, 0.016), 0.026, 0.027, accentMat, 14));
+  const end = wrist.clone().addScaledVector(F, armLen);
+  h.add(cyl(wrist.clone().addScaledVector(F, 0.016), end, 0.024, 0.029, sleeveMat, 12));
+  if (elbow) h.add(ball(end, 0.029, sleeveMat, 1, 1, 1.1)); // rounded elbow resting in the pad
+  return h;
+}
+function handPair(at, tiltX, cfg){
+  return mirrored(() => { const g = new THREE.Group(), h = hand(cfg); h.position.copy(at); h.rotation.x = tiltX; g.add(h); return g; });
+}
+const hands = {
+  hoods: handPair(V(0.253, -0.004, -0.158), deg(16), {r: 0.017, palm: 108, len: [0.45, 0.9, -0.05], arm: [0.18, -0.3, 1]}),
+  drops: handPair(V(0.281, -0.146, -0.02), 0, {r: 0.0145, palm: 62, len: [0.4, 0.9, 0.15], arm: [0.15, -0.08, 1]}),
+  aero: handPair(V(0.077, 0.062, -0.245), 0, {r: 0.0105, palm: 25, len: [0.25, 1, 0.15], arm: [0.01, 0.05, 1], armLen: 0.235, elbow: true}),
+};
+for (const k in hands) cockpit.add(hands[k]);
+// cockpit offset per position: lower head in the drops and on the aero bars brings the bars up the frame
+const OFFSET = {hoods: V(0, -0.25, -0.5), drops: V(0, -0.165, -0.6), aero: V(0, -0.335, -0.5)};
+function buildBars(pos){
+  for (const k in hands) hands[k].visible = k === pos;
+  aeroBars.visible = pos === 'aero';
+  cockpit.position.copy(OFFSET[pos]);
+}
+const positions = ['hoods', 'drops', 'aero'];
+let posI = Math.max(0, positions.indexOf(new URLSearchParams(location.search).get('pos') || 'hoods'));
+buildBars(positions[posI]);
+document.getElementById('posLabel').textContent = positions[posI][0].toUpperCase() + positions[posI].slice(1);
 
 function applyTheme(){
   skyMat.uniforms.top.value.set(css('--world-sky'));
@@ -189,6 +350,8 @@ function applyTheme(){
   roadMat.color.set(css('--border'));
   dashMat.color.set(css('--fg'));
   monoMat.color.set(css('--border'));
+  accentMat.color.set(css('--accent'));
+  screenAt = -1e9;
 }
 applyTheme();
 
@@ -269,6 +432,8 @@ function frame(now){
   $('hr').textContent=Math.round(hr); $('hrLabel').textContent=`HR Z${hz}`; $('hrBox').style.background=`var(--zone-${hz})`;
   $('cad').textContent=paused?0:Math.round(cad); $('spd').textContent=speedKmh.toFixed(1);
   $('dist').textContent=(realDist/1000).toFixed(2);
+  // head unit screen, refreshed four times a second
+  if(now-screenAt>250){ screenAt=now; drawScreen({power:Math.round(p3),time:fmt(left),speed:speedKmh.toFixed(1),hr:Math.round(hr),zone:curZ}); }
 
   renderer.render(scene,camera);
   requestAnimationFrame(frame);
@@ -280,7 +445,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Space'){ paused=!paused; e.preventDefault(); }
   if(e.key==='a'||e.key==='A'){ posI=(posI+1)%3; buildBars(positions[posI]); $('posLabel').textContent=positions[posI][0].toUpperCase()+positions[posI].slice(1); }
   if(e.key==='t'||e.key==='T'){ root.dataset.theme=themes[(themes.indexOf(root.dataset.theme)+1)%3]; applyTheme(); }
-  if(e.key==='m'||e.key==='M'){ reduced=!reduced; }
+  if(e.key==='m'||e.key==='M'){ reduced=!reduced; root.classList.toggle('reduced',reduced); }
   if(e.key==='ArrowRight'){ const {left}=blockAt(t); t=(t+left+0.01)%totalSec; }
 });
 </script>
