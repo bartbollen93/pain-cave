@@ -1131,6 +1131,60 @@ describe('FTP test', () => {
     expect(await storedTestPower()).toEqual({ sum: 250 * 120, count: 120 })
   })
 
+  // Rides wall seconds fromSec..toSec with a per-second power function.
+  async function rideWith(
+    c: RideController, f: ReturnType<typeof fakeTrainer>, fromSec: number, toSec: number,
+    w: (s: number) => number | null,
+  ) {
+    for (let s = fromSec; s <= toSec; s++) {
+      at(s * 1000)
+      f.emit(w(s))
+      await c.tick()
+    }
+  }
+
+  it('measures only the latest attempt after going back to the recovery', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: testWorkout })
+    await c.start()
+    await rideWith(c, f, 0, 120, s => (s <= 60 ? 100 : 300))
+    expect(c.getSnapshot().ftpTest?.seconds).toBe(60)
+    c.prevBlock()
+    expect(c.getSnapshot().ftpTest).toBeNull()
+    // Session is back at the start of the recovery at wall 120 s: the test begins at wall 180 s.
+    await rideWith(c, f, 121, 180, () => 100)
+    await rideWith(c, f, 181, 300, s => (s === 200 ? null : 200))
+    await c.finish()
+    const stored = await storedTestPower()
+    expect(stored?.count).toBeLessThanOrEqual(120)
+    expect(stored?.sum).toBe(200 * (stored?.count ?? 0))
+    expect(stored?.count).toBeGreaterThan(100)
+  })
+
+  it('resets the total when going back from the cool-down', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: testWorkout })
+    await c.start()
+    await rideWithPower(c, f, 0, 190)
+    expect(c.getSnapshot().ftpTest).toBeNull()
+    c.prevBlock()
+    // Back at the start of the test block, nothing counted yet.
+    expect(c.getSnapshot().ftpTest).toEqual({ avgW: null, seconds: 0 })
+    await c.finish()
+    expect((await storedTestPower())?.count ?? 0).toBe(0)
+  })
+
+  it('stops counting when skipping forward out of the test', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: testWorkout })
+    await c.start()
+    await rideWithPower(c, f, 0, 90)
+    c.nextBlock()
+    await rideWithPower(c, f, 91, 120)
+    await c.finish()
+    expect((await storedTestPower())?.count).toBe(30)
+  })
+
   it('stores no ftpTestPower for a workout without a test block', async () => {
     const f = fakeTrainer()
     const c = make({ trainer: f.trainer })

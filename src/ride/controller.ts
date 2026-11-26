@@ -1,7 +1,7 @@
 import * as engine from '../engine/session'
 import type { SessionState, SessionView } from '../engine/session'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../devices/types'
-import { hasFtpTest } from '../ftpTest/ftpTest'
+import { hasFtpTest, isTestBlock } from '../ftpTest/ftpTest'
 import { GEARS, gearCommand, type Gear } from '../gears/gears'
 import { marginState, type MarginState } from '../metrics/margin'
 import { rideStats } from '../metrics/rideStats'
@@ -10,7 +10,7 @@ import { hrZone, hrZoneUppers, type ZoneNumber } from '../metrics/zones'
 import { steadySpeed, stepSpeed, type Position, type RiderParams } from '../physics/speed'
 import { appendSamples, createRide, getSamples, updateRide, type Ride, type RideSample } from '../storage/rides'
 import type { Settings } from '../storage/settings'
-import type { Block, Workout } from '../workout/types'
+import type { Workout } from '../workout/types'
 
 export type RideMode = 'erg' | 'free'
 // The last Up, Down, Shift+Up or Shift+Down press. `seq` counts presses so the screen can react to a repeat.
@@ -513,7 +513,8 @@ export class RideController {
       this.intervalPower = EMPTY_POWER
     }
     this.intervalPower = addPower(this.intervalPower, watts)
-    if (isTestBlock(this.session.workout.blocks[index])) this.ftpTestPower = addPower(this.ftpTestPower, watts)
+    const block = this.session.workout.blocks[index]
+    if (block && isTestBlock(block)) this.ftpTestPower = addPower(this.ftpTestPower, watts)
   }
 
   private flush(): Promise<void> {
@@ -610,6 +611,9 @@ export class RideController {
   private skip(dir: 1 | -1): void {
     if (!this.session || this.mode !== 'erg' || this.finished) return
     this.session = engine.skip(this.session, this.now(), dir)
+    // Landing at or before the test block starts a new attempt: only the latest one counts.
+    const firstTest = this.session.workout.blocks.findIndex(isTestBlock)
+    if (firstTest >= 0 && engine.view(this.session, this.now()).blockIndex <= firstTest) this.ftpTestPower = EMPTY_POWER
     this.emit()
   }
 
@@ -691,10 +695,6 @@ export class RideController {
     this.snapshot = this.computeSnapshot()
     for (const cb of [...this.listeners]) cb(this.snapshot)
   }
-}
-
-function isTestBlock(block: Block | undefined): boolean {
-  return block?.kind === 'free' && block.ftpTest === true
 }
 
 function clampGear(i: number): number {

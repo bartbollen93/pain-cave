@@ -1,5 +1,5 @@
 import type { PowerTotal } from '../metrics/power'
-import type { Workout } from '../workout/types'
+import type { Block, Workout } from '../workout/types'
 
 export const FTP_FACTOR = 0.95
 // A 20 minute test block ridden for at least 19 minutes (1140 s) still counts.
@@ -17,6 +17,10 @@ export function ftpFromTest(total: PowerTotal): FtpTestResult | null {
   return { complete: true, avgW: Math.round(exact), ftpW: Math.round(exact * FTP_FACTOR) }
 }
 
+export function isTestBlock(b: Block): boolean {
+  return b.kind === 'free' && b.ftpTest === true
+}
+
 export function hasFtpTest(workout: Workout): boolean {
-  return workout.blocks.some(b => b.kind === 'free' && b.ftpTest === true)
+  return workout.blocks.some(isTestBlock)
 }
