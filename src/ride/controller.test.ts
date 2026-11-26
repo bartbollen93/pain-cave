@@ -368,6 +368,48 @@ describe('pause and disconnect', () => {
   })
 })
 
+describe('split trainer packets', () => {
+  it('keeps the last power and cadence when a packet lacks them, until they go stale', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: null })
+    await c.start()
+    f.emit(200, 90)
+    f.emit(null, 92)
+    await c.tick()
+    expect(c.getSnapshot().wattsNow).toBe(200)
+    expect(c.getSnapshot().cadence).toBe(92)
+    f.emit(210, null)
+    await c.tick()
+    expect(c.getSnapshot().wattsNow).toBe(210)
+    expect(c.getSnapshot().cadence).toBe(92)
+
+    // Only cadence keeps coming: after 3 s without power the power shows a dash.
+    for (const ms of [1000, 2000, 3000, 3500]) {
+      at(ms)
+      f.emit(null, 88)
+      await c.tick()
+    }
+    expect(c.getSnapshot().wattsNow).toBeNull()
+    expect(c.getSnapshot().cadence).toBe(88)
+    await c.dispose()
+    expect((await getSamples(c.rideId)).map(x => x.cadence)).toEqual([88, 88, 88])
+  })
+
+  it('shows a dash for cadence when only power keeps coming', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: null })
+    await c.start()
+    f.emit(200, 90)
+    for (const ms of [1000, 2000, 3000, 3500]) {
+      at(ms)
+      f.emit(200, null)
+      await c.tick()
+    }
+    expect(c.getSnapshot().wattsNow).toBe(200)
+    expect(c.getSnapshot().cadence).toBeNull()
+  })
+})
+
 describe('recording', () => {
   it('records one sample per ride second and flushes in batches of 5', async () => {
     const f = fakeTrainer()

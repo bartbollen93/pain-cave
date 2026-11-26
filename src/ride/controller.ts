@@ -88,9 +88,11 @@ export class RideController {
   private intervalIndex: number | null = null
   private intervalSum = 0
   private intervalCount = 0
-  private lastDataAt = -Infinity
+  // FTMS can split a reading over packets: each field keeps its last value until it is stale.
   private wattsNow: number | null = null
+  private lastWattsAt = -Infinity
   private cadence: number | null = null
+  private lastCadenceAt = -Infinity
   private hr: number | null = null
   private lastHrAt = -Infinity
 
@@ -164,10 +166,13 @@ export class RideController {
     this.unsubs.push(
       this.trainer.onData(d => {
         const t = this.now()
-        this.lastDataAt = t
-        this.wattsNow = d.watts
-        this.cadence = d.cadence
+        if (d.cadence !== null) {
+          this.cadence = d.cadence
+          this.lastCadenceAt = t
+        }
         if (d.watts !== null) {
+          this.wattsNow = d.watts
+          this.lastWattsAt = t
           this.power.push({ t, watts: d.watts })
           const from = t - POWER_KEEP_MS
           while (this.power.length && this.power[0].t <= from) this.power.shift()
@@ -430,7 +435,7 @@ export class RideController {
     const watts1s = rollingAverage(this.power, now, 1)
     const targetW = this.targetNow(now)
     const rider = this.rider()
-    const cadence = now - this.lastDataAt <= TRAINER_STALE_MS ? this.cadence : null
+    const cadence = this.currentCadence(now)
     const hr = this.currentHr(now)
     for (let s = this.recordedSec; s < upTo; s++) {
       const p = watts1s ?? 0
@@ -523,7 +528,7 @@ export class RideController {
     this.lastGearAt = now
     this.lastSentTarget = null
     this.gearInFlight = epoch
-    const cadence = now - this.lastDataAt <= TRAINER_STALE_MS ? (this.cadence ?? 0) : 0
+    const cadence = this.currentCadence(now) ?? 0
     const settle = () => {
       if (this.gearInFlight === epoch) this.gearInFlight = null
     }
@@ -554,6 +559,10 @@ export class RideController {
     if (!this.session || this.mode !== 'erg' || this.finished) return
     this.session = engine.skip(this.session, this.now(), dir)
     this.emit()
+  }
+
+  private currentCadence(now: number): number | null {
+    return now - this.lastCadenceAt <= TRAINER_STALE_MS ? this.cadence : null
   }
 
   private currentHr(now: number): number | null {
@@ -588,7 +597,6 @@ export class RideController {
     const avg = rollingAverage(this.power, now, this.settings.powerWindowSec)
     const wattsAvg = avg === null ? null : Math.round(avg)
     const targetW = this.mode === 'erg' ? (view?.targetW ?? null) : null
-    const fresh = now - this.lastDataAt <= TRAINER_STALE_MS
     const hr = this.currentHr(now)
     return {
       session: view,
@@ -596,10 +604,10 @@ export class RideController {
       paused: this.paused || this.finished,
       connection: this.connection,
       wattsAvg,
-      wattsNow: fresh ? this.wattsNow : null,
+      wattsNow: now - this.lastWattsAt <= TRAINER_STALE_MS ? this.wattsNow : null,
       targetW,
       margin: targetW !== null && wattsAvg !== null ? marginState(wattsAvg, targetW, this.settings.marginPct) : null,
-      cadence: fresh ? this.cadence : null,
+      cadence: this.currentCadence(now),
       hr,
       hrZone: hr === null ? null : hrZone(hr, hrZoneUppers(this.settings.hrZones)),
       speedKmh: this.speedMs * 3.6,
