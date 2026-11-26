@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { downsample, formatDateTime, formatDay, formatDuration, rideStats } from '../../metrics/rideStats'
 import { powerZone } from '../../metrics/zones'
-import { deleteRide, getRide, getSamples, listRides, updateRide, type Ride } from '../../storage/rides'
+import { deleteRide, getSamples, listRides, patchRideIfExists, type Ride } from '../../storage/rides'
 import { CARD, DANGER, LABEL, LIST, SECONDARY, TITLE_ROW } from '../screens/startStyles'
 import { ZONE_BG } from './zoneClasses'
 
@@ -54,9 +54,8 @@ function useStats(ride: Ride) {
     let live = true
     limited(async () => {
       const stats = rideStats(await getSamples(ride.id))
-      // Written once, so the next visit reads the cache. Re-read the ride: it may have changed or been deleted meanwhile.
-      const current = await getRide(ride.id)
-      if (current) await updateRide({ ...current, ...stats })
+      // Written once, so the next visit reads the cache. Only while the ride still exists: a delete meanwhile must stay a delete.
+      await patchRideIfExists(ride.id, stats)
       return stats
     }).then((stats) => { if (live) setComputed(stats) }, () => {})
     return () => { live = false }

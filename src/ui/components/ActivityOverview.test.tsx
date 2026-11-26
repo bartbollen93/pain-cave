@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetDb } from '../../storage/db'
 import * as ridesModule from '../../storage/rides'
-import { appendSamples, createRide, getSamples, listRides, type Ride, type RideSample } from '../../storage/rides'
+import { appendSamples, createRide, deleteRide, getSamples, listRides, type Ride, type RideSample } from '../../storage/rides'
 import { ActivityOverview } from './ActivityOverview'
 
 vi.mock('../../storage/rides', async (importOriginal) => {
@@ -179,5 +179,12 @@ describe('ActivityOverview', () => {
     expect(peak).toBeLessThanOrEqual(3)
     expect(peak).toBeGreaterThan(1)
     vi.mocked(ridesModule.getSamples).mockImplementation(real.getSamples)
+  })
+
+  it('does not bring a deleted ride back when its statistics are written late', async () => {
+    await seed(base({ id: 'gone', name: 'Gone' }))
+    await deleteRide('gone')
+    await ridesModule.patchRideIfExists('gone', { distanceM: 1, powerPerMin: [] })
+    expect(await listRides()).toEqual([])
   })
 })
