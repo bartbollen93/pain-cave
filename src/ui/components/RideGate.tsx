@@ -43,6 +43,27 @@ export const COUNTDOWN_MS = 3000
 const COUNTDOWN_CHECK_MS = 100
 const COUNTDOWN_KEYS = [' ', 'Enter', 'Escape']
 
+type Box = { top: number; left: number; width: number; height: number }
+
+// The visible part of the page. When the ride screen overflows a phone, the layout viewport (and with it every
+// fixed layer) grows past the screen and the visible part can sit anywhere inside it.
+function useVisibleBox(): Box | null {
+  const [box, setBox] = useState<Box | null>(null)
+  useEffect(() => {
+    const v = window.visualViewport
+    if (!v) return
+    const update = () => setBox({ top: v.offsetTop, left: v.offsetLeft, width: v.width, height: v.height })
+    update()
+    v.addEventListener('resize', update)
+    v.addEventListener('scroll', update)
+    return () => {
+      v.removeEventListener('resize', update)
+      v.removeEventListener('scroll', update)
+    }
+  }, [])
+  return box
+}
+
 const FOCUSABLE = 'button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
 
 // The gate between the rider and the trainer load. It cannot be dismissed: only Start, Resume or End ride close it.
@@ -56,6 +77,7 @@ export function RideGate(props: Props) {
   const counting = countFrom !== null && state !== 'disconnected' && !suspended
   if (countFrom !== null && !counting) setCountFrom(null)
   const titleId = useId()
+  const visible = useVisibleBox()
   const dialogRef = useRef<HTMLDivElement>(null)
   const primaryRef = useRef<HTMLButtonElement>(null)
   // Set by a fresh Space or Enter press inside the popup. A keyboard click (detail 0) without one is a held key
@@ -159,7 +181,8 @@ export function RideGate(props: Props) {
   const primaryClass = `${BUTTON_PRIMARY} ${size} sm:min-w-36`
   const secondaryClass = `${BUTTON_SECONDARY} ${size}`
 
-  // Footer order is [secondary] [primary]; the primary takes focus.
+  // Wide screens show [secondary] [primary]; the primary takes focus. In the DOM the primary comes first, so the
+  // Tab order matches phones, where the buttons stack with the primary on top.
   let secondary: ReactNode = null
   let primary: ReactNode
   if (counting) {
@@ -198,10 +221,10 @@ export function RideGate(props: Props) {
   let body: ReactNode
   if (counting) {
     body = (
-      <p data-testid="countdown" aria-live="assertive" aria-atomic="true" className="flex grow items-center justify-center">
+      <p data-testid="countdown" aria-live="assertive" aria-atomic="true" className="flex items-center justify-center">
         <span
           key={shown}
-          className="theme-big inline-block font-numeric text-[112px] font-bold leading-none motion-safe:animate-[count-in_250ms_ease-out]"
+          className="theme-big inline-block font-numeric text-[144px] font-bold leading-none motion-safe:animate-[count-in_250ms_ease-out]"
         >
           {shown}
         </span>
@@ -210,16 +233,20 @@ export function RideGate(props: Props) {
   } else if (state === 'ready') {
     body = (
       <>
-        <p className="text-lg text-fg">{props.summary}</p>
+        <p className="truncate text-lg text-fg" title={props.summary}>
+          {props.summary}
+        </p>
         <ul aria-label="Devices" className="flex flex-col gap-2 text-base text-muted">
           {props.devices.map(d => (
-            <li key={d.label} className="flex items-center gap-3">
+            <li key={d.label} className="flex min-w-0 items-center gap-3">
               <span
                 aria-hidden="true"
                 data-status={d.connected ? 'on' : 'off'}
                 className={`size-2.5 shrink-0 rounded-full ${d.connected ? 'bg-accent' : 'border-2 border-muted'}`}
               />
-              {d.label}
+              <span className="truncate" title={d.label}>
+                {d.label}
+              </span>
             </li>
           ))}
         </ul>
@@ -257,9 +284,12 @@ export function RideGate(props: Props) {
         if (!dialogRef.current?.contains(e.target as Node)) e.preventDefault()
       }}
     >
-      {/* w-screen is the device width even when the ride screen overflows a phone and widens the fixed layer,
-          so the popup stays centred with a 16 px gutter. */}
-      <div className="absolute inset-y-0 left-0 flex w-screen max-w-full items-center justify-center px-4">
+      {/* Placed over the visible part of the page, so the popup stays centred on screen with a 16 px gutter even
+          when the ride screen overflows a phone. w-screen and h-dvh are the fallback without visualViewport. */}
+      <div
+        className="absolute top-0 left-0 flex h-dvh w-screen max-w-full items-center justify-center px-4"
+        style={visible ?? undefined}
+      >
         <div
           ref={dialogRef}
           role="dialog"
@@ -274,14 +304,17 @@ export function RideGate(props: Props) {
             {title}
           </h2>
 
-          {/* Ready and the countdown share a minimum height, so the popup keeps its size when Start is pressed. */}
-          <div className={`flex flex-col gap-4 ${state === 'ready' ? 'min-h-28' : ''}`}>{body}</div>
+          {/* Ready and the countdown share one fixed body height (the 144 px number), so the popup keeps its size when
+            Start is pressed. The Ready lines are centred in it and truncate rather than wrap. */}
+          <div data-testid="gate-body" className={`flex min-w-0 flex-col gap-4 ${state === 'ready' ? 'h-36 justify-center' : ''}`}>
+            {body}
+          </div>
 
           <div data-testid="gate-footer" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-[15px] text-muted">{hint}</span>
-            <div className="flex shrink-0 flex-col-reverse gap-3 sm:flex-row sm:items-center">
-              {secondary}
+            <div data-testid="gate-actions" className="flex shrink-0 flex-col gap-3 sm:flex-row-reverse sm:items-center">
               {primary}
+              {secondary}
             </div>
           </div>
         </div>

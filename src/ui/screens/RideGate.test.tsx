@@ -473,12 +473,21 @@ describe('Countdown before the ride starts', () => {
 
 describe('Ride popup footer', () => {
   const footer = () => screen.getByTestId('gate-footer')
-  const buttonNames = () => within(footer()).getAllByRole('button').map(b => b.textContent)
+  const group = () => screen.getByTestId('gate-actions')
+  // DOM order is primary first, which is also the Tab order and the top-to-bottom order on phones.
+  // From sm up the group is row-reverse, so the eye reads it right to left: [secondary] [primary].
+  const domOrder = () => within(group()).getAllByRole('button').map(b => b.textContent)
+  const wideOrder = () => {
+    expect(group()).toHaveClass('flex-col', 'sm:flex-row-reverse')
+    expect(group()).not.toHaveClass('flex-col-reverse')
+    return [...domOrder()].reverse()
+  }
 
   it('holds the hint and Cancel then Start in the ready state', async () => {
     await setup()
     expect(within(footer()).getByText('Press Space or Enter')).toBeInTheDocument()
-    expect(buttonNames()).toEqual(['Cancel', 'Start'])
+    expect(domOrder()).toEqual(['Start', 'Cancel'])
+    expect(wideOrder()).toEqual(['Cancel', 'Start'])
     expect(screen.getByRole('button', { name: 'Start' })).toHaveFocus()
   })
 
@@ -488,15 +497,44 @@ describe('Ride popup footer', () => {
     await s.user.keyboard(' ')
     await screen.findByRole('dialog', { name: 'Paused' })
     expect(within(footer()).getByText('Press Space to resume')).toBeInTheDocument()
-    expect(buttonNames()).toEqual(['End ride', 'Resume'])
+    expect(domOrder()).toEqual(['Resume', 'End ride'])
+    expect(wideOrder()).toEqual(['End ride', 'Resume'])
     expect(screen.getByRole('button', { name: 'Resume' })).toHaveFocus()
+  })
+
+  it('holds End ride then Reconnect trainer when the trainer drops during a ride', async () => {
+    const s = await setup()
+    await startRiding(s)
+    act(() => s.sim.failNow())
+    await screen.findByRole('dialog', { name: 'Trainer disconnected' })
+    expect(within(footer()).getByText('Ride paused')).toBeInTheDocument()
+    expect(wideOrder()).toEqual(['End ride', 'Reconnect trainer'])
+    expect(screen.getByRole('button', { name: 'Reconnect trainer' })).toHaveFocus()
+  })
+
+  it('holds Cancel then Reconnect trainer when the trainer drops before the first Start', async () => {
+    const s = await setup()
+    act(() => s.sim.failNow())
+    await screen.findByRole('dialog', { name: 'Trainer disconnected' })
+    expect(wideOrder()).toEqual(['Cancel', 'Reconnect trainer'])
   })
 
   it('holds the hint and only Cancel during the countdown', async () => {
     const s = await setup()
     await s.user.click(screen.getByRole('button', { name: 'Start' }))
     expect(within(footer()).getByText('Space, Enter or Escape cancels')).toBeInTheDocument()
-    expect(buttonNames()).toEqual(['Cancel'])
+    expect(domOrder()).toEqual(['Cancel'])
+  })
+
+  it('pins the body height for Ready and the countdown, and truncates long device names', async () => {
+    const s = await setup()
+    const body = screen.getByTestId('gate-body')
+    expect(body).toHaveClass('h-36', 'justify-center')
+    const items = within(screen.getByRole('list', { name: 'Devices' })).getAllByRole('listitem')
+    for (const item of items) expect(item.querySelector('.truncate')).not.toBeNull()
+    await s.user.click(screen.getByRole('button', { name: 'Start' }))
+    expect(screen.getByTestId('gate-body')).toHaveClass('h-36')
+    expect(screen.getByTestId('countdown').firstElementChild).toHaveClass('text-[144px]')
   })
 
   it('shows each device with a status dot', async () => {
