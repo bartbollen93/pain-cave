@@ -66,6 +66,42 @@ function NumberField({ label, value, min, max, step, unit, onCommit }: NumProps)
   )
 }
 
+// Saved on blur or Enter when it is empty or a web address; anything else shows an error and is not saved.
+function UrlField({ label, value, placeholder, onCommit }: { label: string; value: string; placeholder: string; onCommit: (v: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [error, setError] = useState(false)
+  const commit = () => {
+    if (draft === null) return
+    const v = draft.trim()
+    let ok = v === ''
+    try {
+      ok = ok || ['http:', 'https:'].includes(new URL(v).protocol)
+    } catch {
+      ok = false
+    }
+    setError(!ok)
+    if (ok) {
+      onCommit(v)
+      setDraft(null)
+    }
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="flex items-center justify-between gap-4 text-fg">
+        <span>{label}</span>
+        <input
+          type="url" aria-label={label} aria-invalid={error} className={`${field} w-80 max-w-full`} placeholder={placeholder}
+          value={draft ?? value}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => { if (e.key === 'Enter') commit() }}
+        />
+      </label>
+      {error ? <p role="alert" className="text-sm text-out">Use an address that starts with http:// or https://</p> : null}
+    </div>
+  )
+}
+
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
   const a = document.createElement('a')
@@ -248,6 +284,17 @@ export function SettingsScreen({ onBack }: Props) {
             <Row label="Keep screen awake">
               <input type="checkbox" aria-label="Keep screen awake" checked={s.keepAwake} onChange={(e) => update({ keepAwake: e.target.checked })} />
             </Row>
+            <Row label="Countdown beep">
+              <input type="checkbox" aria-label="Countdown beep" checked={s.blockSound} onChange={(e) => update({ blockSound: e.target.checked })} />
+            </Row>
+            <Row label="Spoken cues">
+              <input type="checkbox" aria-label="Spoken cues" checked={s.spokenCues} onChange={(e) => update({ spokenCues: e.target.checked })} />
+            </Row>
+          </Section>
+
+          <Section title="Training plan">
+            <UrlField label="Plan address" value={s.planUrl} placeholder="http://localhost:3000/api/training/ride" onCommit={(v) => update({ planUrl: v })} />
+            <p className="text-sm text-muted">The start screen shows the next open trainer session from this address. Leave it empty to hide it.</p>
           </Section>
 
           <Section title="Virtual gears">

@@ -31,6 +31,24 @@ describe('SummaryScreen', () => {
     expect(screen.getByLabelText('Avg speed')).toHaveTextContent('--')
   })
 
+  it('lists the intervals with their score and the heart rate drift of the long blocks', () => {
+    // Block 0: 15 min at 200 W, heart rate 140 then 147 after the skipped first 2 minutes plus half of the rest.
+    const long = Array.from({ length: 900 }, (_, t) => ({ ...samples[0], t, block: 0, hr: t < 120 + 390 ? 140 : 147 }))
+    const easy = Array.from({ length: 240 }, (_, i) => ({ ...samples[0], t: 900 + i, block: 1, watts: 140, targetW: 140, hr: 130 }))
+    const blip = Array.from({ length: 20 }, (_, i) => ({ ...samples[0], t: 1140 + i, block: 2 }))
+    render(<SummaryScreen ride={ride} samples={[...long, ...easy, ...blip]} onDone={() => {}} />)
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('115:00200 W200 W100%1434.8%')
+    expect(rows[1]).toHaveTextContent('24:00140 W140 W100%130--')
+    expect(screen.getByText(/Heart rate drift on the long steady blocks/)).toHaveTextContent('4.8%')
+  })
+
+  it('shows no intervals for a free ride', () => {
+    render(<SummaryScreen ride={ride} samples={samples} onDone={() => {}} />)
+    expect(screen.queryByLabelText('Intervals')).toBeNull()
+  })
+
   it('downloads a .fit file named after the date and workout', async () => {
     const create = vi.fn(() => 'blob:x')
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() })

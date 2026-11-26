@@ -60,7 +60,7 @@ function useStats(ride: Ride) {
     }).then((stats) => { if (live) setComputed(stats) }, () => {})
     return () => { live = false }
   }, [cached, ride.id])
-  if (cached) return { avgPowerW: ride.avgPowerW ?? null, avgHr: ride.avgHr ?? null, distanceM: ride.distanceM!, powerPerMin: ride.powerPerMin! }
+  if (cached) return { avgPowerW: ride.avgPowerW ?? null, avgHr: ride.avgHr ?? null, distanceM: ride.distanceM!, powerPerMin: ride.powerPerMin!, hrDriftPct: ride.hrDriftPct ?? null }
   return computed
 }
 
@@ -109,6 +109,7 @@ function Row({ ride, ftp, onOpen, onDeleted }: { ride: Ride; ftp: number; onOpen
           <Stat label="Distance" value={stats ? `${(stats.distanceM / 1000).toFixed(1)} km` : dash} />
           <Stat label="Avg power" value={stats?.avgPowerW != null ? `${stats.avgPowerW} W` : dash} />
           <Stat label="Avg HR" value={stats?.avgHr != null ? `${stats.avgHr} bpm` : dash} />
+          {stats?.hrDriftPct != null ? <Stat label="HR drift" value={`${stats.hrDriftPct}%`} /> : null}
         </span>
         {stats && stats.powerPerMin.length > 0 ? <Sparkline perMin={stats.powerPerMin} ftp={ftp} /> : <span className="h-8 w-32 shrink-0" aria-hidden="true" />}
       </button>

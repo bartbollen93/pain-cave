@@ -3,6 +3,7 @@ import type { SessionState, SessionView } from '../engine/session'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../devices/types'
 import { GEARS, gearCommand, type Gear } from '../gears/gears'
 import { marginState, type MarginState } from '../metrics/margin'
+import { blockRuns, blockScore, type BlockScore } from '../metrics/blockScore'
 import { rideStats } from '../metrics/rideStats'
 import { EMPTY_POWER, addPower, powerTotalAverage, rollingAverage, type PowerTotal, type Sample } from '../metrics/power'
 import { hrZone, hrZoneUppers, type ZoneNumber } from '../metrics/zones'
@@ -33,6 +34,8 @@ export type RideSnapshot = {
   // Null in free mode or without a session, where the gears are the only adjustment.
   blockOffsetW: number | null; sessionPercent: number | null
   adjust: Adjustment | null
+  // The score of the block the ride last moved out of, for the ride screen and the spoken cues.
+  lastBlock: BlockScore | null
 }
 
 export type RideDeps = {
@@ -102,6 +105,9 @@ export class RideController {
   private sessionPower: PowerTotal = EMPTY_POWER
   private intervalIndex: number | null = null
   private intervalPower: PowerTotal = EMPTY_POWER
+  // The samples of the block being ridden, scored once the ride moves into another block.
+  private blockRun: RideSample[] = []
+  private lastBlock: BlockScore | null = null
   // FTMS can split a reading over packets: each field keeps its last value until it is stale.
   private wattsNow: number | null = null
   private lastWattsAt = -Infinity
@@ -239,6 +245,10 @@ export class RideController {
         const last = samples.at(-1)
         if (last) this.distanceM = last.distanceM
         this.sessionPower = samples.reduce((total, x) => addPower(total, x.watts), EMPTY_POWER)
+        const runs = blockRuns(samples)
+        this.blockRun = runs.at(-1) ?? []
+        const before = runs.at(-2)
+        this.lastBlock = before ? blockScore(before, this.settings.marginPct) : null
       } catch (e) {
         console.warn('Could not read the saved samples', e)
       }
@@ -475,17 +485,18 @@ export class RideController {
     const upTo = this.rideSec(now)
     if (upTo <= this.recordedSec) return
     const watts1s = rollingAverage(this.power, now, 1)
-    const targetW = this.targetNow(now)
     const rider = this.rider()
     const cadence = this.currentCadence(now)
     const hr = this.currentHr(now)
     for (let s = this.recordedSec; s < upTo; s++) {
+      // The target of the block this second was ridden in, the same moment addToInterval picks the block at.
+      const targetW = this.targetNow(now - (upTo - s - 0.5) * 1000)
       const p = watts1s ?? 0
       this.sessionPower = addPower(this.sessionPower, watts1s)
-      this.addToInterval(s, upTo, now, watts1s)
+      const block = this.addToInterval(s, upTo, now, watts1s)
       this.speedMs = this.mode === 'erg' && targetW !== null ? steadySpeed(p, rider) : stepSpeed(this.speedMs, p, 1, rider)
       this.distanceM += this.speedMs
-      this.buffer.push({
+      const sample: RideSample = {
         t: s,
         watts: watts1s === null ? null : Math.round(watts1s),
         cadence,
@@ -493,20 +504,34 @@ export class RideController {
         speedMs: this.speedMs,
         distanceM: this.distanceM,
         targetW,
-      })
+        block,
+      }
+      this.buffer.push(sample)
+      this.trackBlock(sample)
     }
     this.recordedSec = upTo
   }
 
   // Counts second `s` towards the block it was ridden in, taken at the middle of that second.
-  private addToInterval(s: number, upTo: number, now: number, watts: number | null): void {
-    if (!this.session) return
+  // Returns that block, or null without a workout.
+  private addToInterval(s: number, upTo: number, now: number, watts: number | null): number | null {
+    if (!this.session) return null
     const index = engine.view(this.session, now - (upTo - s - 0.5) * 1000).blockIndex
     if (index !== this.intervalIndex) {
       this.intervalIndex = index
       this.intervalPower = EMPTY_POWER
     }
     this.intervalPower = addPower(this.intervalPower, watts)
+    return index
+  }
+
+  private trackBlock(sample: RideSample): void {
+    if (sample.block == null) return
+    if (this.blockRun.length && this.blockRun[0].block !== sample.block) {
+      this.lastBlock = blockScore(this.blockRun, this.settings.marginPct)
+      this.blockRun = []
+    }
+    this.blockRun.push(sample)
   }
 
   private flush(): Promise<void> {
@@ -672,6 +697,7 @@ export class RideController {
       blockOffsetW: this.mode === 'erg' && this.session && view ? (this.session.blockOffsetW[view.blockIndex] ?? 0) : null,
       sessionPercent: this.mode === 'erg' && this.session ? this.session.sessionPercent : null,
       adjust: this.lastAdjust,
+      lastBlock: this.lastBlock,
     }
   }
 

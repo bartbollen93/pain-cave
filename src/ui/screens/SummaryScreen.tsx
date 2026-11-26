@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
 import { rideToFit } from '../../export/fit'
 import { distanceAndSpeed } from '../../metrics/distance'
+import { blockScores, rideDrift, type BlockScore } from '../../metrics/blockScore'
 import { formatDuration } from '../../metrics/rideStats'
+import { DEFAULT_SETTINGS, loadSettings } from '../../storage/settings'
 import { averagePower, normalizedPower } from '../../metrics/power'
 import { getSamples, type Ride, type RideSample } from '../../storage/rides'
 
@@ -28,7 +30,63 @@ function Stat({ label, value, unit, className = '' }: { label: string; value: st
   )
 }
 
+// Blocks shorter than this (a 30 s surge, a skipped block) say little on their own.
+const MIN_SCORED_SEC = 30
+// Under 5 % decoupling is the usual sign that the aerobic base holds the effort.
+const DRIFT_OK_PCT = 5
+
+const cell = 'px-3 py-2 text-right font-numeric'
+const dash = (v: number | null, unit = '') => (v === null ? '--' : `${v}${unit}`)
+
+function Intervals({ blocks, drift }: { blocks: BlockScore[]; drift: number | null }) {
+  return (
+    <section aria-label="Intervals" className="theme-card flex flex-col gap-3 rounded-2xl bg-panel p-5">
+      <div className="text-sm text-muted">Intervals</div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-muted">
+            <tr>
+              <th scope="col" className="px-3 py-2 text-left font-normal">Block</th>
+              <th scope="col" className={`${cell} font-normal`}>Time</th>
+              <th scope="col" className={`${cell} font-normal`}>Target</th>
+              <th scope="col" className={`${cell} font-normal`}>Avg power</th>
+              <th scope="col" className={`${cell} font-normal`}>On target</th>
+              <th scope="col" className={`${cell} font-normal`}>Avg HR</th>
+              <th scope="col" className={`${cell} font-normal`}>HR drift</th>
+            </tr>
+          </thead>
+          <tbody>
+            {blocks.map((b, i) => (
+              <tr key={i} className="border-t border-border">
+                <td className="px-3 py-2">{b.block + 1}</td>
+                <td className={cell}>{formatDuration(b.sec)}</td>
+                <td className={cell}>{b.targetW === null ? 'free' : `${b.targetW} W`}</td>
+                <td className={cell}>{dash(b.avgW, ' W')}</td>
+                <td className={cell}>{dash(b.onTargetPct, '%')}</td>
+                <td className={cell}>{dash(b.avgHr)}</td>
+                <td className={cell}>{dash(b.driftPct, '%')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {drift !== null ? (
+        <p data-part="drift" className="text-sm text-muted">
+          Heart rate drift on the long steady blocks: <strong className="text-fg">{drift}%</strong>.{' '}
+          {drift < DRIFT_OK_PCT ? 'Under 5%: your aerobic base holds this effort.' : 'Over 5%: this effort is still above what your aerobic base holds for this long.'}
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
 export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false, onDone }: Props) {
+  const [marginPct, setMarginPct] = useState(DEFAULT_SETTINGS.marginPct)
+  useEffect(() => {
+    let live = true
+    loadSettings().then((s) => { if (live) setMarginPct(s.marginPct) }, () => {})
+    return () => { live = false }
+  }, [])
   const [loaded, setLoaded] = useState<RideSample[] | null>(null)
   useEffect(() => {
     if (given) return
@@ -43,8 +101,13 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
     const hr = samples.map((s) => s.hr).filter((h): h is number => h != null)
     const mean = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null)
     const np = normalizedPower(samples.map((s) => s.watts ?? 0))
-    return { avgPower: averagePower(samples.map((s) => s.watts)), np: np == null ? null : Math.round(np), avgHr: mean(hr), ...distanceAndSpeed(samples, ride.durationSec) }
-  }, [samples, ride.durationSec])
+    return {
+      avgPower: averagePower(samples.map((s) => s.watts)), np: np == null ? null : Math.round(np), avgHr: mean(hr),
+      ...distanceAndSpeed(samples, ride.durationSec),
+      blocks: blockScores(samples, marginPct).filter((b) => b.sec >= MIN_SCORED_SEC),
+      drift: rideDrift(samples),
+    }
+  }, [samples, ride.durationSec, marginPct])
 
   function download() {
     if (!samples) return
@@ -83,6 +146,7 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
         <Stat className="sm:col-span-3" label="Distance" value={stats ? stats.distanceKm.toFixed(1) : '--'} unit="km" />
         <Stat className="sm:col-span-3" label="Avg speed" value={stats?.avgSpeedKmh == null ? '--' : stats.avgSpeedKmh.toFixed(1)} unit="km/h" />
       </div>
+      {stats && stats.blocks.length > 0 ? <Intervals blocks={stats.blocks} drift={stats.drift} /> : null}
       <div className="flex gap-3">
         <button type="button" onClick={download} disabled={!samples} className={`${BUTTON_PRIMARY} rounded-2xl px-6 py-3 font-semibold`}>Download .fit</button>
         <button type="button" onClick={onDone} className={`${BUTTON_SECONDARY} rounded-2xl px-6 py-3`}>Done</button>

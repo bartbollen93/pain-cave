@@ -62,10 +62,14 @@ function targetFor(s: SessionState, index: number, fractionIn: number): number |
   return Math.max(MIN_W, base + (s.blockOffsetW[index] ?? 0))
 }
 
+// How the next target compares with the current one, for the warning and the spoken cue.
+export function effortWord(cur: number | null, next: number): 'Steady' | 'Easy' | 'Hard' {
+  return cur === null || next === cur ? 'Steady' : next < cur ? 'Easy' : 'Hard'
+}
+
 function warningLabel(cur: number | null, next: number | null): string {
   if (next === null) return 'Free ride'
-  const word = cur === null || next === cur ? 'Steady' : next < cur ? 'Easy' : 'Hard'
-  return `${word} ${next} W`
+  return `${effortWord(cur, next)} ${next} W`
 }
 
 export function view(s: SessionState, now: number): SessionView {

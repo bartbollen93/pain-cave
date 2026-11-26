@@ -10,7 +10,7 @@ export type Settings = {
   ftp: number; riderKg: number | null; maxHr: number
   bikeType: BikeType; bikeKg: number; cda: Record<Position, number | null>
   powerWindowSec: 1 | 3 | 10; marginPct: number; targetStepW: number; sessionStepPct: number
-  keepAwake: boolean; hrZones: HrZoneBasis; startGear: number
+  keepAwake: boolean; blockSound: boolean; spokenCues: boolean; planUrl: string; hrZones: HrZoneBasis; startGear: number
   shortcuts: Record<Action, Binding>; theme: ThemeName
   devices: { trainerId?: string; hrId?: string }
 }
@@ -32,6 +32,10 @@ export const DEFAULT_SETTINGS: Settings = {
   targetStepW: 5,
   sessionStepPct: 1,
   keepAwake: true,
+  blockSound: true,
+  spokenCues: false,
+  // The workdesk training plan endpoint, for example http://localhost:3000/api/training/ride. Empty: no plan card.
+  planUrl: '',
   hrZones: { kind: 'max', maxHr: 192 },
   startGear: 12,
   shortcuts: {

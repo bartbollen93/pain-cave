@@ -182,6 +182,43 @@ describe('StartScreen', () => {
     )
   })
 
+  it('offers the next session of the training plan and rides it', async () => {
+    const today = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const date = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+    const body = { ride: { planId: 'w7-thu-bike', date, workout: { id: 'plan-w7-thu-bike', name: 'Tempo 3 x 8', description: '', blocks: [{ kind: 'steady', durationSec: 3420, power: 0.8 }] } } }
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(body)))
+    vi.stubGlobal('fetch', fetchMock)
+    await saveSettings(mergeSettings({ planUrl: 'http://localhost:3000/api/training/ride' }))
+    const { user, props } = setup()
+    const card = await screen.findByRole('listitem', { name: 'From your plan' })
+    expect(card).toHaveTextContent('From your plan, Today')
+    expect(card).toHaveTextContent('57 min')
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/training/ride', expect.anything())
+    await user.click(within(screen.getByRole('group', { name: 'Smart trainer' })).getByRole('button', { name: 'Connect' }))
+    await user.click(within(card).getByRole('button', { name: 'Ride Tempo 3 x 8 from your plan' }))
+    expect(props.onRide).toHaveBeenCalledWith(expect.objectContaining({ id: 'plan-w7-thu-bike', totalSec: 3420 }), undefined, expect.anything())
+    vi.unstubAllGlobals()
+  })
+
+  it('asks the training plan nothing without an address', async () => {
+    const fetchMock = vi.fn(async () => { throw new TypeError('Failed to fetch') })
+    vi.stubGlobal('fetch', fetchMock)
+    setup()
+    await screen.findByRole('button', { name: 'Ride Free ride' })
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows a hint when the plan address does not answer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    await saveSettings(mergeSettings({ planUrl: 'http://localhost:3000/api/training/ride' }))
+    setup()
+    expect(await screen.findByText(/Could not reach the training plan/)).toBeInTheDocument()
+    expect(screen.queryByRole('listitem', { name: 'From your plan' })).toBeNull()
+    vi.unstubAllGlobals()
+  })
+
   it('tries the remembered devices first and saves the connected ids', async () => {
     await saveSettings(mergeSettings({ devices: { trainerId: 'old-trainer', hrId: 'old-hr' } }))
     const { user, props } = setup()

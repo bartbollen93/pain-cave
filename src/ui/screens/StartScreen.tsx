@@ -10,6 +10,8 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../
 import { deleteWorkout, listWorkouts, saveWorkout } from '../../storage/workouts'
 import type { Workout } from '../../workout/types'
 import { parseZwo, ZwoError } from '../../workout/zwo'
+import { fetchPlannedRide, localDay, type PlannedRide } from '../../workout/plan'
+import { formatDay } from '../../metrics/rideStats'
 import { DeviceIcon, type DeviceIconKind } from '../components/DeviceIcon'
 import { MiniProfile, PROFILE_SIZE } from '../components/MiniProfile'
 
@@ -89,6 +91,30 @@ function DeviceCard(props: {
   )
 }
 
+type PlanState = { status: 'off' | 'loading' | 'error' | 'ready'; ride: PlannedRide | null }
+
+// The next open session of the training plan; off without a plan address.
+function usePlannedRide(url: string | undefined): PlanState {
+  const [state, setState] = useState<PlanState & { url: string }>({ status: 'off', ride: null, url: '' })
+  useEffect(() => {
+    if (!url) return
+    const abort = new AbortController()
+    fetchPlannedRide(url, abort.signal).then(
+      (ride) => setState({ status: 'ready', ride, url }),
+      () => { if (!abort.signal.aborted) setState({ status: 'error', ride: null, url }) },
+    )
+    return () => abort.abort()
+  }, [url])
+  if (!url) return { status: 'off', ride: null }
+  return state.url === url ? state : { status: 'loading', ride: null }
+}
+
+function planDay(date: string): string {
+  const today = localDay(new Date())
+  const day = formatDay(new Date(`${date}T12:00:00`).getTime())
+  return date === today ? 'Today' : date < today ? `Planned ${day}` : day
+}
+
 function useDeviceState(device: { onState(cb: (s: ConnectionState) => void): () => void } | null): ConnectionState {
   const [state, setState] = useState<ConnectionState>('disconnected')
   useEffect(() => (device ? device.onState(setState) : undefined), [device])
@@ -111,6 +137,7 @@ export function StartScreen({ onRide, onSettings, onOpenRide, connectTrainer = c
 
   const [disconnecting, setDisconnecting] = useState<{ trainer: boolean; hr: boolean }>({ trainer: false, hr: false })
 
+  const plan = usePlannedRide(settings?.planUrl)
   const trainerState = useDeviceState(trainer?.device ?? null)
   const hrState = useDeviceState(hr)
   const trainerReady = trainer !== null && trainerState === 'connected'
@@ -375,7 +402,23 @@ export function StartScreen({ onRide, onSettings, onOpenRide, connectTrainer = c
               </ul>
             </div>
           ) : null}
+          {plan.status === 'error' ? (
+            <p className="text-sm text-muted">Could not reach the training plan at {settings?.planUrl}. Is workdesk running?</p>
+          ) : null}
           <ul className={LIST}>
+            {plan.ride ? (
+              <li aria-label="From your plan" className={`${CARD} flex flex-wrap items-center gap-5 border border-accent`}>
+                <MiniProfile workout={plan.ride.workout} ftp={(settings ?? DEFAULT_SETTINGS).ftp} />
+                <div className="flex min-w-0 flex-grow flex-col gap-1">
+                  <span className="text-sm font-semibold text-accent">From your plan, {planDay(plan.ride.date)}</span>
+                  <span className="text-lg font-semibold">{plan.ride.workout.name}</span>
+                  <span className="text-sm text-muted">{Math.round(plan.ride.workout.totalSec / 60)} min</span>
+                </div>
+                <button type="button" className={RIDE} aria-label={`Ride ${plan.ride.workout.name} from your plan`} disabled={rideDisabled} onClick={() => void ride(plan.ride!.workout)}>
+                  Ride
+                </button>
+              </li>
+            ) : null}
             {workouts.map(w => (
               <li key={w.id} className={`${CARD} flex flex-wrap items-center gap-5`}>
                 <MiniProfile workout={w} ftp={(settings ?? DEFAULT_SETTINGS).ftp} />

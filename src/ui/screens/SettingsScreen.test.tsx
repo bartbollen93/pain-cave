@@ -21,6 +21,24 @@ describe('SettingsScreen', () => {
     expect(screen.getByText('Add your weight for a better speed')).toBeInTheDocument()
   })
 
+  it('saves the plan address and the ride sound options', async () => {
+    await open()
+    const url = screen.getByLabelText('Plan address')
+    await userEvent.type(url, 'not a url{Enter}')
+    expect(screen.getByRole('alert')).toHaveTextContent('http://')
+    await userEvent.clear(url)
+    await userEvent.type(url, 'http://localhost:3000/api/training/ride{Enter}')
+    await userEvent.click(screen.getByLabelText('Spoken cues'))
+    await userEvent.click(screen.getByLabelText('Countdown beep'))
+    await waitFor(async () => {
+      const saved = await loadSettings()
+      expect(saved.planUrl).toBe('http://localhost:3000/api/training/ride')
+      expect(saved.spokenCues).toBe(true)
+      expect(saved.blockSound).toBe(false)
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('fills the preset CdA for a tt bike and hides drops', async () => {
     await open()
     await userEvent.selectOptions(screen.getByLabelText('Bike type'), 'tt')

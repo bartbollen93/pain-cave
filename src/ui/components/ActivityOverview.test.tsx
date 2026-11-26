@@ -37,7 +37,7 @@ describe('ActivityOverview', () => {
   it('lists done rides newest first and hides active and empty ones', async () => {
     const t = new Date(2026, 10, 26, 21, 40).getTime()
     await seed(base({ id: 'old', name: 'Old one', startedAt: t - 86_400_000 }))
-    await seed(base({ id: 'new', name: 'Tempo 3 x 8', startedAt: t, durationSec: 3725, distanceM: 30_400, avgPowerW: 187, avgHr: 142, powerPerMin: [150, 220, 190] }))
+    await seed(base({ id: 'new', name: 'Tempo 3 x 8', startedAt: t, durationSec: 3725, distanceM: 30_400, avgPowerW: 187, avgHr: 142, powerPerMin: [150, 220, 190], hrDriftPct: 3.4 }))
     await seed(base({ id: 'act', name: 'Still riding', status: 'active' }))
     await seed(base({ id: 'zero', name: 'Zero', durationSec: 0 }))
     render(<ActivityOverview ftp={200} />)
@@ -49,6 +49,8 @@ describe('ActivityOverview', () => {
     expect(within(items[0]).getByText('30.4 km')).toBeInTheDocument()
     expect(within(items[0]).getByText('187 W')).toBeInTheDocument()
     expect(within(items[0]).getByText('142 bpm')).toBeInTheDocument()
+    expect(within(items[0]).getByText('3.4%')).toBeInTheDocument()
+    expect(within(items[1]).queryByText('HR drift')).toBeNull()
     expect(within(items[0]).getAllByTestId('spark')).toHaveLength(1)
     expect(within(items[1]).getByText('Old one')).toBeInTheDocument()
     expect(screen.queryByText('Still riding')).not.toBeInTheDocument()
