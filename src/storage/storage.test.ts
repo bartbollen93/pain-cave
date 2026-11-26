@@ -78,6 +78,14 @@ describe('backup', () => {
     expect((await listRides()).map((r) => r.id)).toEqual(['r1'])
     expect(await getSamples('r1')).toHaveLength(2)
   })
+  it('rejects a malformed backup and keeps existing data', async () => {
+    await createRide(ride('r1'))
+    await appendSamples('r1', [sample(0)])
+    const bad = JSON.stringify({ version: 1, workouts: [], rides: [{ name: 'no id' }], samples: [] })
+    await expect(importBackup(bad)).rejects.toThrow()
+    expect((await listRides()).map((r) => r.id)).toEqual(['r1'])
+    expect(await getSamples('r1')).toHaveLength(1)
+  })
   it('throws on wrong version', async () => {
     await expect(importBackup('{"version":2}')).rejects.toThrow()
   })

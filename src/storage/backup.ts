@@ -11,16 +11,39 @@ export async function exportBackup(): Promise<string> {
   return JSON.stringify({ version: 1, settings: settings ?? null, workouts, rides, samples })
 }
 
+function validate(data: unknown): asserts data is {
+  version: 1; settings?: unknown; workouts?: Record<string, unknown>[]; rides?: Record<string, unknown>[]; samples?: Record<string, unknown>[]
+} {
+  const d = data as Record<string, unknown> | null
+  if (!d || typeof d !== 'object' || d.version !== 1) throw new Error('Unsupported backup version')
+  const keys: Record<string, string[]> = { workouts: ['id'], rides: ['id'], samples: ['rideId', 't'] }
+  for (const [name, fields] of Object.entries(keys)) {
+    const rows = d[name] ?? []
+    if (!Array.isArray(rows)) throw new Error(`Invalid backup: ${name} is not a list`)
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || fields.some((f) => (row as Record<string, unknown>)[f] == null)) {
+        throw new Error(`Invalid backup: a row in ${name} lacks its key`)
+      }
+    }
+  }
+}
+
 export async function importBackup(json: string): Promise<void> {
   const data = JSON.parse(json)
-  if (!data || data.version !== 1) throw new Error('Unsupported backup version')
+  validate(data)
   const db = await getDb()
   const tx = db.transaction(['settings', 'workouts', 'rides', 'samples'], 'readwrite')
   const ops: Promise<unknown>[] = []
-  for (const name of ['workouts', 'rides', 'samples'] as const) {
-    ops.push(tx.objectStore(name).clear())
-    for (const row of data[name] ?? []) ops.push(tx.objectStore(name).put(row))
+  try {
+    for (const name of ['workouts', 'rides', 'samples'] as const) {
+      ops.push(tx.objectStore(name).clear())
+      for (const row of data[name] ?? []) ops.push(tx.objectStore(name).put(row))
+    }
+    if (data.settings) ops.push(tx.objectStore('settings').put(data.settings, 'settings'))
+  } catch (e) {
+    tx.abort()
+    await Promise.allSettled([...ops, tx.done])
+    throw e
   }
-  if (data.settings) ops.push(tx.objectStore('settings').put(data.settings, 'settings'))
   await Promise.all([...ops, tx.done])
 }
