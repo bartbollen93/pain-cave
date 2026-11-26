@@ -56,3 +56,8 @@ describe('parseZwo', () => {
     expect(w.blocks).toEqual([{ kind: 'steady', durationSec: 60, power: 0.7 }])
   })
 })
+
+it('marks a FreeRide with ftptest="1" as the FTP test block', () => {
+  const w = parseZwo('<workout_file><workout><FreeRide Duration="1200" ftptest="1"/></workout></workout_file>', 'x')
+  expect(w.blocks).toEqual([{ kind: 'free', durationSec: 1200, ftpTest: true }])
+})
