@@ -31,7 +31,7 @@ const simulated: ConnectTrainer = async () => createSimulatedTrainer()
 
 const LABEL = 'text-sm font-semibold uppercase tracking-[0.08em] text-muted'
 // One size for every button on the screen, so buttons in neighbouring cards share a height.
-const SIZE = 'inline-flex h-10 items-center justify-center rounded-[10px] px-4 text-sm font-semibold'
+const SIZE = 'inline-flex min-h-10 items-center whitespace-nowrap justify-center rounded-[10px] px-4 text-sm font-semibold'
 const SECONDARY = `${BUTTON_SECONDARY} ${SIZE}`
 const DANGER = `${BUTTON_DANGER_SOLID} ${SIZE}`
 const PRIMARY = `${BUTTON_PRIMARY} ${SIZE}`
@@ -72,7 +72,7 @@ function DeviceCard(props: {
     : props.state === 'connecting' ? 'Connecting' : props.idle
   return (
     <div role="group" aria-label={props.title} className={`${CARD} flex flex-col justify-center gap-3`}>
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex items-center gap-3">
           <DeviceIcon kind={props.icon} connected={connected} />
           <div className="flex flex-col gap-1">
@@ -85,7 +85,7 @@ function DeviceCard(props: {
             Disconnect
           </button>
         ) : (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {props.extra}
             <button type="button" className={PRIMARY} disabled={!props.canConnect || props.locked || props.state === 'connecting'} onClick={props.onConnect}>
               Connect
@@ -325,10 +325,10 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
 
       <div className="grid flex-grow grid-cols-1 gap-6 lg:grid-cols-3">
         <section className="flex flex-col gap-3">
-          <div className={TITLE_ROW}>
+          <div className={`${TITLE_ROW} flex-wrap max-sm:h-auto max-sm:min-h-10`}>
             <h2 className={LABEL}>Devices</h2>
+            {!hasBluetooth ? <p className="min-w-0 flex-1 text-sm text-near max-sm:order-last max-sm:basis-full">Use Chrome or Edge to connect your trainer.</p> : null}
           </div>
-          {!hasBluetooth ? <p className="text-sm text-near">Use Chrome or Edge to connect your trainer.</p> : null}
           <DeviceCard
             title="Smart trainer"
             icon="trainer"

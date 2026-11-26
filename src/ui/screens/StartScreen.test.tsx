@@ -83,6 +83,10 @@ describe('StartScreen', () => {
     expect(within(row).getByText('Import .zwo')).toBeInTheDocument()
     const placeholder = screen.getByText('no target')
     for (const c of PROFILE_SIZE.split(' ')) expect(placeholder).toHaveClass(c)
+    await userEvent.upload(screen.getByLabelText('Import .zwo'), zwo(fixture, 'tempo-3x8.zwo'))
+    const profile = (await screen.findByRole('list', { name: 'Tempo 3 x 8 profile' })).parentElement as HTMLElement
+    expect(profile.className).toContain(PROFILE_SIZE)
+    expect(placeholder.className).toContain(profile.className.split(' ').filter(c => /^(h|w)-/.test(c)).join(' '))
   })
 
   it('shows the app name, FTP, Settings and the footer', async () => {
