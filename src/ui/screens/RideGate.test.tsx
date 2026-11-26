@@ -470,3 +470,41 @@ describe('Countdown before the ride starts', () => {
     expect(screen.queryByTestId('countdown')).not.toBeInTheDocument()
   })
 })
+
+describe('Ride popup footer', () => {
+  const footer = () => screen.getByTestId('gate-footer')
+  const buttonNames = () => within(footer()).getAllByRole('button').map(b => b.textContent)
+
+  it('holds the hint and Cancel then Start in the ready state', async () => {
+    await setup()
+    expect(within(footer()).getByText('Press Space or Enter')).toBeInTheDocument()
+    expect(buttonNames()).toEqual(['Cancel', 'Start'])
+    expect(screen.getByRole('button', { name: 'Start' })).toHaveFocus()
+  })
+
+  it('holds the hint and End ride then Resume when paused', async () => {
+    const s = await setup()
+    await startRiding(s)
+    await s.user.keyboard(' ')
+    await screen.findByRole('dialog', { name: 'Paused' })
+    expect(within(footer()).getByText('Press Space to resume')).toBeInTheDocument()
+    expect(buttonNames()).toEqual(['End ride', 'Resume'])
+    expect(screen.getByRole('button', { name: 'Resume' })).toHaveFocus()
+  })
+
+  it('holds the hint and only Cancel during the countdown', async () => {
+    const s = await setup()
+    await s.user.click(screen.getByRole('button', { name: 'Start' }))
+    expect(within(footer()).getByText('Space, Enter or Escape cancels')).toBeInTheDocument()
+    expect(buttonNames()).toEqual(['Cancel'])
+  })
+
+  it('shows each device with a status dot', async () => {
+    await setup()
+    const devices = screen.getByRole('list', { name: 'Devices' })
+    const items = within(devices).getAllByRole('listitem')
+    expect(items.map(i => i.textContent)).toEqual(['Simulated trainer connected', 'Heart rate not connected, optional'])
+    expect(items[0].querySelector('[data-status="on"]')).not.toBeNull()
+    expect(items[1].querySelector('[data-status="off"]')).not.toBeNull()
+  })
+})

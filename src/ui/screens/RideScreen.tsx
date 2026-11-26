@@ -67,15 +67,21 @@ function nextLine(view: SessionView): string {
 }
 
 // The ready popup: what the ride is, then one line per device.
-function readyLines(c: RideController, connection: RideSnapshot['connection'], view: SessionView | null, workout: Workout | null): string[] {
-  let ride = 'ERG off, virtual gears'
+function readyInfo(
+  c: RideController, connection: RideSnapshot['connection'], view: SessionView | null, workout: Workout | null,
+): { summary: string; devices: { label: string; connected: boolean }[] } {
+  let summary = 'ERG off, virtual gears'
   if (workout && view) {
     const length = `${Math.round(workout.totalSec / 60)} min`
-    ride = view.targetW === null ? `${length}, starts with free riding` : `${length}, starts at ${view.targetW} W`
+    summary = view.targetW === null ? `${length}, starts with free riding` : `${length}, starts at ${view.targetW} W`
   }
-  const trainer = `${c.trainerName} ${connection === 'connected' ? 'connected' : connection}`
-  const hr = c.hrName ? `${c.hrName} connected` : 'Heart rate not connected, optional'
-  return [ride, trainer, hr]
+  const devices = [
+    { label: `${c.trainerName} ${connection}`, connected: connection === 'connected' },
+    c.hrName
+      ? { label: `${c.hrName} connected`, connected: true }
+      : { label: 'Heart rate not connected, optional', connected: false },
+  ]
+  return { summary, devices }
 }
 
 function Pill({ children, strong }: { children: ReactNode; strong?: boolean }) {
@@ -269,7 +275,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
         <RideGate
           state={gateState}
           rideName={workout ? controller.name : 'Free ride'}
-          lines={readyLines(controller, snap.connection, view, workout)}
+          {...readyInfo(controller, snap.connection, view, workout)}
           elapsed={clock(elapsedSec)}
           left={leftSec === null ? null : clock(leftSec)}
           warning={releaseBanner}

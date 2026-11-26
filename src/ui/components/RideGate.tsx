@@ -10,7 +10,8 @@ type Props = {
   // Shown as the title in the ready state: the workout name or "Free ride".
   rideName: string
   // Ready state: the workout length and first block, then one line per device.
-  lines: string[]
+  summary: string
+  devices: { label: string; connected: boolean }[]
   // Paused and restored: elapsed time, and time left when there is a workout.
   elapsed: string
   left: string | null
@@ -153,116 +154,136 @@ export function RideGate(props: Props) {
   }
 
   const title = counting ? 'Starting in' : state === 'ready' ? props.rideName : TITLES[state]
-  const big = 'rounded-2xl px-8 py-4 text-xl font-semibold'
+  // Footer buttons: the same height, the primary at least min-w-36. Full width on phones, where they stack.
+  const size = 'min-h-12 w-full whitespace-nowrap rounded-xl px-6 text-lg font-semibold sm:w-auto'
+  const primaryClass = `${BUTTON_PRIMARY} ${size} sm:min-w-36`
+  const secondaryClass = `${BUTTON_SECONDARY} ${size}`
 
+  // Footer order is [secondary] [primary]; the primary takes focus.
+  let secondary: ReactNode = null
   let primary: ReactNode
   if (counting) {
     primary = (
-      <button type="button" ref={primaryRef} className={`${BUTTON_SECONDARY} ${big} min-w-48`} onClick={cancelCountdown}>
+      <button type="button" ref={primaryRef} className={`${secondaryClass} sm:min-w-36`} onClick={cancelCountdown}>
         Cancel
       </button>
     )
-  } else if (state === 'disconnected') {
-    primary = (
-      <button type="button" ref={primaryRef} className={`${BUTTON_PRIMARY} ${big}`} onClick={guarded(props.onReconnect)} disabled={props.reconnecting}>
-        {props.reconnecting ? 'Reconnecting' : 'Reconnect trainer'}
+  } else {
+    const leave = state === 'ready' || props.notBegun
+    secondary = (
+      <button type="button" className={secondaryClass} onClick={guarded(leave ? props.onCancel : props.onEnd)}>
+        {leave ? 'Cancel' : 'End ride'}
       </button>
     )
+    primary =
+      state === 'disconnected' ? (
+        <button type="button" ref={primaryRef} className={primaryClass} onClick={guarded(props.onReconnect)} disabled={props.reconnecting}>
+          {props.reconnecting ? 'Reconnecting' : 'Reconnect trainer'}
+        </button>
+      ) : (
+        <button type="button" ref={primaryRef} className={primaryClass} onClick={guarded(state === 'ready' ? startCountdown : props.onStart)}>
+          {state === 'ready' ? 'Start' : 'Resume'}
+        </button>
+      )
+  }
+
+  const hint = counting
+    ? 'Space, Enter or Escape cancels'
+    : state === 'ready'
+      ? 'Press Space or Enter'
+      : state === 'disconnected'
+        ? 'Ride paused'
+        : 'Press Space to resume'
+
+  let body: ReactNode
+  if (counting) {
+    body = (
+      <p data-testid="countdown" aria-live="assertive" aria-atomic="true" className="flex grow items-center justify-center">
+        <span
+          key={shown}
+          className="theme-big inline-block font-numeric text-[112px] font-bold leading-none motion-safe:animate-[count-in_250ms_ease-out]"
+        >
+          {shown}
+        </span>
+      </p>
+    )
+  } else if (state === 'ready') {
+    body = (
+      <>
+        <p className="text-lg text-fg">{props.summary}</p>
+        <ul aria-label="Devices" className="flex flex-col gap-2 text-base text-muted">
+          {props.devices.map(d => (
+            <li key={d.label} className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                data-status={d.connected ? 'on' : 'off'}
+                className={`size-2.5 shrink-0 rounded-full ${d.connected ? 'bg-accent' : 'border-2 border-muted'}`}
+              />
+              {d.label}
+            </li>
+          ))}
+        </ul>
+      </>
+    )
+  } else if (state === 'disconnected') {
+    body = (
+      <p className="text-lg text-muted">
+        The ride is paused and the trainer carries no workout load.
+        {props.reconnectError ? <span className="mt-2 block text-out">{props.reconnectError}</span> : null}
+      </p>
+    )
   } else {
-    primary = (
-      <button type="button" ref={primaryRef} className={`${BUTTON_PRIMARY} ${big} min-w-48`} onClick={guarded(state === 'ready' ? startCountdown : props.onStart)}>
-        {state === 'ready' ? 'Start' : 'Resume'}
-      </button>
+    body = (
+      <dl className="flex gap-10">
+        <div className="flex flex-col gap-1">
+          <dt className="text-sm text-muted">Elapsed</dt>
+          <dd className="font-numeric text-[40px] font-semibold leading-none">{props.elapsed}</dd>
+        </div>
+        {props.left !== null ? (
+          <div className="flex flex-col gap-1">
+            <dt className="text-sm text-muted">Left</dt>
+            <dd className="font-numeric text-[40px] font-semibold leading-none">{props.left}</dd>
+          </div>
+        ) : null}
+      </dl>
     )
   }
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-bg/70 px-4 backdrop-blur-[2px] motion-safe:animate-[gate-fade_150ms_ease-out]"
+      className="fixed inset-0 z-40 bg-bg/70 backdrop-blur-[2px] motion-safe:animate-[gate-fade_150ms_ease-out]"
       onMouseDown={(e) => {
         // A click on the dimmed page must not pull focus out of the popup.
-        if (e.target === e.currentTarget) e.preventDefault()
+        if (!dialogRef.current?.contains(e.target as Node)) e.preventDefault()
       }}
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onKeyDownCapture={guardKeys}
-        onKeyDown={trapTab}
-        className="theme-card flex w-full max-w-[520px] flex-col gap-6 rounded-[20px] bg-panel p-8 text-fg"
-      >
-        {props.warning}
-        <h2 id={titleId} className="font-numeric text-[32px] font-semibold leading-tight">
-          {title}
-        </h2>
+      {/* w-screen is the device width even when the ride screen overflows a phone and widens the fixed layer,
+          so the popup stays centred with a 16 px gutter. */}
+      <div className="absolute inset-y-0 left-0 flex w-screen max-w-full items-center justify-center px-4">
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          onKeyDownCapture={guardKeys}
+          onKeyDown={trapTab}
+          className="theme-card flex w-full max-w-lg flex-col gap-6 rounded-[20px] bg-panel p-6 text-fg sm:p-8"
+        >
+          {props.warning}
+          <h2 id={titleId} className="font-numeric text-[32px] font-semibold leading-tight">
+            {title}
+          </h2>
 
-        {counting ? (
-          <p data-testid="countdown" aria-live="assertive" aria-atomic="true" className="flex justify-center py-2">
-            <span
-              key={shown}
-              className="theme-big inline-block font-numeric text-[180px] font-bold leading-none motion-safe:animate-[count-in_250ms_ease-out]"
-            >
-              {shown}
-            </span>
-          </p>
-        ) : state === 'ready' ? (
-          <ul className="flex flex-col gap-2 text-lg">
-            {props.lines.map((line, i) => (
-              <li key={line} className={i === 0 ? 'text-fg' : 'text-muted'}>
-                {line}
-              </li>
-            ))}
-          </ul>
-        ) : state === 'disconnected' ? (
-          <p className="text-lg text-muted">
-            The ride is paused and the trainer carries no workout load.
-            {props.reconnectError ? <span className="mt-2 block text-out">{props.reconnectError}</span> : null}
-          </p>
-        ) : (
-          <dl className="flex gap-10">
-            <div className="flex flex-col gap-1">
-              <dt className="text-sm text-muted">Elapsed</dt>
-              <dd className="font-numeric text-[40px] font-semibold leading-none">{props.elapsed}</dd>
+          {/* Ready and the countdown share a minimum height, so the popup keeps its size when Start is pressed. */}
+          <div className={`flex flex-col gap-4 ${state === 'ready' ? 'min-h-28' : ''}`}>{body}</div>
+
+          <div data-testid="gate-footer" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-[15px] text-muted">{hint}</span>
+            <div className="flex shrink-0 flex-col-reverse gap-3 sm:flex-row sm:items-center">
+              {secondary}
+              {primary}
             </div>
-            {props.left !== null ? (
-              <div className="flex flex-col gap-1">
-                <dt className="text-sm text-muted">Left</dt>
-                <dd className="font-numeric text-[40px] font-semibold leading-none">{props.left}</dd>
-              </div>
-            ) : null}
-          </dl>
-        )}
-
-        <div className="flex flex-wrap items-center gap-4">
-          {primary}
-          {state === 'ready' || counting ? null : (
-            <button
-              type="button"
-              className={`${BUTTON_SECONDARY} rounded-2xl px-6 py-4 text-lg font-semibold`}
-              onClick={guarded(props.notBegun ? props.onCancel : props.onEnd)}
-            >
-              {props.notBegun ? 'Cancel' : 'End ride'}
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between gap-4 text-[15px] text-muted">
-          <span>
-            {counting
-              ? 'Space, Enter or Escape cancels'
-              : state === 'ready'
-                ? 'Press Space or Enter'
-                : state === 'disconnected'
-                  ? ''
-                  : 'Press Space to resume'}
-          </span>
-          {state === 'ready' && !counting ? (
-            <button type="button" className={`${BUTTON_SECONDARY} rounded-[10px] px-4 py-1.5 text-base`} onClick={guarded(props.onCancel)}>
-              Cancel
-            </button>
-          ) : null}
+          </div>
         </div>
       </div>
     </div>
