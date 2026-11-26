@@ -178,6 +178,18 @@ describe('block hover label', () => {
     await user.tab(); await user.tab()
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
+  it('exposes each block as a listitem by its label', () => {
+    render(<WorkoutProfile workout={workout} ftp={236} elapsedMs={0} />)
+    const list = screen.getByRole('list', { name: 'Workout profile' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+    expect(screen.getByRole('listitem', { name: '8:00 at 191 W (81%)' })).toBeInTheDocument()
+    expect(screen.getByRole('listitem', { name: '2:00 free ride' })).toBeInTheDocument()
+  })
+  it('exposes MiniProfile blocks as listitems', () => {
+    render(<MiniProfile workout={workout} ftp={236} />)
+    const list = screen.getByRole('list', { name: 'Mixed profile' })
+    expect(within(list).getByRole('listitem', { name: '10:00, 130 to 165 W' })).toBeInTheDocument()
+  })
   it('formats hours as h:mm:ss', async () => {
     const user = userEvent.setup()
     const long: Workout = { ...workout, totalSec: 3600, blocks: [{ kind: 'steady', durationSec: 3600, power: 0.5 }] }

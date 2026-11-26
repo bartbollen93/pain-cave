@@ -18,14 +18,15 @@ export function MiniProfile({ workout, ftp }: { workout: Workout; ftp: number })
   const activeBlock = active === null ? null : workout.blocks[active]
   const centerPct = activeBlock && total > 0 ? ((starts[active as number] + activeBlock.durationSec / 2) / total) * 100 : 0
   return (
-    <div role="img" aria-label={`${workout.name} profile`} className="relative w-44 shrink-0">
-      <div className="flex h-11 w-full items-end gap-0.5">
+    <div className="relative w-44 shrink-0">
+      <div role="list" aria-label={`${workout.name} profile`} className="flex h-11 w-full items-end gap-0.5">
         {workout.blocks.map((b, i) => {
           const f = blockFraction(b)
           const height = barHeight(f)
           return (
             <div
               key={i}
+              role="listitem"
               data-testid="mini-bar"
               aria-label={blockLabel(b, ftp)}
               onMouseEnter={() => setActive(i)}

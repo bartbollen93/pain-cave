@@ -92,7 +92,7 @@ describe('StartScreen', () => {
     await user.upload(screen.getByLabelText('Import .zwo'), zwo(fixture, 'tempo-3x8.zwo'))
     expect(await screen.findByText('Tempo 3 x 8')).toBeInTheDocument()
     expect(screen.getByText('61 min')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Tempo 3 x 8 profile' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Tempo 3 x 8 profile' })).toBeInTheDocument()
     expect((await listWorkouts()).map((w) => w.name)).toEqual(['Tempo 3 x 8'])
   })
 

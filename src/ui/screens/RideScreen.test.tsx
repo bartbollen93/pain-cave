@@ -54,7 +54,7 @@ describe('RideScreen in ERG', () => {
     expect(screen.getByText('Interval left')).toBeInTheDocument()
     expect(screen.getByText('1:00')).toBeInTheDocument()
     expect(screen.getByText('Next: 1 min hard at 160 W')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Workout profile' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Workout profile' })).toBeInTheDocument()
   })
 
   it('raises the shown target by 5 on ArrowUp', async () => {
@@ -177,7 +177,7 @@ describe('RideScreen in free ride', () => {
     expect(screen.getByText('Flat road, virtual gears')).toBeInTheDocument()
     expect(screen.getByText('ERG off')).toBeInTheDocument()
     expect(screen.getByText('12')).toBeInTheDocument()
-    expect(screen.queryByRole('img', { name: 'Workout profile' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Workout profile' })).not.toBeInTheDocument()
     await user.keyboard('{ArrowUp}')
     expect(screen.getByText('13')).toBeInTheDocument()
   })
