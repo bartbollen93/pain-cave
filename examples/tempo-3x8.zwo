@@ -1,0 +1,13 @@
+<workout_file>
+    <author>Trainer</author>
+    <name>Tempo 3 x 8</name>
+    <description>Week 7 Thursday session of the Maastriathlon plan. 15 min easy with 3 x 30 s at 200 W, 3 x 8 min tempo at about 192 W with 4 min easy between, 10 min easy. Power as a fraction of FTP (236 W).</description>
+    <sportType>bike</sportType>
+    <tags/>
+    <workout>
+        <Warmup Duration="600" PowerLow="0.55" PowerHigh="0.70"/>
+        <IntervalsT Repeat="3" OnDuration="30" OffDuration="70" OnPower="0.85" OffPower="0.62"/>
+        <IntervalsT Repeat="3" OnDuration="480" OffDuration="240" OnPower="0.81" OffPower="0.59"/>
+        <Cooldown Duration="600" PowerLow="0.60" PowerHigh="0.45"/>
+    </workout>
+</workout_file>
