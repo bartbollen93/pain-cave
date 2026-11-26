@@ -1,9 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
 import { resetDb } from '../../storage/db'
-import { createRide, type Ride } from '../../storage/rides'
+import { activeRide, createRide, type Ride } from '../../storage/rides'
 import { loadSettings, mergeSettings, saveSettings } from '../../storage/settings'
 import { listWorkouts } from '../../storage/workouts'
 import fixture from '../../workout/fixtures/tempo-3x8.zwo?raw'
@@ -30,16 +30,23 @@ function fakeTrainer(id = 'trainer-1'): TrainerDevice {
   }
 }
 
-function fakeHr(id = 'hr-1'): HeartRateDevice {
+function fakeHr(id = 'hr-1'): HeartRateDevice & { drop(): void } {
+  let state: ConnectionState = 'connected'
+  const subs = new Set<(s: ConnectionState) => void>()
   return {
     id,
     name: 'Polar H10',
     onHr: () => () => {},
     onState: (cb) => {
-      cb('connected')
-      return () => {}
+      cb(state)
+      subs.add(cb)
+      return () => subs.delete(cb)
     },
     disconnect: vi.fn(async () => {}),
+    drop() {
+      state = 'disconnected'
+      for (const cb of subs) act(() => cb(state))
+    },
   }
 }
 
@@ -214,5 +221,68 @@ describe('StartScreen', () => {
     await screen.findByText('Zwift Hub One, connected')
     await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Storage is full')
+  })
+
+  it('reconnects the same strap after a drop without cutting the new link', async () => {
+    const first = fakeHr('hr-1')
+    const second = fakeHr('hr-1')
+    const connectHeartRate = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+    const { user } = setup({ connectHeartRate })
+    const card = screen.getByRole('group', { name: 'Heart rate' })
+    await user.click(within(card).getByRole('button', { name: 'Connect' }))
+    await within(card).findByText('Polar H10, connected')
+    first.drop()
+    await user.click(await within(card).findByRole('button', { name: 'Connect' }))
+    expect(await within(card).findByText('Polar H10, connected')).toBeInTheDocument()
+    expect(first.disconnect).not.toHaveBeenCalled()
+    expect(second.disconnect).not.toHaveBeenCalled()
+  })
+
+  it('disconnects the old strap when a different one is connected', async () => {
+    const first = fakeHr('hr-1')
+    const second = fakeHr('hr-2')
+    const connectHeartRate = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+    const { user } = setup({ connectHeartRate })
+    const card = screen.getByRole('group', { name: 'Heart rate' })
+    await user.click(within(card).getByRole('button', { name: 'Connect' }))
+    await within(card).findByText('Polar H10, connected')
+    first.drop()
+    await user.click(await within(card).findByRole('button', { name: 'Connect' }))
+    await within(card).findByText('Polar H10, connected')
+    expect(first.disconnect).toHaveBeenCalled()
+  })
+
+  it('ends a stale active ride when a fresh ride starts, so only one stays active', async () => {
+    await createRide({
+      id: 'a-old', workoutId: null, name: 'Old ride', startedAt: 1, status: 'active', session: null, laps: [], durationSec: 60,
+    })
+    const onRide = vi.fn(async () => {
+      await createRide({
+        id: 'z-new', workoutId: null, name: 'Free ride', startedAt: 2, status: 'active', session: null, laps: [], durationSec: 0,
+      })
+    })
+    const { user } = setup({ onRide })
+    await screen.findByRole('region', { name: 'Resume ride' })
+    await user.click(within(screen.getByRole('group', { name: 'Smart trainer' })).getByRole('button', { name: 'Connect' }))
+    await screen.findByText('Zwift Hub One, connected')
+    await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
+    await vi.waitFor(() => expect(onRide).toHaveBeenCalled())
+    // The stale ride sorts first, so activeRide() would return it if it were still active.
+    expect((await activeRide())?.id).toBe('z-new')
+  })
+
+  it('discards the active ride after a confirm step', async () => {
+    await createRide({
+      id: 'old', workoutId: null, name: 'Old ride', startedAt: 1, status: 'active', session: null, laps: [], durationSec: 60,
+    })
+    const { user } = setup()
+    const banner = await screen.findByRole('region', { name: 'Resume ride' })
+    await user.click(within(banner).getByRole('button', { name: 'Discard' }))
+    await user.click(within(banner).getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('region', { name: 'Resume ride' })).toBeInTheDocument()
+    await user.click(within(banner).getByRole('button', { name: 'Discard' }))
+    await user.click(within(banner).getByRole('button', { name: 'Yes, discard' }))
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Resume ride' })).not.toBeInTheDocument())
+    expect(await activeRide()).toBeNull()
   })
 })

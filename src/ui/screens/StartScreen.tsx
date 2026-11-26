@@ -3,7 +3,7 @@ import { connectTrainer as connectFtms } from '../../devices/ftms'
 import { connectHeartRate as connectHrm } from '../../devices/heartRate'
 import { createSimulatedTrainer } from '../../devices/simulated'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
-import { activeRide, type Ride } from '../../storage/rides'
+import { activeRide, finishRide, type Ride } from '../../storage/rides'
 import { loadSettings, saveSettings, type Settings } from '../../storage/settings'
 import { deleteWorkout, listWorkouts, saveWorkout } from '../../storage/workouts'
 import type { Workout } from '../../workout/types'
@@ -95,6 +95,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [rideError, setRideError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
 
   const trainerState = useDeviceState(trainer?.device ?? null)
   const hrState = useDeviceState(hr)
@@ -150,7 +151,8 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
     setDeviceError(e => ({ ...e, trainer: null }))
     connect(rememberId ? settings?.devices.trainerId : undefined)
       .then(device => {
-        trainer?.device.disconnect().catch(() => {})
+        // The same device shares its GATT server with the new connection: only let a different one go.
+        if (trainer && trainer.device.id !== device.id) trainer.device.disconnect().catch(() => {})
         setTrainer({ device, connect })
         if (rememberId) remember({ trainerId: device.id })
       })
@@ -165,7 +167,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
     setDeviceError(e => ({ ...e, hr: null }))
     connectHeartRate(settings?.devices.hrId)
       .then(device => {
-        hr?.disconnect().catch(() => {})
+        if (hr && hr.id !== device.id) hr.disconnect().catch(() => {})
         setHr(device)
         remember({ hrId: device.id })
       })
@@ -181,6 +183,11 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
     setStarting(true)
     handedOff.current = true
     try {
+      // A fresh ride ends the stale one first, so only one ride is ever active.
+      if (!resume && resumable) {
+        await finishRide(resumable.id)
+        setResumable(null)
+      }
       await onRide(workout, resume, {
         trainer: trainer.device,
         hr: hr && hrState === 'connected' ? hr : undefined,
@@ -190,6 +197,16 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
       handedOff.current = false
       setRideError(message(e, 'Could not start the ride'))
       setStarting(false)
+    }
+  }
+
+  async function onDiscard(id: string) {
+    setConfirmDiscard(false)
+    try {
+      await finishRide(id)
+      setResumable(null)
+    } catch (e) {
+      setRideError(message(e, 'Could not discard the ride'))
     }
   }
 
@@ -240,12 +257,27 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
             <span className="text-[17px] font-semibold">Resume ride</span>
             <span className="text-sm text-muted">{resumable.name}</span>
           </div>
-          <div className="flex items-center gap-4">
-            {!trainerReady ? <span className="text-sm text-muted">Connect the trainer to resume.</span> : null}
-            <button type="button" className={PRIMARY} disabled={rideDisabled} onClick={() => void ride(null, resumable)}>
-              Resume
-            </button>
-          </div>
+          {confirmDiscard ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-muted">Discard this ride? It stays in your rides as finished.</span>
+              <button type="button" className={`${SECONDARY} text-out`} onClick={() => void onDiscard(resumable.id)}>
+                Yes, discard
+              </button>
+              <button type="button" className={SECONDARY} onClick={() => setConfirmDiscard(false)}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-4">
+              {!trainerReady ? <span className="text-sm text-muted">Connect the trainer to resume.</span> : null}
+              <button type="button" className={SECONDARY} disabled={starting} onClick={() => setConfirmDiscard(true)}>
+                Discard
+              </button>
+              <button type="button" className={PRIMARY} disabled={rideDisabled} onClick={() => void ride(null, resumable)}>
+                Resume
+              </button>
+            </div>
+          )}
         </section>
       ) : null}
 

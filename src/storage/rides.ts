@@ -23,6 +23,11 @@ export async function getSamples(rideId: string): Promise<RideSample[]> {
 export async function getRide(id: string): Promise<Ride | null> {
   return (await (await getDb()).get('rides', id)) ?? null
 }
+// Marks a ride done without touching its samples, so it can still be exported. A missing id is a no-op.
+export async function finishRide(id: string): Promise<void> {
+  const ride = await getRide(id)
+  if (ride && ride.status !== 'done') await updateRide({ ...ride, status: 'done' })
+}
 export async function activeRide(): Promise<Ride | null> {
   const all = await listRides()
   return all.find((r) => r.status === 'active') ?? null

@@ -3,7 +3,7 @@ import { resetDb } from './db'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings'
 import { deleteWorkout, listWorkouts, saveWorkout } from './workouts'
 import {
-  activeRide, appendSamples, createRide, deleteAllRides, getSamples, listRides, updateRide,
+  activeRide, appendSamples, createRide, deleteAllRides, finishRide, getRide, getSamples, listRides, updateRide,
   type Ride, type RideSample,
 } from './rides'
 import { exportBackup, importBackup } from './backup'
@@ -63,6 +63,14 @@ describe('rides', () => {
     expect((await activeRide())?.id).toBe('b')
     await updateRide(ride('b', 'done'))
     expect(await activeRide()).toBeNull()
+  })
+  it('finishes a ride and keeps its samples', async () => {
+    await createRide(ride('b', 'active'))
+    await appendSamples('b', [sample(0)])
+    await finishRide('b')
+    expect((await getRide('b'))?.status).toBe('done')
+    expect(await getSamples('b')).toHaveLength(1)
+    await expect(finishRide('missing')).resolves.toBeUndefined()
   })
 })
 
