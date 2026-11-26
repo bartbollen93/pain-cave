@@ -1,0 +1,110 @@
+/* Theme: Cryo (futuristic)
+   Fonts, load once in the document head:
+   <link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&family=Exo+2:wght@400;500;600;700&display=swap" rel="stylesheet">
+   Hook classes assume Tailwind utilities generated from the tokens
+   (bg-panel, bg-panel-raised, bg-zone-1..5, font-display). */
+
+[data-theme="futuristic"] {
+  --bg: #04070C;
+  --panel: #0A1220;
+  --panel-raised: #101B2C;
+  --fg: #E6F3FF;
+  --muted: #8CA3BD;
+  --accent: #5CE1FF;
+  --border: #1E3550;
+  --in-range: #5CF5C8;
+  --near: #FFB547;
+  --out: #FF5C7C;
+  --zone-1: #6F8199;
+  --zone-2: #62B6FF;
+  --zone-3: #45E8B0;
+  --zone-4: #FFF08F;
+  --zone-5: #FF6383;
+  --on-zone: #04070C;
+
+  --font-display: "Oxanium", "Exo 2", sans-serif;
+  --font-body: "Exo 2", system-ui, sans-serif;
+}
+
+/* Backdrop: fine HUD grid with a cold glow from the top */
+[data-theme="futuristic"] body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(92, 225, 255, 0.10), transparent 70%),
+    linear-gradient(rgba(92, 225, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(92, 225, 255, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 40px 40px, 40px 40px;
+}
+
+/* Glass panels: hairline border, faint top sheen, corner brackets */
+[data-theme="futuristic"] .bg-panel,
+[data-theme="futuristic"] .bg-panel-raised {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(180deg, rgba(92, 225, 255, 0.07), rgba(92, 225, 255, 0) 45%);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--accent) 45%, transparent),
+    0 0 32px -12px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+[data-theme="futuristic"] .bg-panel::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  pointer-events: none;
+  --c: color-mix(in srgb, var(--accent) 70%, transparent);
+  background:
+    linear-gradient(var(--c), var(--c)) top left / 18px 1px,
+    linear-gradient(var(--c), var(--c)) top left / 1px 18px,
+    linear-gradient(var(--c), var(--c)) top right / 18px 1px,
+    linear-gradient(var(--c), var(--c)) top right / 1px 18px,
+    linear-gradient(var(--c), var(--c)) bottom left / 18px 1px,
+    linear-gradient(var(--c), var(--c)) bottom left / 1px 18px,
+    linear-gradient(var(--c), var(--c)) bottom right / 18px 1px,
+    linear-gradient(var(--c), var(--c)) bottom right / 1px 18px;
+  background-repeat: no-repeat;
+}
+
+/* Soft cold glow on the big numbers */
+[data-theme="futuristic"] .font-display {
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 22px color-mix(in srgb, currentColor 35%, transparent);
+}
+
+/* Zone blocks: solid colour, light rim, halo in their own colour */
+[data-theme="futuristic"] .bg-zone-1 { box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 0 30px -8px var(--zone-1); }
+[data-theme="futuristic"] .bg-zone-2 { box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 0 30px -8px var(--zone-2); }
+[data-theme="futuristic"] .bg-zone-3 { box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 0 30px -8px var(--zone-3); }
+[data-theme="futuristic"] .bg-zone-4 { box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 0 30px -8px var(--zone-4); }
+[data-theme="futuristic"] .bg-zone-5 { box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 0 30px -8px var(--zone-5); }
+[data-theme="futuristic"] [class*="bg-zone-"] .font-display { text-shadow: none; }
+
+[data-theme="futuristic"] kbd {
+  font-family: var(--font-body);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* A thin light sweep crosses each panel every 7 s, behind nothing important:
+   it is a 1px line at low opacity. Off for reduced motion. */
+@keyframes hud-sweep {
+  0%   { transform: translateX(-100%); opacity: 0; }
+  10%  { opacity: 1; }
+  60%  { transform: translateX(100%); opacity: 0; }
+  100% { transform: translateX(100%); opacity: 0; }
+}
+[data-theme="futuristic"] .bg-panel::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: hud-sweep 7s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="futuristic"] .bg-panel::after { animation: none; opacity: 0; }
+}
