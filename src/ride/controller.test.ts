@@ -491,6 +491,58 @@ describe('resume', () => {
   })
 })
 
+describe('resume state', () => {
+  it('restores ERG off, the gear and the position after a reload', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await rideSeconds(c, 0, 2)
+    c.toggleErg()
+    c.bigUp()
+    c.cyclePosition()
+    await rideSeconds(c, 3, 6)
+    // The tab reloads: no pause, the last flush was at 5 s.
+    const [saved] = await listRides()
+    expect(saved).toMatchObject({ mode: 'free', gearIndex: 15, position: 'drops' })
+
+    const c2 = make({ trainer: fakeTrainer().trainer, resume: saved })
+    await c2.start({ paused: true })
+    const s = c2.getSnapshot()
+    expect(s.mode).toBe('free')
+    expect(s.gear.index).toBe(15)
+    expect(s.position).toBe('drops')
+    expect(s.paused).toBe(true)
+  })
+
+  it('uses the defaults for an old ride without the fields', async () => {
+    const old: Ride = {
+      id: 'old', workoutId: 'w1', name: 'Test', startedAt: T0, status: 'active',
+      session: { workout, ftp: 200, elapsedMs: 5000, runningSince: null, sessionPercent: 0, blockOffsetW: {} },
+      laps: [], durationSec: 5,
+    }
+    const c = make({ trainer: fakeTrainer().trainer, resume: old, settings: { ...settings, startGear: 10 } })
+    await c.start({ paused: true })
+    const s = c.getSnapshot()
+    expect(s.mode).toBe('erg')
+    expect(s.gear.index).toBe(10)
+    expect(s.position).toBe('hoods')
+  })
+
+  it('falls back to the defaults for a gear or position that is not valid', async () => {
+    const gravel = { ...settings, bikeType: 'gravel' as const, cda: cdaForBike('gravel') }
+    const bad: Ride = {
+      id: 'bad', workoutId: null, name: 'Free ride', startedAt: T0, status: 'active',
+      session: null, laps: [], durationSec: 5, mode: 'erg', gearIndex: 30, position: 'aero',
+    }
+    const c = make({ trainer: fakeTrainer().trainer, resume: bad, settings: gravel, workout: null })
+    await c.start({ paused: true })
+    const s = c.getSnapshot()
+    expect(s.mode).toBe('free')
+    expect(s.gear.index).toBe(12)
+    expect(s.position).toBe('hoods')
+  })
+})
+
 describe('start guard and dispose', () => {
   it('does not start the clock while the trainer is disconnected', async () => {
     const f = fakeTrainer()

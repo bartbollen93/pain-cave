@@ -1,8 +1,14 @@
 import type { SessionState } from '../engine/session'
+import type { Position } from '../physics/speed'
 import { getDb } from './db'
 
 export type RideSample = { t: number; watts: number | null; cadence: number | null; hr: number | null; speedMs: number; distanceM: number; targetW: number | null }
-export type Ride = { id: string; workoutId: string | null; name: string; startedAt: number; status: 'active' | 'done'; session: SessionState | null; laps: number[]; durationSec: number }
+// mode, gearIndex and position are optional: rides saved before they existed resume with the defaults.
+export type Ride = {
+  id: string; workoutId: string | null; name: string; startedAt: number; status: 'active' | 'done'
+  session: SessionState | null; laps: number[]; durationSec: number
+  mode?: 'erg' | 'free'; gearIndex?: number; position?: Position
+}
 
 export async function createRide(r: Ride): Promise<void> {
   await (await getDb()).put('rides', r)

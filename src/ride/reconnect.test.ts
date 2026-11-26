@@ -77,3 +77,33 @@ it('leaves the old controller alone when the trainer cannot be reached', async (
   await expect(reconnectRide({ old, connect, settings, now })).rejects.toThrow('No device chosen')
   expect(dispose).not.toHaveBeenCalled()
 })
+
+it('keeps ERG off, the gear and the position across a reconnect', async () => {
+  const sim1 = createSimulatedTrainer({ now })
+  const old = new RideController({ trainer: sim1, settings, workout, now })
+  cleanup.push(() => old.dispose())
+  await old.start()
+  clock = 1000
+  await old.tick()
+  old.toggleErg()
+  old.up()
+  old.up()
+  old.up()
+  old.cyclePosition()
+  expect(old.getSnapshot()).toMatchObject({ mode: 'free', position: 'drops' })
+  expect(old.getSnapshot().gear.index).toBe(15)
+  clock = 2000
+  await old.tick()
+  sim1.failNow()
+
+  const sim2 = createSimulatedTrainer({ now })
+  clock = 50_000
+  const { controller } = await reconnectRide({ old, connect: async () => sim2, settings, now })
+  cleanup.push(() => controller.dispose(), () => sim2.disconnect())
+
+  const snap = controller.getSnapshot()
+  expect(snap.mode).toBe('free')
+  expect(snap.gear.index).toBe(15)
+  expect(snap.position).toBe('drops')
+  expect(snap.paused).toBe(true)
+})

@@ -149,9 +149,17 @@ export class RideController {
     this.trainerName = deps.trainer.name
     this.hrName = deps.hr?.name ?? null
     this.movingMsBanked = this.recordedSec * 1000
-    this.mode = this.session ? 'erg' : 'free'
-    this.gearIndex = clampGear(deps.settings.startGear)
-    this.position = POSITIONS.find(p => deps.settings.cda[p] !== null) ?? 'hoods'
+    // A resumed ride keeps ERG off, the gear and the position it was saved with, when they are valid.
+    this.mode = this.session && r?.mode !== 'free' ? 'erg' : 'free'
+    const g = r?.gearIndex
+    this.gearIndex =
+      typeof g === 'number' && Number.isInteger(g) && g >= 1 && g <= GEARS.length ? g : clampGear(deps.settings.startGear)
+    const p = r?.position
+    this.position =
+      p && POSITIONS.includes(p) && deps.settings.cda[p] != null
+        ? p
+        : (POSITIONS.find(x => deps.settings.cda[x] !== null) ?? 'hoods')
+    this.ride = { ...this.ride, mode: this.mode, gearIndex: this.gearIndex, position: this.position }
 
     this.unsubs.push(
       this.trainer.onData(d => {
@@ -463,6 +471,9 @@ export class RideController {
       session: this.session ? engine.pause(this.session, this.now()) : null,
       laps: [...this.laps],
       durationSec: this.recordedSec,
+      mode: this.mode,
+      gearIndex: this.gearIndex,
+      position: this.position,
     }
     const record = this.ride
     this.flushChain = this.flushChain.then(async () => {
