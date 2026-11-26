@@ -38,7 +38,7 @@ describe('PowerPanel', () => {
     const session = {
       blockIndex: 0, block: { kind: 'steady', durationSec: 60, power: 1 }, blockLeftMs: 2000, elapsedMs: 0,
       targetW: 192, next: { block: { kind: 'steady', durationSec: 60, power: 0.59 }, targetW: 139 },
-      warning: { secondsLeft: 2, label: 'Easy 139 W' }, finished: false,
+      warning: { secondsLeft: 2, label: 'Easy 139 W in 2' }, finished: false,
     } as const
     const { container } = render(
       <PowerPanel snapshot={{ ...base, session: { ...session } }} settings={DEFAULT_SETTINGS} />,

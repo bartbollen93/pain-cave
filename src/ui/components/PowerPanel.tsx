@@ -24,7 +24,7 @@ export function PowerPanel({ snapshot, settings }: Props) {
         <span className={`text-base ${LABEL}`}>Power, {settings.powerWindowSec} s average</span>
         {warning ? (
           <span className={`rounded-[10px] px-3.5 py-1.5 text-[22px] font-bold text-on-zone ${ZONE_BG[nextZone]}`}>
-            {warning.label} in {warning.secondsLeft}
+            {warning.label}
           </span>
         ) : null}
       </div>
