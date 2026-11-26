@@ -14,7 +14,8 @@ export type ConnectTrainer = (rememberedId?: string) => Promise<TrainerDevice>
 export type ConnectHeartRate = (rememberedId?: string) => Promise<HeartRateDevice>
 
 // The connected devices, handed to the ride. From then on the caller owns them and disconnects them.
-export type RideDevices = { trainer: TrainerDevice; hr?: HeartRateDevice; connect: ConnectTrainer }
+// rememberTrainer: the trainer came through the remembered-device flow (not the simulated one).
+export type RideDevices = { trainer: TrainerDevice; hr?: HeartRateDevice; connect: ConnectTrainer; rememberTrainer: boolean }
 
 type Props = {
   // Rejecting keeps the start screen, with its devices, and shows the error.
@@ -87,7 +88,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
   const [settings, setSettings] = useState<Settings | null>(null)
   const [workouts, setWorkouts] = useState<Workout[]>([])
   const [resumable, setResumable] = useState<Ride | null>(null)
-  const [trainer, setTrainer] = useState<{ device: TrainerDevice; connect: ConnectTrainer } | null>(null)
+  const [trainer, setTrainer] = useState<{ device: TrainerDevice; connect: ConnectTrainer; remember: boolean } | null>(null)
   const [hr, setHr] = useState<HeartRateDevice | null>(null)
   const [connecting, setConnecting] = useState<{ trainer: boolean; hr: boolean }>({ trainer: false, hr: false })
   const [deviceError, setDeviceError] = useState<{ trainer: string | null; hr: string | null }>({ trainer: null, hr: null })
@@ -153,7 +154,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
       .then(device => {
         // The same device shares its GATT server with the new connection: only let a different one go.
         if (trainer && trainer.device.id !== device.id) trainer.device.disconnect().catch(() => {})
-        setTrainer({ device, connect })
+        setTrainer({ device, connect, remember: rememberId })
         if (rememberId) remember({ trainerId: device.id })
       })
       .catch((e: unknown) => {
@@ -192,6 +193,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
         trainer: trainer.device,
         hr: hr && hrState === 'connected' ? hr : undefined,
         connect: trainer.connect,
+        rememberTrainer: trainer.remember,
       })
     } catch (e) {
       handedOff.current = false

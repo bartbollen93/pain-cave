@@ -1,26 +1,14 @@
 import { useState } from 'react'
 import type { HeartRateDevice, TrainerDevice } from './devices/types'
 import { RideController } from './ride/controller'
-import { reconnectRide } from './ride/reconnect'
+import { reconnectActiveRide, type ActiveRide } from './ride/activeRide'
 import type { Ride } from './storage/rides'
-import { loadSettings, type Settings } from './storage/settings'
+import { loadSettings } from './storage/settings'
 import type { Workout } from './workout/types'
 import { RideScreen } from './ui/screens/RideScreen'
 import { SettingsScreen } from './ui/screens/SettingsScreen'
 import { StartScreen, type RideDevices } from './ui/screens/StartScreen'
 import { SummaryScreen } from './ui/screens/SummaryScreen'
-
-type Connect = (rememberedId?: string) => Promise<TrainerDevice>
-
-export type ActiveRide = {
-  controller: RideController
-  settings: Settings
-  connect: Connect
-  trainerId?: string
-  // App owns the devices while riding and disconnects them when the rider leaves the summary.
-  trainer: TrainerDevice
-  hr?: HeartRateDevice
-}
 
 type Route =
   | { name: 'start' }
@@ -51,18 +39,8 @@ export default function App() {
     const { active } = route
     // Called straight from the click, so connect() inside reconnectRide still has the user gesture.
     const onReconnect = async () => {
-      const { controller, trainer } = await reconnectRide({
-        old: active.controller, connect: active.connect, trainerId: active.trainerId,
-        settings: active.settings, hr: active.hr,
-      })
-      // A different trainer was picked: let the old one go. The same device shares its GATT server
-      // with the new connection, so disconnecting the old object would cut the new one.
-      if (trainer.id !== active.trainer.id) active.trainer.disconnect().catch(() => {})
-      setRoute(r =>
-        r.name === 'ride' && r.active.controller === active.controller
-          ? { name: 'ride', active: { ...active, controller, trainer } }
-          : r,
-      )
+      const next = await reconnectActiveRide(active)
+      setRoute(r => (r.name === 'ride' && r.active.controller === active.controller ? { name: 'ride', active: next } : r))
     }
     return (
       <RideScreen
@@ -89,7 +67,7 @@ export default function App() {
     setRoute({
       name: 'ride',
       active: {
-        controller, settings, connect: devices.connect, trainerId: devices.trainer.id,
+        controller, settings, connect: devices.connect, trainerId: devices.trainer.id, rememberTrainer: devices.rememberTrainer,
         trainer: devices.trainer, hr: devices.hr,
       },
     })
