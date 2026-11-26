@@ -1,7 +1,14 @@
 /* Theme: Insert Coin (arcade)
-   Fonts load from src/theme/themes.ts the first time the theme is used.
-   Hook classes are the Tailwind utilities generated from the tokens
-   (theme-card, theme-big, bg-zone-1..5, font-numeric). */
+   Fonts load from src/theme/themes.ts the first time the theme is used (Jersey 10, Silkscreen, Space Mono).
+
+   Hooks, and only these (src/theme/insertCoinCss.test.ts guards it):
+   - classes the app keeps for themes: theme-card, theme-big, font-numeric, btn, btn-primary, btn-secondary,
+     btn-danger, bg-zone-1..5, and the kbd element;
+   - data attributes on the ride components: data-readout (power, interval, gear, stat, countdown),
+     data-power-zone (power panel), data-zone (heart rate card), data-state (ride popup: ready, counting, paused,
+     restored, disconnected), data-done (ridden profile bars) and data-part (labels, units and the parts of the
+     bars and the popup).
+   Never Tailwind size or layout classes and never test ids: those change without notice. */
 
 [data-theme="insert-coin"] {
   --bg: #07050F;
@@ -23,27 +30,67 @@
 
   --face-numeric: "Jersey 10", "Space Mono", monospace;
   --face-sans: "Space Mono", ui-monospace, monospace;
+  --face-label: "Silkscreen", "Space Mono", monospace;
 
-  /* Scanlines sit behind text, never over it, so they cost no contrast. */
+  /* Decoration colours, kept out of the semantic tokens. */
+  --bezel: #020106;
+  --frame-hi: #6A4FD0;
+  --led-off: #1E1640;
+
+  /* Jersey 10 draws small for its font size, so each readout gets a size that fills its card. The sizes follow
+     the viewport height below about 1000 px, so the ride screen still fits 1440 x 900 without scrolling. */
+  --ic-power-size: min(320px, 32vh);
+  --ic-interval-size: min(140px, 14.5vh);
+  --ic-stat-size: min(76px, 8vh);
+
+  /* Scanlines and the dot matrix sit behind text, never over it, so they cost no contrast. */
   --scanlines: repeating-linear-gradient(
     to bottom,
     rgba(255, 255, 255, 0.035) 0 1px,
     transparent 1px 3px
   );
+  --dot-matrix: radial-gradient(circle at 2px 2px, rgba(179, 166, 224, 0.07) 1.2px, transparent 1.6px) 0 0 / 8px 8px;
 }
 
-/* Screen: deep black with a faint CRT vignette and scanlines */
+/* ----- Screen: CRT glow in the middle, darker toward the edges ----- */
 [data-theme="insert-coin"] body {
   background-color: var(--bg);
   background-image:
     var(--scanlines),
-    radial-gradient(ellipse at center, rgba(61, 44, 122, 0.22) 0%, transparent 70%);
+    radial-gradient(ellipse 80% 70% at 50% 45%, rgba(61, 44, 122, 0.30) 0%, rgba(7, 5, 15, 0) 70%),
+    radial-gradient(ellipse 120% 110% at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.55) 100%);
+  background-attachment: fixed;
 }
 
-/* Cards (.theme-card, the large cards only): square cabinet frame, outer neon line, scanlines behind content */
+/* Cabinet bezel: a fixed rounded frame round the viewport. Only its soft inner edge reaches the
+   page margin; it never covers a card. Under the ride popup (z-40) so its dim layer stays on top. */
+[data-theme="insert-coin"] body::after {
+  content: "";
+  position: fixed;
+  inset: 6px;
+  z-index: 30;
+  pointer-events: none;
+  border-radius: 26px;
+  box-shadow:
+    0 0 0 80px var(--bezel),
+    inset 0 0 0 1px rgba(106, 79, 208, 0.35),
+    inset 0 0 12px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* ----- Cards: square cabinet frame, outer neon line, dot matrix and scanlines behind content ----- */
 [data-theme="insert-coin"] .theme-card {
-  border-radius: 6px;
-  background-image: var(--scanlines);
+  border-radius: 4px;
+  background-image:
+    /* pixel corner marks: 6 x 6 squares in the frame colour */
+    linear-gradient(var(--frame-hi), var(--frame-hi)),
+    linear-gradient(var(--frame-hi), var(--frame-hi)),
+    linear-gradient(var(--frame-hi), var(--frame-hi)),
+    linear-gradient(var(--frame-hi), var(--frame-hi)),
+    var(--scanlines),
+    var(--dot-matrix);
+  background-size: 6px 6px, 6px 6px, 6px 6px, 6px 6px, auto, 8px 8px;
+  background-position: 4px 4px, calc(100% - 4px) 4px, 4px calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), 0 0, 0 0;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat;
   box-shadow:
     inset 0 0 0 2px var(--border),
     0 0 0 3px var(--bg),
@@ -54,32 +101,397 @@
   font-synthesis-weight: none; /* Jersey 10 has one weight, no faux bold */
 }
 
-/* Phosphor glow on the big numerals only (.theme-big), kept tight so digits stay sharp.
-   Small headings such as "Paused" stay crisp. */
+/* Scoreboard labels: small pixel caps in the accent, the way a cabinet prints HI SCORE above the digits.
+   Accent on panel is 6.27:1. On a zone colour (the active heart rate card) the label keeps its on-zone colour. */
+[data-theme="insert-coin"] [data-part="label"] {
+  font-family: var(--face-label);
+  font-weight: 400;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+[data-theme="insert-coin"] [data-zone] [data-part="label"] {
+  color: inherit;
+}
+/* Narrow screens: the stat cards are about 145 px wide, so the labels and units step down to stay on one line. */
+@media (max-width: 1279px) {
+  [data-theme="insert-coin"] [data-part="label"] { font-size: 12px; letter-spacing: 0.02em; }
+}
+
+/* ----- Big numbers: larger, steady phosphor glow, no motion ----- */
 [data-theme="insert-coin"] .theme-big {
   text-shadow:
     0 0 1px currentColor,
-    0 0 14px color-mix(in srgb, currentColor 45%, transparent);
+    0 0 16px color-mix(in srgb, currentColor 40%, transparent);
+}
+[data-theme="insert-coin"] [data-readout="power"] { font-size: var(--ic-power-size); line-height: 0.74; letter-spacing: 0.02em; }
+[data-theme="insert-coin"] [data-readout="gear"] { font-size: 150px; }
+[data-theme="insert-coin"] [data-readout="interval"] { font-size: var(--ic-interval-size); line-height: 0.85; }
+[data-theme="insert-coin"] [data-readout="stat"] { font-size: var(--ic-stat-size); line-height: 0.85; }
+[data-theme="insert-coin"] [data-readout="countdown"] { font-size: 300px; line-height: 0.8; color: var(--near); }
+
+/* Units in the pixel face so they belong to the number */
+[data-theme="insert-coin"] [data-readout] + [data-part="unit"] {
+  font-family: var(--face-numeric);
+  font-weight: 400;
+  font-size: 30px;
+  letter-spacing: 0.04em;
+}
+[data-theme="insert-coin"] [data-readout="power"] + [data-part="unit"] { font-size: 72px; }
+@media (max-width: 1279px) {
+  [data-theme="insert-coin"] [data-readout="stat"] + [data-part="unit"] { font-size: 22px; }
 }
 
-/* Zone blocks glow in their own colour; dark text on them gets no glow */
+/* Power panel secondary figures as a score row: pixel caps label, Jersey value */
+[data-theme="insert-coin"] [data-part="figures"] {
+  font-family: var(--face-label);
+  font-size: 16px;
+  text-transform: uppercase;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 32px;
+  row-gap: 10px;
+}
+/* A figure never breaks between its value and unit; on a narrow panel whole figures wrap instead. */
+[data-theme="insert-coin"] [data-part="figures"] > * {
+  white-space: nowrap;
+}
+[data-theme="insert-coin"] [data-part="figures"] strong {
+  font-family: var(--face-numeric);
+  font-weight: 400;
+  font-size: 44px;
+  line-height: 0.8;
+  margin-left: 6px;
+  letter-spacing: 0.02em;
+}
+
+/* Elapsed and Left above the profile: the same score row */
+[data-theme="insert-coin"] [data-part="ride-times"] {
+  font-family: var(--face-label);
+  text-transform: uppercase;
+  align-items: baseline;
+}
+[data-theme="insert-coin"] [data-part="ride-times"] strong {
+  font-family: var(--face-numeric);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 0.9;
+  margin-left: 6px;
+}
+
+/* ----- Header: the workout title as a marquee ----- */
+[data-theme="insert-coin"] [data-part="ride-title"] {
+  font-size: 40px;
+  font-weight: 400;
+  line-height: 0.9;
+  letter-spacing: 0.03em;
+  text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+[data-theme="insert-coin"] [data-part="chip"] {
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 2px var(--border), 0 3px 0 var(--bezel);
+  font-family: var(--face-label);
+  font-size: 13px;
+  text-transform: uppercase;
+}
+[data-theme="insert-coin"] [data-part="chip-dot"] { border-radius: 0; width: 8px; height: 8px; }
+
+/* ----- Margin bar: a segmented LED strip, square marker ----- */
+[data-theme="insert-coin"] [data-part="margin-track"] {
+  height: 22px;
+  border-radius: 0;
+  background-color: var(--bg);
+  background-image: repeating-linear-gradient(to right, var(--led-off) 0 9px, transparent 9px 12px);
+  box-shadow: inset 0 0 0 2px var(--border);
+}
+[data-theme="insert-coin"] [data-part="margin-band"] {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    to right,
+    color-mix(in srgb, var(--in-range) 55%, transparent) 0 9px,
+    transparent 9px 12px
+  );
+  box-shadow: 0 0 14px -4px var(--in-range);
+}
+[data-theme="insert-coin"] [data-part="margin-marker"] {
+  border-radius: 0;
+  top: -6px;
+  height: 34px;
+  box-shadow: 0 0 12px currentColor;
+}
+
+/* ----- Block progress: chunky segmented power meter ----- */
+[data-theme="insert-coin"] [data-part="block-progress"] {
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 0;
+  background-color: var(--led-off);
+  -webkit-mask: repeating-linear-gradient(to right, #000 0 14px, transparent 14px 18px);
+  mask: repeating-linear-gradient(to right, #000 0 14px, transparent 14px 18px);
+}
+[data-theme="insert-coin"] [data-part="block-progress-fill"] {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ----- Workout profile: bars stacked from pixel rows on a dark grid, a playhead with an arrow ----- */
+[data-theme="insert-coin"] [data-part="profile"] {
+  border-radius: 4px;
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(to top, rgba(179, 166, 224, 0.06) 1px, transparent 1px),
+    var(--scanlines);
+  background-size: 100% 10px, auto;
+  box-shadow: inset 0 0 0 2px var(--border);
+  padding: 0 2px 2px;
+}
+[data-theme="insert-coin"] [data-part="profile-bar"] {
+  border-radius: 0;
+  box-shadow: none;
+  border-right-color: transparent;
+  background-clip: padding-box;
+}
+[data-theme="insert-coin"] [data-part="profile-bar"]:not(:focus-visible) {
+  /* 8 px lit row, 2 px gap, counted from the bottom so every bar sits on the same grid */
+  -webkit-mask: repeating-linear-gradient(to top, #000 0 8px, transparent 8px 10px);
+  mask: repeating-linear-gradient(to top, #000 0 8px, transparent 8px 10px);
+}
+/* The blocks already ridden are dimmed, so what is left reads at a glance. */
+[data-theme="insert-coin"] [data-part="profile-bar"][data-done]:not(:focus-visible) {
+  opacity: 0.4;
+}
+[data-theme="insert-coin"] [data-part="profile-marker"] {
+  width: 4px;
+  background: var(--fg);
+  box-shadow: 0 0 10px var(--fg);
+}
+[data-theme="insert-coin"] [data-part="profile-marker"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -6px;
+  width: 16px;
+  height: 10px;
+  background: var(--fg);
+  clip-path: polygon(0 0, 100% 0, 100% 40%, 75% 40%, 75% 70%, 62% 70%, 62% 100%, 38% 100%, 38% 70%, 25% 70%, 25% 40%, 0 40%);
+}
+
+/* ----- Power zone ladder -----
+   Five pixel columns of rising height at the right end of the power figure row, lit up to the current zone like a
+   level meter, with a ZONE caption on top. It is a flex item of that row (margin-left: auto), so it only takes the
+   space the number and unit leave free and never overlaps them or the margin bar below. It shrinks with the panel
+   and is left out when the panel is too narrow to hold it next to the number. */
+[data-theme="insert-coin"] [data-power-zone] {
+  container-type: inline-size;
+  --l1: color-mix(in srgb, var(--zone-1) 16%, var(--panel));
+  --l2: color-mix(in srgb, var(--zone-2) 16%, var(--panel));
+  --l3: color-mix(in srgb, var(--zone-3) 16%, var(--panel));
+  --l4: color-mix(in srgb, var(--zone-4) 16%, var(--panel));
+  --l5: color-mix(in srgb, var(--zone-5) 16%, var(--panel));
+}
+[data-theme="insert-coin"] [data-power-zone="1"] { --zone-caption: "ZONE 1"; }
+[data-theme="insert-coin"] [data-power-zone="2"] { --zone-caption: "ZONE 2"; }
+[data-theme="insert-coin"] [data-power-zone="3"] { --zone-caption: "ZONE 3"; }
+[data-theme="insert-coin"] [data-power-zone="4"] { --zone-caption: "ZONE 4"; }
+[data-theme="insert-coin"] [data-power-zone="5"] { --zone-caption: "ZONE 5"; }
+[data-theme="insert-coin"] :is([data-power-zone="1"], [data-power-zone="2"], [data-power-zone="3"], [data-power-zone="4"], [data-power-zone="5"]) { --l1: var(--zone-1); }
+[data-theme="insert-coin"] :is([data-power-zone="2"], [data-power-zone="3"], [data-power-zone="4"], [data-power-zone="5"]) { --l2: var(--zone-2); }
+[data-theme="insert-coin"] :is([data-power-zone="3"], [data-power-zone="4"], [data-power-zone="5"]) { --l3: var(--zone-3); }
+[data-theme="insert-coin"] :is([data-power-zone="4"], [data-power-zone="5"]) { --l4: var(--zone-4); }
+[data-theme="insert-coin"] [data-power-zone="5"] { --l5: var(--zone-5); }
+[data-theme="insert-coin"] [data-power-zone] [data-part="power-row"]::after {
+  content: var(--zone-caption);
+  flex: 0 1 196px;
+  min-width: 96px; /* the caption width; the container rule below drops the ladder before space runs out */
+  margin-left: auto;
+  align-self: flex-end;
+  box-sizing: border-box;
+  height: min(200px, 22vh);
+  white-space: nowrap;
+  text-align: right;
+  font-family: var(--face-label);
+  font-size: 16px;
+  line-height: 20px;
+  letter-spacing: 0.08em;
+  color: var(--fg);
+  pointer-events: none;
+  /* Five columns, 16 % wide, spread edge to edge, from 25 % to 100 % of the height under the caption */
+  background:
+    linear-gradient(var(--l1), var(--l1)) 0% 100% / 16% calc((100% - 30px) * 0.25) no-repeat,
+    linear-gradient(var(--l2), var(--l2)) 25% 100% / 16% calc((100% - 30px) * 0.43) no-repeat,
+    linear-gradient(var(--l3), var(--l3)) 50% 100% / 16% calc((100% - 30px) * 0.62) no-repeat,
+    linear-gradient(var(--l4), var(--l4)) 75% 100% / 16% calc((100% - 30px) * 0.81) no-repeat,
+    linear-gradient(var(--l5), var(--l5)) 100% 100% / 16% calc(100% - 30px) no-repeat;
+  /* The caption line stays whole; the columns are cut into 8 px rows with 2 px gaps from the bottom. */
+  -webkit-mask:
+    linear-gradient(#000, #000) 0 0 / 100% 22px no-repeat,
+    repeating-linear-gradient(to top, #000 0 8px, transparent 8px 10px);
+  mask:
+    linear-gradient(#000, #000) 0 0 / 100% 22px no-repeat,
+    repeating-linear-gradient(to top, #000 0 8px, transparent 8px 10px);
+}
+/* Too narrow for the number, the unit and a readable ladder: the plain panel. */
+@container (max-width: 600px) {
+  [data-theme="insert-coin"] [data-power-zone] [data-part="power-row"]::after { display: none; }
+}
+
+/* ----- Zone blocks glow in their own colour; dark text on them gets no glow ----- */
 [data-theme="insert-coin"] .bg-zone-1 { box-shadow: 0 0 26px -6px var(--zone-1); }
 [data-theme="insert-coin"] .bg-zone-2 { box-shadow: 0 0 26px -6px var(--zone-2); }
 [data-theme="insert-coin"] .bg-zone-3 { box-shadow: 0 0 26px -6px var(--zone-3); }
 [data-theme="insert-coin"] .bg-zone-4 { box-shadow: 0 0 26px -6px var(--zone-4); }
 [data-theme="insert-coin"] .bg-zone-5 { box-shadow: 0 0 26px -6px var(--zone-5); }
-[data-theme="insert-coin"] [class*="bg-zone-"] { border-radius: 6px; }
+[data-theme="insert-coin"] [class*="bg-zone-"] { border-radius: 4px; }
 [data-theme="insert-coin"] [class*="bg-zone-"] .theme-big { text-shadow: none; }
 
-/* Keycaps in the shortcut bar look like cabinet buttons */
+/* ----- Shortcut bar: cabinet push buttons ----- */
 [data-theme="insert-coin"] kbd {
   font-family: var(--face-sans);
-  border-radius: 4px;
-  box-shadow: 0 2px 0 var(--border);
+  border-radius: 3px;
+  border-color: var(--frame-hi);
+  box-shadow: 0 3px 0 var(--border), 0 3px 0 1px var(--bezel);
+  margin-bottom: 3px;
+}
+[data-theme="insert-coin"] [data-part="shortcuts"] {
+  font-family: var(--face-label);
+  font-size: 12px;
+  text-transform: uppercase;
 }
 
-/* A slow refresh band rolls down the screen once every 9 s.
-   It sits behind content and is switched off for reduced motion. */
+/* ----- Buttons: arcade buttons with depth. The radius stays the app's (buttons.test.tsx). ----- */
+[data-theme="insert-coin"] .btn-primary {
+  font-family: var(--face-label);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 45%, var(--bezel));
+}
+[data-theme="insert-coin"] .btn-secondary {
+  box-shadow: 0 4px 0 var(--bezel);
+}
+[data-theme="insert-coin"] .btn:not(.theme-card):not(.btn-danger):hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow:
+    0 4px 0 color-mix(in srgb, var(--accent) 45%, var(--bezel)),
+    0 0 0 1px var(--accent),
+    0 0 18px -2px color-mix(in srgb, var(--accent) 80%, transparent),
+    inset 0 0 10px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+[data-theme="insert-coin"] .btn-danger:not(:disabled):hover {
+  border-color: var(--out);
+  box-shadow:
+    0 0 0 1px var(--out),
+    0 0 18px -2px color-mix(in srgb, var(--out) 80%, transparent);
+}
+/* Pressed: the button sinks into its base */
+[data-theme="insert-coin"] .btn:not(.theme-card):active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--bezel), 0 0 8px -2px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+/* ----- Ride popup: marquee lights, coin slot, blinking PRESS START ----- */
+[data-theme="insert-coin"] [role="dialog"][data-state] {
+  position: relative;
+  padding-top: 52px;
+  background-color: var(--panel);
+  box-shadow:
+    inset 0 0 0 2px var(--border),
+    0 0 0 4px var(--bg),
+    0 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent),
+    0 0 60px -10px color-mix(in srgb, var(--accent) 60%, transparent),
+    0 24px 60px rgba(0, 0, 0, 0.6);
+}
+/* Marquee: a row of bulbs along the top, amber and pink. They chase once a second in two steps. */
+[data-theme="insert-coin"] [role="dialog"][data-state]::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  left: 24px;
+  right: 24px;
+  height: 8px;
+  background:
+    radial-gradient(circle at 4px 4px, var(--near) 2.5px, transparent 3.5px) 0 0 / 32px 8px repeat-x,
+    radial-gradient(circle at 4px 4px, var(--accent) 2.5px, transparent 3.5px) 16px 0 / 32px 8px repeat-x;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--near) 70%, transparent));
+}
+@keyframes ic-marquee {
+  to { background-position: 16px 0, 32px 0; }
+}
+/* Coin slot in the top right corner: a lit slit in a small plate */
+[data-theme="insert-coin"] [role="dialog"][data-state]::after {
+  content: "";
+  position: absolute;
+  top: 46px;
+  right: 28px;
+  width: 30px;
+  height: 46px;
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--near), var(--near)) center / 4px 22px no-repeat,
+    linear-gradient(var(--bezel), var(--bezel)) center / 12px 30px no-repeat,
+    linear-gradient(var(--frame-hi), var(--frame-hi)) center 4px / 4px 4px no-repeat,
+    linear-gradient(var(--frame-hi), var(--frame-hi)) center calc(100% - 4px) / 4px 4px no-repeat,
+    var(--panel-raised);
+  box-shadow:
+    inset 0 0 0 2px var(--border),
+    0 0 16px -2px color-mix(in srgb, var(--near) 70%, transparent);
+}
+[data-theme="insert-coin"] [data-part="gate-title"] {
+  font-size: 52px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  padding-right: 52px;
+  text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+/* Ready and the countdown share one taller body, so the countdown number can be big and the popup keeps its size
+   when Start is pressed. The app's own body height is sized for its smaller number. */
+[data-theme="insert-coin"] :is([data-state="ready"], [data-state="counting"]) [data-part="gate-body"] {
+  height: 240px;
+}
+[data-theme="insert-coin"] [data-part="gate-figure"] {
+  font-size: 64px;
+  font-weight: 400;
+}
+[data-theme="insert-coin"] [data-part="gate-figure-label"] {
+  font-family: var(--face-label);
+  text-transform: uppercase;
+  color: var(--accent);
+}
+/* Footer hint as the arcade attract line, in amber (10.4:1 on panel), centred under the buttons */
+[data-theme="insert-coin"] [data-part="gate-footer"] {
+  flex-wrap: wrap;
+}
+[data-theme="insert-coin"] [data-part="gate-actions"] {
+  margin-left: auto;
+}
+[data-theme="insert-coin"] [data-part="gate-hint"] {
+  order: 2;
+  flex-basis: 100%;
+  text-align: center;
+  white-space: nowrap;
+  font-family: var(--face-label);
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--near);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--near) 50%, transparent);
+}
+/* In the Ready state the hint blinks like PRESS START. Bulbs and blink only run without reduced motion. */
+@keyframes ic-blink {
+  0%, 55% { opacity: 1; }
+  56%, 100% { opacity: 0.2; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme="insert-coin"] [role="dialog"][data-state]::before {
+    animation: ic-marquee 1s steps(2, jump-none) infinite;
+  }
+  [data-theme="insert-coin"] [data-state="ready"] [data-part="gate-hint"] {
+    animation: ic-blink 1.1s steps(1, end) infinite;
+  }
+}
+
+/* ----- Refresh band: rolls down the screen once every 9 s, behind content, off for reduced motion ----- */
 @keyframes arcade-refresh {
   from { transform: translateY(-20vh); }
   to   { transform: translateY(120vh); }
@@ -98,26 +510,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   [data-theme="insert-coin"] body::before { animation: none; display: none; }
-}
-
-/* Buttons (.btn) light up like arcade buttons on hover. The glow is a static shadow, so it
-   needs no reduced-motion override; only its fade-in is switched off. */
-[data-theme="insert-coin"] .btn:not(.theme-card):not(.btn-danger):hover:not(:disabled) {
-  border-color: var(--accent);
-  box-shadow:
-    0 0 0 1px var(--accent),
-    0 0 18px -2px color-mix(in srgb, var(--accent) 80%, transparent),
-    inset 0 0 10px color-mix(in srgb, var(--accent) 25%, transparent);
-}
-[data-theme="insert-coin"] .btn-danger:not(:disabled):hover {
-  border-color: var(--out);
-  box-shadow:
-    0 0 0 1px var(--out),
-    0 0 18px -2px color-mix(in srgb, var(--out) 80%, transparent);
-}
-[data-theme="insert-coin"] .btn:not(.theme-card):active:not(:disabled) {
-  box-shadow: 0 0 8px -2px color-mix(in srgb, var(--accent) 80%, transparent);
-}
-@media (prefers-reduced-motion: reduce) {
   [data-theme="insert-coin"] .btn { transition: none; }
+  [data-theme="insert-coin"] .btn:not(.theme-card):active:not(:disabled) { transform: none; }
 }

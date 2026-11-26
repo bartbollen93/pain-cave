@@ -42,6 +42,7 @@ describe('applyTheme', () => {
     const links = [...document.querySelectorAll<HTMLLinkElement>('link[data-theme-fonts]')]
     expect(links.map((l) => l.dataset.themeFonts)).toEqual(['insert-coin', 'cryo'])
     expect(links[0].href).toContain('Jersey+10')
+    expect(links[0].href).toContain('family=Silkscreen')
     expect(links[1].href).toContain('Oxanium')
   })
 

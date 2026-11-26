@@ -9,7 +9,7 @@ export const THEME_STORAGE_KEY = 'trainer-theme'
 export const THEME_EVENT = 'trainer-theme'
 
 const FONT_URLS: Partial<Record<ThemeName, string>> = {
-  'insert-coin': 'https://fonts.googleapis.com/css2?family=Jersey+10&family=Space+Mono:wght@400;700&display=swap',
+  'insert-coin': 'https://fonts.googleapis.com/css2?family=Jersey+10&family=Silkscreen&family=Space+Mono:wght@400;700&display=swap',
   cryo: 'https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&family=Exo+2:wght@400;500;600;700&display=swap',
 }
 
