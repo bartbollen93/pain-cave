@@ -47,6 +47,8 @@
   <h2>Step 1: ERG basics</h2>
   <div class="row">
     <button class="primary" id="btnConnect">Connect trainer</button>
+    <button id="btnReq">Request control (0x00)</button>
+    <button id="btnStart">Start or resume (0x07)</button>
     <button id="btn150">Target 150 W</button>
     <button id="btn200">Target 200 W</button>
   </div>
@@ -63,6 +65,7 @@
     <button class="danger" id="btnStop">Stop (0x08 0x01)</button>
     <button class="danger" id="btnDisc">Disconnect (gatt.disconnect)</button>
   </div>
+  <p>Disconnect and tab-close are tests and do not release the load. Resistance 0, Pause and Stop are the intended release (they also stop the gear loop). After Pause or Stop press Request control and Start or resume to continue.</p>
   <p>Tab-close test: set 200 W, keep pedalling, then close this tab (do not press Disconnect). Note what the Hub One does: load stays, load drops after a delay, or it stops at once. Reopen the page afterwards and note whether the trainer still holds the last target.</p>
   <p>Also note what happens after Disconnect: does the load stay at 200 W or drop?</p>
 </section>
@@ -84,6 +87,7 @@
     <label>Bike kg <input id="bikeKg" type="number" value="9"></label>
     <label>CdA m2 <input id="cda" type="number" step="0.01" value="0.32"></label>
     <label>Wheel m <input id="wheel" type="number" step="0.001" value="2.105"></label>
+    <label>Max W (method A) <input id="maxW" type="number" value="400"></label>
   </div>
   <div class="row">
     <button class="primary" id="btnGears">Start gears</button>
@@ -149,18 +153,30 @@ let gatt = null;
 const OP = { REQ_CONTROL: 0x00, RESET: 0x01, RES_LEVEL: 0x04, TARGET_POWER: 0x05, START: 0x07, STOP_PAUSE: 0x08, SIM: 0x11 };
 const RESULT = { 1: 'success', 2: 'not supported', 3: 'invalid parameter', 4: 'operation failed', 5: 'control not permitted' };
 
-async function writeCp(bytes, label) {
-  if (!cp) { log('Not connected, cannot send ' + label); return; }
-  log('CP write ' + label + ': ' + Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join(' '));
-  try { await cp.writeValueWithResponse(new Uint8Array(bytes)); }
-  catch (e) { log('CP write failed (' + label + '): ' + e.message); }
+// Control point writes are serialised: each waits for the matching 0x80 indication or 1 s.
+// Gear commands queued before a load drop are skipped (generation counter).
+let cpChain = Promise.resolve(), cpWait = null, cpGen = 0;
+function writeCp(bytes, label, gear) {
+  if (!cp) { log('Not connected, cannot send ' + label); return Promise.resolve(); }
+  const gen = cpGen;
+  cpChain = cpChain.then(async () => {
+    if (gear && gen !== cpGen) { log('Skipped queued ' + label + ' (load drop pending)'); return; }
+    if (!cp) return;
+    log('CP write ' + label + ': ' + Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join(' '));
+    const ind = new Promise(res => { cpWait = { op: bytes[0], res }; setTimeout(res, 1000); });
+    try { await cp.writeValueWithResponse(new Uint8Array(bytes)); await ind; }
+    catch (e) { log('CP write failed (' + label + '): ' + e.message); }
+    cpWait = null;
+  });
+  return cpChain;
 }
-function s16(v) { v = Math.round(v); return [v & 0xff, (v >> 8) & 0xff]; }
+function s16(v) { v = Math.max(-32768, Math.min(32767, Math.round(v))); return [v & 0xff, (v >> 8) & 0xff]; }
 
 function onCpIndication(ev) {
   const dv = ev.target.value;
   if (dv.getUint8(0) === 0x80) {
     const req = dv.getUint8(1), res = dv.getUint8(2);
+    if (cpWait && cpWait.op === req) cpWait.res();
     log('CP indication: response 0x80, request 0x' + req.toString(16).padStart(2, '0') + ', result ' + res + ' (' + (RESULT[res] || 'unknown') + ') raw ' + hex(dv));
   } else {
     log('CP indication other: ' + hex(dv));
@@ -168,23 +184,28 @@ function onCpIndication(ev) {
 }
 
 function parseIbd(dv) {
+  if (dv.byteLength < 2) return {};
   const flags = dv.getUint16(0, true);
   let o = 2;
   const out = {};
-  if (!(flags & 0x0001)) { out.speed = dv.getUint16(o, true) * 0.01; o += 2; }
+  const need = n => o + n <= dv.byteLength;
+  if (!(flags & 0x0001) && need(2)) { out.speed = dv.getUint16(o, true) * 0.01; o += 2; }
   if (flags & 0x0002) { o += 2; }
-  if (flags & 0x0004) { out.cadence = dv.getUint16(o, true) * 0.5; o += 2; }
+  if ((flags & 0x0004) && need(2)) { out.cadence = dv.getUint16(o, true) * 0.5; o += 2; }
   if (flags & 0x0008) { o += 2; }
   if (flags & 0x0010) { o += 3; }
   if (flags & 0x0020) { o += 2; }
-  if (flags & 0x0040) { out.power = dv.getInt16(o, true); o += 2; }
+  if ((flags & 0x0040) && need(2)) { out.power = dv.getInt16(o, true); o += 2; }
   if (flags & 0x0080) { o += 2; }
   return out;
 }
 function onIbd(ev) {
   const p = parseIbd(ev.target.value);
   if (p.speed !== undefined) live.speed = p.speed;
-  if (p.cadence !== undefined) live.cadence = p.cadence;
+  if (p.cadence !== undefined) {
+    if (p.cadence > 150) log('Ignored cadence glitch ' + p.cadence + ' rpm');
+    else live.cadence = p.cadence;
+  }
   if (p.power !== undefined) live.power = p.power;
   $('power').textContent = live.power;
   $('cadence').textContent = Math.round(live.cadence);
@@ -195,7 +216,7 @@ async function connectTrainer() {
   try {
     device = await navigator.bluetooth.requestDevice({ filters: [{ services: [FTMS] }] });
     log('Selected ' + device.name);
-    device.addEventListener('gattserverdisconnected', () => { log('Event: gattserverdisconnected'); setStatus('disconnected'); cp = null; });
+    device.addEventListener('gattserverdisconnected', () => { log('Event: gattserverdisconnected'); stopGears(); setStatus('disconnected'); cp = null; });
     gatt = await device.gatt.connect();
     const svc = await gatt.getPrimaryService(FTMS);
     const ibd = await svc.getCharacteristic(IBD);
@@ -211,13 +232,15 @@ async function connectTrainer() {
 }
 
 const setPower = w => writeCp([OP.TARGET_POWER, ...s16(w)], 'target power ' + w + ' W');
-const setRes0 = () => writeCp([OP.RES_LEVEL, 0], 'resistance level 0');
-const pause = () => writeCp([OP.STOP_PAUSE, 0x02], 'pause');
-const stopIt = () => writeCp([OP.STOP_PAUSE, 0x01], 'stop');
-function disc() { stopGears(); log('Calling device.gatt.disconnect()'); if (device && device.gatt.connected) device.gatt.disconnect(); }
-function setSim(gradePct) {
+// Load drops stop the gear loop first and jump the queue of pending gear writes.
+function release(bytes, label) { stopGears(); cpGen++; return writeCp(bytes, label); }
+const setRes0 = () => release([OP.RES_LEVEL, 0], 'resistance level 0');
+const pause = () => release([OP.STOP_PAUSE, 0x02], 'pause');
+const stopIt = () => release([OP.STOP_PAUSE, 0x01], 'stop');
+function disc() { stopGears(); cpGen++; log('Calling device.gatt.disconnect()'); if (device && device.gatt.connected) device.gatt.disconnect(); }
+function setSimGear(gradePct) {
   const crr = Math.round(0.004 / 0.0001), cw = Math.round(0.51 / 0.01);
-  return writeCp([OP.SIM, ...s16(0), ...s16(gradePct * 100), crr, cw], 'sim grade ' + gradePct.toFixed(2) + '%');
+  return writeCp([OP.SIM, ...s16(0), ...s16(gradePct * 100), crr, cw], 'sim grade ' + gradePct.toFixed(2) + '%', true);
 }
 
 // ---------- gears ----------
@@ -239,17 +262,25 @@ function renderGear() {
   $('gearRatio').textContent = r.toFixed(2);
   $('vSpeed').textContent = (v * 3.6).toFixed(1);
 }
+let tickBusy = false;
 async function tick() {
-  renderGear();
-  if ($('method').value === 'A') {
-    const w = Math.max(0, Math.round(powerForSpeed(virtualSpeed())));
-    $('cmd').textContent = 'A: target power ' + w + ' W';
-    await setPower(w);
-  } else {
-    const grade = (gear - num('startGear')) * num('gradeStep');
-    $('cmd').textContent = 'B: grade ' + grade.toFixed(2) + ' %';
-    await setSim(grade);
-  }
+  if (tickBusy) return;
+  tickBusy = true;
+  try {
+    renderGear();
+    const inputs = ['riderKg', 'bikeKg', 'cda', 'wheel', 'maxW', 'gradeStep', 'startGear'].map(num);
+    if (inputs.some(x => !Number.isFinite(x))) { $('cmd').textContent = 'blocked: an input is not a number'; log('Not sending: an input is empty or not a number'); return; }
+    if ($('method').value === 'A') {
+      const cap = Math.min(1000, Math.max(0, num('maxW')));
+      const w = Math.min(cap, Math.max(0, Math.round(powerForSpeed(virtualSpeed()))));
+      $('cmd').textContent = 'A: target power ' + w + ' W (max ' + cap + ')';
+      await writeCp([OP.TARGET_POWER, ...s16(w)], 'target power ' + w + ' W', true);
+    } else {
+      const grade = Math.min(20, Math.max(-10, (gear - num('startGear')) * num('gradeStep')));
+      $('cmd').textContent = 'B: grade ' + grade.toFixed(2) + ' %';
+      await setSimGear(grade);
+    }
+  } finally { tickBusy = false; }
 }
 function startGears() {
   if (loop) clearInterval(loop);
@@ -325,8 +356,15 @@ async function connectClick(any) {
   } catch (e) { log('Click connect failed: ' + e.message); $('clickStatus').textContent = 'error'; }
 }
 
+// Keep arrow keys for gears: leave inputs after a change or Enter.
+document.querySelectorAll('input, select').forEach(el => {
+  el.addEventListener('change', () => el.blur());
+  el.addEventListener('keydown', e => { if (e.key === 'Enter') el.blur(); });
+});
 // ---------- wiring ----------
 $('btnConnect').onclick = connectTrainer;
+$('btnReq').onclick = () => writeCp([OP.REQ_CONTROL], 'request control');
+$('btnStart').onclick = () => writeCp([OP.START], 'start or resume');
 $('btn150').onclick = () => setPower(150);
 $('btn200').onclick = () => setPower(200);
 $('btn200b').onclick = () => setPower(200);
