@@ -1,0 +1,83 @@
+import { Encoder, Profile } from '@garmin/fitsdk'
+import type { Ride, RideSample } from '../storage/rides'
+
+type Fields = Record<string, unknown>
+const put = (enc: Encoder, num: number, f: Fields) => enc.onMesg(num, f as Parameters<Encoder['onMesg']>[1])
+
+const avg = (xs: number[]): number | undefined => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : undefined)
+const present = (xs: (number | null)[]): number[] => xs.filter((x): x is number => x != null)
+
+function defined(o: Fields): Fields {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null))
+}
+
+function stats(samples: RideSample[]) {
+  return {
+    avgPower: avg(present(samples.map((s) => s.watts))),
+    avgHeartRate: avg(present(samples.map((s) => s.hr))),
+    avgCadence: avg(present(samples.map((s) => s.cadence))),
+  }
+}
+
+export function rideToFit(ride: Ride, samples: RideSample[]): Uint8Array {
+  const at = (t: number) => new Date(ride.startedAt + t * 1000)
+  const endT = samples.length ? samples[samples.length - 1].t + 1 : ride.durationSec
+  const totalDistance = samples.length ? samples[samples.length - 1].distanceM : 0
+  const enc = new Encoder()
+
+  put(enc, Profile.MesgNum.FILE_ID, { type: 'activity', manufacturer: 'development', product: 1, timeCreated: at(0) })
+
+  for (const s of samples) {
+    put(enc, Profile.MesgNum.RECORD, defined({
+      timestamp: at(s.t),
+      power: s.watts ?? undefined,
+      cadence: s.cadence ?? undefined,
+      heartRate: s.hr ?? undefined,
+      speed: s.speedMs,
+      distance: s.distanceM,
+    }))
+  }
+
+  const marks = [...new Set(ride.laps)].filter((t) => t > 0 && t < endT).sort((a, b) => a - b)
+  const bounds = [0, ...marks, endT]
+  for (let i = 0; i < bounds.length - 1; i++) {
+    const [a, b] = [bounds[i], bounds[i + 1]]
+    const part = samples.filter((s) => s.t >= a && s.t < b)
+    const d0 = part.length ? part[0].distanceM : 0
+    const d1 = part.length ? part[part.length - 1].distanceM : 0
+    put(enc, Profile.MesgNum.LAP, defined({
+      timestamp: at(b),
+      startTime: at(a),
+      totalElapsedTime: b - a,
+      totalTimerTime: b - a,
+      totalDistance: d1 - d0,
+      sport: 'cycling',
+      subSport: 'indoorCycling',
+      ...stats(part),
+    }))
+  }
+
+  put(enc, Profile.MesgNum.SESSION, defined({
+    timestamp: at(endT),
+    startTime: at(0),
+    totalElapsedTime: endT,
+    totalTimerTime: endT,
+    totalDistance,
+    sport: 'cycling',
+    subSport: 'indoorCycling',
+    firstLapIndex: 0,
+    numLaps: bounds.length - 1,
+    ...stats(samples),
+  }))
+
+  put(enc, Profile.MesgNum.ACTIVITY, {
+    timestamp: at(endT),
+    totalTimerTime: endT,
+    numSessions: 1,
+    type: 'manual',
+    event: 'activity',
+    eventType: 'stop',
+  })
+
+  return enc.close()
+}

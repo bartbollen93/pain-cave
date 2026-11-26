@@ -1,0 +1,45 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Ride, RideSample } from '../../storage/rides'
+import { SummaryScreen } from './SummaryScreen'
+
+const ride: Ride = { id: 'r1', workoutId: 'w1', name: 'Sweet Spot 2x20', startedAt: new Date(2026, 10, 26, 8, 0, 0).getTime(), status: 'done', session: null, laps: [], durationSec: 3725 }
+const samples: RideSample[] = Array.from({ length: 3725 }, (_, t) => ({ t, watts: 200, cadence: 90, hr: 140, speedMs: 8, distanceM: t * 8, targetW: 200 }))
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('SummaryScreen', () => {
+  it('shows time, average power, normalised power and average heart rate', () => {
+    render(<SummaryScreen ride={ride} samples={samples} onDone={() => {}} />)
+    expect(screen.getByText('1:02:05')).toBeInTheDocument()
+    expect(screen.getByLabelText('Average power')).toHaveTextContent('200')
+    expect(screen.getByLabelText('Normalised power')).toHaveTextContent('200')
+    expect(screen.getByLabelText('Average heart rate')).toHaveTextContent('140')
+  })
+
+  it('downloads a .fit file named after the date and workout', async () => {
+    const create = vi.fn(() => 'blob:x')
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() })
+    let name = ''
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { name = this.download })
+    render(<SummaryScreen ride={ride} samples={samples} onDone={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Download .fit' }))
+    expect(create).toHaveBeenCalled()
+    expect(name).toBe('2026-11-26-Sweet Spot 2x20.fit')
+  })
+
+  it('calls onDone', async () => {
+    const onDone = vi.fn()
+    render(<SummaryScreen ride={ride} samples={samples} onDone={onDone} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onDone).toHaveBeenCalled()
+  })
+
+  it('shows dashes without heart rate or enough data for normalised power', () => {
+    const short = samples.slice(0, 10).map((s) => ({ ...s, hr: null }))
+    render(<SummaryScreen ride={{ ...ride, durationSec: 10 }} samples={short} onDone={() => {}} />)
+    expect(screen.getByLabelText('Average heart rate')).toHaveTextContent('--')
+    expect(screen.getByLabelText('Normalised power')).toHaveTextContent('--')
+  })
+})
