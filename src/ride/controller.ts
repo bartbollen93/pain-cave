@@ -257,7 +257,7 @@ export class RideController {
   }
 
   async togglePause(): Promise<void> {
-    if (this.finished || this.finishing || this.pausing || !this.started) return
+    if (this.finished || this.finishing || this.pausing || !this.started || this.disposed) return
     if (!this.paused) {
       const t0 = this.now()
       this.recordUpTo(t0)

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from './buttons'
 
 // ready: before the first Start. paused: after Space. restored: a saved ride, loaded paused.
@@ -18,6 +18,7 @@ type Props = {
   warning?: ReactNode
   reconnecting: boolean
   reconnectError: string | null
+  // Resume runs it at once; the first Start runs it once the countdown has finished.
   onStart: () => void
   onEnd: () => void
   // Leave without riding: offered instead of End ride while the ride has not begun. No ride is kept.
@@ -35,11 +36,24 @@ const TITLES: Record<Exclude<GateState, 'ready'>, string> = {
   disconnected: 'Trainer disconnected',
 }
 
+// The first Start counts down this long before the ride runs. Resume does not count down.
+export const COUNTDOWN_MS = 3000
+// How often the countdown compares the clock. The clock decides, so a throttled tab cannot stretch it.
+const COUNTDOWN_CHECK_MS = 100
+const COUNTDOWN_KEYS = [' ', 'Enter', 'Escape']
+
 const FOCUSABLE = 'button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
 
 // The gate between the rider and the trainer load. It cannot be dismissed: only Start, Resume or End ride close it.
+// The first Start counts down 3, 2, 1; the trainer stays released and the clock stopped until the end.
+// Resume (from Paused or Ride restored) resumes at once.
 export function RideGate(props: Props) {
   const { state, suspended } = props
+  // performance.now() when the countdown began, or null. A disconnect or another dialog on top stops it.
+  const [countFrom, setCountFrom] = useState<number | null>(null)
+  const [shown, setShown] = useState(3)
+  const counting = countFrom !== null && state !== 'disconnected' && !suspended
+  if (countFrom !== null && !counting) setCountFrom(null)
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   const primaryRef = useRef<HTMLButtonElement>(null)
@@ -51,7 +65,54 @@ export function RideGate(props: Props) {
   useEffect(() => {
     armed.current = false
     if (!suspended) primaryRef.current?.focus()
-  }, [state, suspended])
+  }, [state, suspended, counting])
+
+  const onStartRef = useRef(props.onStart)
+  useLayoutEffect(() => {
+    onStartRef.current = props.onStart
+  })
+
+  // Compares the clock until 3 s have passed, then starts the ride once. Unmounting or cancelling clears it,
+  // so a countdown that did not finish never starts the ride.
+  useEffect(() => {
+    if (countFrom === null) return
+    const id = setInterval(() => {
+      const left = COUNTDOWN_MS - (performance.now() - countFrom)
+      if (left > 0) {
+        setShown(Math.ceil(left / 1000))
+        return
+      }
+      clearInterval(id)
+      onStartRef.current()
+      setCountFrom(null)
+    }, COUNTDOWN_CHECK_MS)
+    return () => clearInterval(id)
+  }, [countFrom])
+
+  // Space, Enter or Escape cancel the countdown. A repeat (a held key) does nothing, so the press that started it
+  // cannot cancel it. The listener is added after that press has been handled.
+  useEffect(() => {
+    if (!counting) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!COUNTDOWN_KEYS.includes(e.key)) return
+      e.preventDefault()
+      if (e.repeat) return
+      cancelCountdown()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [counting])
+
+  function startCountdown() {
+    setShown(3)
+    setCountFrom(performance.now())
+  }
+
+  function cancelCountdown() {
+    // The release of this key must not press the button that gets focus next.
+    armed.current = false
+    setCountFrom(null)
+  }
 
   // Focus that lands outside the popup (a click on the page behind) comes back to the primary button.
   useEffect(() => {
@@ -91,11 +152,17 @@ export function RideGate(props: Props) {
     items[next].focus()
   }
 
-  const title = state === 'ready' ? props.rideName : TITLES[state]
+  const title = counting ? 'Starting in' : state === 'ready' ? props.rideName : TITLES[state]
   const big = 'rounded-2xl px-8 py-4 text-xl font-semibold'
 
   let primary: ReactNode
-  if (state === 'disconnected') {
+  if (counting) {
+    primary = (
+      <button type="button" ref={primaryRef} className={`${BUTTON_SECONDARY} ${big} min-w-48`} onClick={cancelCountdown}>
+        Cancel
+      </button>
+    )
+  } else if (state === 'disconnected') {
     primary = (
       <button type="button" ref={primaryRef} className={`${BUTTON_PRIMARY} ${big}`} onClick={guarded(props.onReconnect)} disabled={props.reconnecting}>
         {props.reconnecting ? 'Reconnecting' : 'Reconnect trainer'}
@@ -103,7 +170,7 @@ export function RideGate(props: Props) {
     )
   } else {
     primary = (
-      <button type="button" ref={primaryRef} className={`${BUTTON_PRIMARY} ${big} min-w-48`} onClick={guarded(props.onStart)}>
+      <button type="button" ref={primaryRef} className={`${BUTTON_PRIMARY} ${big} min-w-48`} onClick={guarded(state === 'ready' ? startCountdown : props.onStart)}>
         {state === 'ready' ? 'Start' : 'Resume'}
       </button>
     )
@@ -131,7 +198,16 @@ export function RideGate(props: Props) {
           {title}
         </h2>
 
-        {state === 'ready' ? (
+        {counting ? (
+          <p data-testid="countdown" aria-live="assertive" aria-atomic="true" className="flex justify-center py-2">
+            <span
+              key={shown}
+              className="theme-big inline-block font-numeric text-[180px] font-bold leading-none motion-safe:animate-[count-in_250ms_ease-out]"
+            >
+              {shown}
+            </span>
+          </p>
+        ) : state === 'ready' ? (
           <ul className="flex flex-col gap-2 text-lg">
             {props.lines.map((line, i) => (
               <li key={line} className={i === 0 ? 'text-fg' : 'text-muted'}>
@@ -161,7 +237,7 @@ export function RideGate(props: Props) {
 
         <div className="flex flex-wrap items-center gap-4">
           {primary}
-          {state === 'ready' ? null : (
+          {state === 'ready' || counting ? null : (
             <button
               type="button"
               className={`${BUTTON_SECONDARY} rounded-2xl px-6 py-4 text-lg font-semibold`}
@@ -173,8 +249,16 @@ export function RideGate(props: Props) {
         </div>
 
         <div className="flex items-center justify-between gap-4 text-[15px] text-muted">
-          <span>{state === 'ready' ? 'Press Space or Enter' : state === 'disconnected' ? '' : 'Press Space to resume'}</span>
-          {state === 'ready' ? (
+          <span>
+            {counting
+              ? 'Space, Enter or Escape cancels'
+              : state === 'ready'
+                ? 'Press Space or Enter'
+                : state === 'disconnected'
+                  ? ''
+                  : 'Press Space to resume'}
+          </span>
+          {state === 'ready' && !counting ? (
             <button type="button" className={`${BUTTON_SECONDARY} rounded-[10px] px-4 py-1.5 text-base`} onClick={guarded(props.onCancel)}>
               Cancel
             </button>

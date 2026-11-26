@@ -955,3 +955,15 @@ describe('ride popup: nothing stored or judged before Start', () => {
     expect(c.getSnapshot().margin).toBeNull()
   })
 })
+
+describe('togglePause after dispose', () => {
+  it('never resumes a disposed controller', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start({ paused: true })
+    await c.dispose()
+    await c.togglePause()
+    expect(c.getSnapshot().paused).toBe(true)
+    expect(c.hasRecord).toBe(false)
+  })
+})

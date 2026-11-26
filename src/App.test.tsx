@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { TrainerDevice } from './devices/types'
@@ -28,6 +28,18 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+// Start counts down three seconds on performance.now; only that clock and its interval are faked.
+async function pressStartAndCountDown(user: ReturnType<typeof userEvent.setup>) {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  await user.click(await screen.findByRole('button', { name: 'Start' }))
+  expect(screen.getByRole('dialog', { name: 'Starting in' })).toBeInTheDocument()
+  await act(async () => {
+    vi.advanceTimersByTime(3000)
+  })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  vi.useRealTimers()
+}
+
 it('renders the start screen title', () => {
   render(<App />)
   expect(screen.getByText('Trainer')).toBeInTheDocument()
@@ -49,8 +61,7 @@ it('rides, ends the ride, shows the summary and goes back to start', async () =>
   await screen.findByText(/connected$/)
   await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
   expect(await screen.findByRole('heading', { name: 'Free ride', level: 1 })).toBeInTheDocument()
-  await user.click(await screen.findByRole('button', { name: 'Start' }))
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await pressStartAndCountDown(user)
   await user.keyboard(' ')
   await user.click(await screen.findByRole('button', { name: 'End ride' }))
   expect(await screen.findByText('Ride complete')).toBeInTheDocument()
@@ -87,8 +98,7 @@ it('carries a failed load release to the summary', async () => {
   vi.spyOn(created[0], 'dropLoad').mockRejectedValue(new Error('not confirmed'))
   await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
   expect(await screen.findByRole('heading', { name: 'Free ride', level: 1 })).toBeInTheDocument()
-  await user.click(await screen.findByRole('button', { name: 'Start' }))
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await pressStartAndCountDown(user)
   await user.keyboard(' ')
   await user.click(await screen.findByRole('button', { name: 'End ride' }))
   expect(await screen.findByText('Ride complete')).toBeInTheDocument()
@@ -97,7 +107,7 @@ it('carries a failed load release to the summary', async () => {
 
 it('loads the ride behind a Start popup and sends nothing until Start', async () => {
   // Only the ride clock and its tick are faked; IndexedDB and the test helpers keep real timeouts.
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], shouldAdvanceTime: true })
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date', 'performance'], shouldAdvanceTime: true })
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   render(<App />)
   await user.click(await screen.findByRole('button', { name: 'Use simulated trainer' }))
@@ -115,7 +125,14 @@ it('loads the ride behind a Start popup and sends nothing until Start', async ()
   expect(send).not.toHaveBeenCalled()
   expect(screen.getByText('Elapsed').textContent).toBe('Elapsed 0:00')
   await user.click(within(dialog).getByRole('button', { name: 'Start' }))
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2900)
+  })
+  expect(send).not.toHaveBeenCalled()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100)
+  })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   await act(async () => {
     await vi.advanceTimersByTimeAsync(2000)
   })

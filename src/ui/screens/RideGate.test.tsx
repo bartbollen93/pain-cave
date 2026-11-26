@@ -28,10 +28,20 @@ beforeEach(async () => {
   await resetDb()
   clock = 0
   document.documentElement.dataset.theme = 'dark'
+  // The countdown reads performance.now and checks it on an interval; IndexedDB keeps real timeouts.
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
 })
 afterEach(async () => {
+  vi.useRealTimers()
   for (const f of cleanup.splice(0)) await f()
 })
+
+// Moves the countdown clock (and its interval) forward.
+async function advance(ms: number) {
+  await act(async () => {
+    vi.advanceTimersByTime(ms)
+  })
+}
 
 // Starts the controller paused, the way App does for every ride, and spies on every trainer command.
 async function setup(opts: { workout?: Workout | null; resume?: Ride } = {}) {
@@ -48,20 +58,21 @@ async function setup(opts: { workout?: Workout | null; resume?: Ride } = {}) {
   const onReconnect = vi.fn(async () => {})
   const onCancel = vi.fn()
   const user = userEvent.setup()
-  render(
+  const view = render(
     <>
       <ThemeShortcut />
       <RideScreen controller={c} settings={settings} onFinish={onFinish} onReconnect={onReconnect} onCancel={onCancel} />
     </>,
   )
-  return { c, sim, user, onFinish, onReconnect, onCancel, setTargetPower, send, dropLoad }
+  return { c, sim, user, view, onFinish, onReconnect, onCancel, setTargetPower, send, dropLoad }
 }
 
 const gate = () => screen.getByRole('dialog', { name: /.+/ })
 
 async function startRiding(s: Awaited<ReturnType<typeof setup>>) {
   await s.user.click(screen.getByRole('button', { name: 'Start' }))
-  await waitFor(() => expect(s.c.getSnapshot().paused).toBe(false))
+  await advance(3000)
+  expect(s.c.getSnapshot().paused).toBe(false)
 }
 
 describe('Ride popup, ready state', () => {
@@ -109,7 +120,9 @@ describe('Ride popup, ready state', () => {
     const s = await setup()
     expect(screen.getByRole('button', { name: 'Start' })).toHaveFocus()
     await s.user.keyboard(' ')
-    await waitFor(() => expect(s.c.getSnapshot().paused).toBe(false))
+    expect(screen.getByRole('dialog', { name: 'Starting in' })).toBeInTheDocument()
+    await advance(3000)
+    expect(s.c.getSnapshot().paused).toBe(false)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await act(() => s.c.tick())
     expect(s.setTargetPower).toHaveBeenCalledWith(100)
@@ -118,7 +131,9 @@ describe('Ride popup, ready state', () => {
   it('starts the ride on Enter with focus on Start', async () => {
     const s = await setup()
     await s.user.keyboard('{Enter}')
-    await waitFor(() => expect(s.c.getSnapshot().paused).toBe(false))
+    expect(screen.getByRole('dialog', { name: 'Starting in' })).toBeInTheDocument()
+    await advance(3000)
+    expect(s.c.getSnapshot().paused).toBe(false)
   })
 
   it('offers Cancel instead of End ride, which leaves without finishing a ride', async () => {
@@ -133,11 +148,9 @@ describe('Ride popup, ready state', () => {
   it('shows neutral power colours behind the popup', async () => {
     const { c, sim } = await setup()
     // The released simulated trainer reads 40 W against a 100 W target.
-    await act(async () => {
-      await new Promise(r => setTimeout(r, 600))
-      clock = 1000
-      await c.tick()
-    })
+    await advance(600)
+    clock = 1000
+    await act(() => c.tick())
     expect(c.getSnapshot().wattsAvg).toBe(40)
     expect(screen.queryByText(/Out of range/)).not.toBeInTheDocument()
     expect(screen.getByText('40')).not.toHaveClass('text-out')
@@ -172,7 +185,8 @@ describe('Ride popup, paused state', () => {
     await s.user.keyboard(' ')
     await screen.findByRole('dialog', { name: 'Paused' })
     await s.user.keyboard(' ')
-    await waitFor(() => expect(s.c.getSnapshot().paused).toBe(false))
+    await advance(3000)
+    expect(s.c.getSnapshot().paused).toBe(false)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -295,7 +309,8 @@ describe('Ride popup, held keys', () => {
     expect(s.c.getSnapshot().paused).toBe(true)
     expect(screen.getByRole('dialog', { name: 'Paused' })).toBeInTheDocument()
     await s.user.keyboard(' ')
-    await waitFor(() => expect(s.c.getSnapshot().paused).toBe(false))
+    await advance(3000)
+    expect(s.c.getSnapshot().paused).toBe(false)
   })
 
   it('a held Enter does not press Start', async () => {
@@ -307,12 +322,151 @@ describe('Ride popup, held keys', () => {
     expect(s.c.getSnapshot().paused).toBe(true)
     expect(s.setTargetPower).not.toHaveBeenCalled()
     await s.user.keyboard('{Enter}')
-    await waitFor(() => expect(s.c.getSnapshot().paused).toBe(false))
+    await advance(3000)
+    expect(s.c.getSnapshot().paused).toBe(false)
   })
 
   it('a mouse click on Start still works without a key press', async () => {
     const s = await setup()
     fireEvent.click(screen.getByRole('button', { name: 'Start' }), { detail: 1 })
-    await waitFor(() => expect(s.c.getSnapshot().paused).toBe(false))
+    await advance(3000)
+    expect(s.c.getSnapshot().paused).toBe(false)
+  })
+})
+
+describe('Countdown before the ride starts', () => {
+  const number = () => screen.getByTestId('countdown')
+
+  it('counts 3, 2, 1 and only then resumes, once', async () => {
+    const s = await setup()
+    const toggle = vi.spyOn(s.c, 'togglePause')
+    await s.user.click(screen.getByRole('button', { name: 'Start' }))
+    const dialog = screen.getByRole('dialog', { name: 'Starting in' })
+    expect(number()).toHaveTextContent('3')
+    expect(number()).toHaveAttribute('aria-live', 'assertive')
+    await advance(999)
+    expect(number()).toHaveTextContent('3')
+    await advance(1)
+    expect(number()).toHaveTextContent('2')
+    await advance(1000)
+    expect(number()).toHaveTextContent('1')
+    await advance(900)
+    expect(toggle).not.toHaveBeenCalled()
+    expect(s.c.getSnapshot().paused).toBe(true)
+    await act(() => s.c.tick())
+    expect(s.setTargetPower).not.toHaveBeenCalled()
+    expect(dialog).toBeInTheDocument()
+    await advance(100)
+    expect(toggle).toHaveBeenCalledOnce()
+    expect(s.c.getSnapshot().paused).toBe(false)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await advance(5000)
+    expect(toggle).toHaveBeenCalledOnce()
+  })
+
+  it('focuses Cancel during the countdown and blocks ride shortcuts', async () => {
+    const s = await setup()
+    await s.user.click(screen.getByRole('button', { name: 'Start' }))
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await s.user.keyboard('{ArrowUp}')
+    await s.user.keyboard('e')
+    expect(s.c.getSnapshot().targetW).toBe(100)
+    expect(s.c.getSnapshot().mode).toBe('erg')
+  })
+
+  for (const [how, act_] of [
+    ['Space', (s: Awaited<ReturnType<typeof setup>>) => s.user.keyboard(' ')],
+    ['Enter', (s: Awaited<ReturnType<typeof setup>>) => s.user.keyboard('{Enter}')],
+    ['Escape', (s: Awaited<ReturnType<typeof setup>>) => s.user.keyboard('{Escape}')],
+    ['the Cancel button', (s: Awaited<ReturnType<typeof setup>>) => s.user.click(screen.getByRole('button', { name: 'Cancel' }))],
+  ] as const) {
+    it(`${how} cancels it and returns to the ready state without resuming`, async () => {
+      const s = await setup()
+      const toggle = vi.spyOn(s.c, 'togglePause')
+      await s.user.click(screen.getByRole('button', { name: 'Start' }))
+      await advance(1200)
+      await act_(s)
+      expect(screen.getByRole('dialog', { name: 'Tempo test' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Start' })).toHaveFocus()
+      await advance(5000)
+      expect(toggle).not.toHaveBeenCalled()
+      expect(s.c.getSnapshot().paused).toBe(true)
+      expect(screen.getByRole('dialog', { name: 'Tempo test' })).toBeInTheDocument()
+    })
+  }
+
+  it('a repeat keydown neither cancels nor restarts it', async () => {
+    const s = await setup()
+    const toggle = vi.spyOn(s.c, 'togglePause')
+    await s.user.click(screen.getByRole('button', { name: 'Start' }))
+    await advance(1500)
+    const cancel = screen.getByRole('button', { name: 'Cancel' })
+    for (const key of [' ', 'Enter', 'Escape']) {
+      expect(fireEvent.keyDown(cancel, { key, repeat: true })).toBe(false)
+    }
+    expect(number()).toHaveTextContent('2')
+    await advance(1500)
+    expect(toggle).toHaveBeenCalledOnce()
+  })
+
+  it('the Space or Enter that pressed Start does not cancel it', async () => {
+    const s = await setup()
+    await s.user.keyboard(' ')
+    expect(screen.getByRole('dialog', { name: 'Starting in' })).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: ' ', repeat: true })
+    expect(screen.getByRole('dialog', { name: 'Starting in' })).toBeInTheDocument()
+    await advance(3000)
+    expect(s.c.getSnapshot().paused).toBe(false)
+  })
+
+  it('a trainer disconnect aborts it and shows Trainer disconnected', async () => {
+    const s = await setup()
+    const toggle = vi.spyOn(s.c, 'togglePause')
+    await s.user.click(screen.getByRole('button', { name: 'Start' }))
+    await advance(1000)
+    act(() => s.sim.failNow())
+    expect(screen.getByRole('dialog', { name: 'Trainer disconnected' })).toBeInTheDocument()
+    await advance(5000)
+    expect(toggle).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Trainer disconnected' })).toBeInTheDocument()
+  })
+
+  it('never resumes after the screen unmounts', async () => {
+    const s = await setup()
+    const toggle = vi.spyOn(s.c, 'togglePause')
+    await s.user.click(screen.getByRole('button', { name: 'Start' }))
+    await advance(1000)
+    s.view.unmount()
+    await advance(5000)
+    expect(toggle).not.toHaveBeenCalled()
+    expect(s.c.getSnapshot().paused).toBe(true)
+  })
+
+  it('Resume from Paused resumes at once, without a countdown', async () => {
+    const s = await setup()
+    await startRiding(s)
+    await s.user.keyboard(' ')
+    await screen.findByRole('dialog', { name: 'Paused' })
+    const toggle = vi.spyOn(s.c, 'togglePause')
+    await s.user.click(screen.getByRole('button', { name: 'Resume' }))
+    expect(toggle).toHaveBeenCalledOnce()
+    expect(s.c.getSnapshot().paused).toBe(false)
+    expect(screen.queryByTestId('countdown')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('Resume from Ride restored resumes at once, without a countdown', async () => {
+    const saved: Ride = {
+      id: 'r2', workoutId: null, name: 'Free ride', startedAt: 0, status: 'active',
+      session: null, laps: [], durationSec: 60,
+    }
+    await createRide(saved)
+    const s = await setup({ workout: null, resume: saved })
+    await screen.findByRole('dialog', { name: 'Ride restored' })
+    const toggle = vi.spyOn(s.c, 'togglePause')
+    await s.user.keyboard(' ')
+    expect(toggle).toHaveBeenCalledOnce()
+    expect(s.c.getSnapshot().paused).toBe(false)
+    expect(screen.queryByTestId('countdown')).not.toBeInTheDocument()
   })
 })
