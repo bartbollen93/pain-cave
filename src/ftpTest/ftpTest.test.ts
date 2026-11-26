@@ -13,6 +13,9 @@ describe('ftpFromTest', () => {
   it('reports 1139 seconds as incomplete', () => {
     expect(ftpFromTest({ sum: 200 * 1139, count: 1139 })).toEqual({ complete: false, seconds: 1139 })
   })
+  it('rounds the FTP once, from the exact average', () => {
+    expect(ftpFromTest({ sum: 2005 * 120, count: 1200 })).toEqual({ complete: true, avgW: 201, ftpW: 190 })
+  })
   it('returns null when the test block was never ridden', () => {
     expect(ftpFromTest(EMPTY_POWER)).toBeNull()
   })

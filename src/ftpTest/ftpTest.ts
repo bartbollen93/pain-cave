@@ -1,4 +1,4 @@
-import { powerTotalAverage, type PowerTotal } from '../metrics/power'
+import type { PowerTotal } from '../metrics/power'
 import type { Workout } from '../workout/types'
 
 export const FTP_FACTOR = 0.95
@@ -13,8 +13,8 @@ export type FtpTestResult =
 export function ftpFromTest(total: PowerTotal): FtpTestResult | null {
   if (total.count === 0) return null
   if (total.count < MIN_TEST_SEC) return { complete: false, seconds: total.count }
-  const avgW = powerTotalAverage(total) as number
-  return { complete: true, avgW, ftpW: Math.round(avgW * FTP_FACTOR) }
+  const exact = total.sum / total.count
+  return { complete: true, avgW: Math.round(exact), ftpW: Math.round(exact * FTP_FACTOR) }
 }
 
 export function hasFtpTest(workout: Workout): boolean {
