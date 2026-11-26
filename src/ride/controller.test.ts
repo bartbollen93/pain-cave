@@ -1,0 +1,634 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createEmitter, createStateHolder } from '../devices/common'
+import { createSimulatedTrainer } from '../devices/simulated'
+import type { HeartRateDevice, TrainerData, TrainerDevice } from '../devices/types'
+import { START_GEAR } from '../gears/gears'
+import { steadySpeed } from '../physics/speed'
+import { resetDb } from '../storage/db'
+import { getSamples, listRides, type Ride } from '../storage/rides'
+import { DEFAULT_SETTINGS, cdaForBike, type Settings } from '../storage/settings'
+import type { Workout } from '../workout/types'
+import { RideController } from './controller'
+import { useRide } from './useRide'
+import { act, renderHook } from '@testing-library/react'
+
+const T0 = 1_000_000
+let clock = T0
+const now = () => clock
+const at = (ms: number) => {
+  clock = T0 + ms
+}
+
+const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200 }
+
+// 100 W for 60 s, 160 W for 60 s, then a free block.
+const workout: Workout = {
+  id: 'w1',
+  name: 'Test',
+  description: '',
+  blocks: [
+    { kind: 'steady', durationSec: 60, power: 0.5 },
+    { kind: 'steady', durationSec: 60, power: 0.8 },
+    { kind: 'free', durationSec: 60 },
+  ],
+  totalSec: 180,
+}
+
+function fakeTrainer() {
+  const data = createEmitter<[TrainerData]>()
+  const state = createStateHolder('connected')
+  const calls: string[] = []
+  const trainer = {
+    id: 'fake',
+    name: 'Fake trainer',
+    onData: (cb: (d: TrainerData) => void) => data.on(cb),
+    onState: state.on,
+    setTargetPower: vi.fn(async (w: number) => {
+      calls.push(`power ${w}`)
+    }),
+    send: vi.fn(async () => {
+      calls.push('send')
+    }),
+    dropLoad: vi.fn(async () => {
+      calls.push('drop')
+    }),
+    disconnect: vi.fn(async () => {}),
+  } satisfies TrainerDevice
+  const emit = (watts: number | null, cadence: number | null = 90) =>
+    data.emit({ t: 0, watts, cadence, speedKmh: null })
+  return { trainer, emit, calls, setState: state.set }
+}
+
+function fakeHr() {
+  const hr = createEmitter<[number, number]>()
+  const state = createStateHolder('connected')
+  const device: HeartRateDevice = {
+    id: 'hr',
+    name: 'HR',
+    onHr: cb => hr.on(cb),
+    onState: state.on,
+    disconnect: async () => {},
+  }
+  return { device, emit: (bpm: number) => hr.emit(bpm, 0) }
+}
+
+// Ticks once per second of ride time from `fromSec` to `toSec` inclusive.
+async function rideSeconds(c: RideController, fromSec: number, toSec: number, startMs = 0) {
+  for (let s = fromSec; s <= toSec; s++) {
+    at(startMs + s * 1000)
+    await c.tick()
+  }
+}
+
+const controllers: RideController[] = []
+function make(deps: Partial<ConstructorParameters<typeof RideController>[0]> & { trainer: TrainerDevice }) {
+  const c = new RideController({ settings, workout, now, ...deps })
+  controllers.push(c)
+  return c
+}
+
+beforeEach(async () => {
+  await resetDb()
+  at(0)
+})
+
+afterEach(() => {
+  for (const c of controllers.splice(0)) c.dispose()
+  vi.unstubAllGlobals()
+})
+
+describe('ERG target', () => {
+  it('sends the target once per change', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    for (const ms of [0, 250, 500, 30_000]) {
+      at(ms)
+      await c.tick()
+    }
+    expect(f.trainer.setTargetPower).toHaveBeenCalledTimes(1)
+    expect(f.trainer.setTargetPower).toHaveBeenLastCalledWith(100)
+    at(60_000)
+    await c.tick()
+    at(60_250)
+    await c.tick()
+    expect(f.trainer.setTargetPower).toHaveBeenCalledTimes(2)
+    expect(f.trainer.setTargetPower).toHaveBeenLastCalledWith(160)
+  })
+
+  it('retries a failed target on the next tick', async () => {
+    const f = fakeTrainer()
+    f.trainer.setTargetPower.mockRejectedValueOnce(new Error('timeout'))
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await c.tick()
+    at(250)
+    await c.tick()
+    at(500)
+    await c.tick()
+    expect(f.trainer.setTargetPower).toHaveBeenCalledTimes(2)
+  })
+
+  it('works with the simulated trainer', async () => {
+    const sim = createSimulatedTrainer({ now })
+    const spy = vi.spyOn(sim, 'setTargetPower')
+    const c = make({ trainer: sim })
+    await c.start()
+    await c.tick()
+    at(250)
+    await c.tick()
+    expect(spy).toHaveBeenCalledOnce()
+    await sim.disconnect()
+  })
+
+  it('up adds the target step to the block, bigUp adds the session step', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await c.tick()
+    c.up()
+    at(250)
+    await c.tick()
+    expect(f.trainer.setTargetPower).toHaveBeenLastCalledWith(105)
+    expect(c.getSnapshot().targetW).toBe(105)
+    c.bigUp() // 0.5 * 200 * 1.01 = 101, plus 5
+    at(500)
+    await c.tick()
+    expect(f.trainer.setTargetPower).toHaveBeenLastCalledWith(106)
+    c.down()
+    c.bigDown()
+    at(750)
+    await c.tick()
+    expect(f.trainer.setTargetPower).toHaveBeenLastCalledWith(100)
+  })
+
+  it('reports margin against the averaged power', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    at(500)
+    f.emit(102)
+    at(1000)
+    f.emit(98)
+    await c.tick()
+    const s = c.getSnapshot()
+    expect(s.wattsAvg).toBe(100)
+    expect(s.wattsNow).toBe(98)
+    expect(s.margin).toBe('in-range')
+  })
+
+  it('next and previous block skip the session', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    c.nextBlock()
+    expect(c.getSnapshot().session?.blockIndex).toBe(1)
+    c.prevBlock()
+    expect(c.getSnapshot().session?.blockIndex).toBe(0)
+  })
+})
+
+describe('gears', () => {
+  it('up in free mode shifts one gear, bigUp three, clamped to 1..24', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: null })
+    await c.start()
+    const s0 = c.getSnapshot()
+    expect(s0.mode).toBe('free')
+    expect(s0.session).toBeNull()
+    expect(s0.gear.index).toBe(START_GEAR)
+    c.up()
+    expect(c.getSnapshot().gear.index).toBe(13)
+    c.bigUp()
+    expect(c.getSnapshot().gear.index).toBe(16)
+    for (let i = 0; i < 5; i++) c.bigUp()
+    expect(c.getSnapshot().gear.index).toBe(24)
+    for (let i = 0; i < 10; i++) c.bigDown()
+    c.down()
+    expect(c.getSnapshot().gear.index).toBe(1)
+  })
+
+  it('sends a gear command at most once per second', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: null })
+    await c.start()
+    for (const ms of [0, 250, 500, 750, 1000, 1250]) {
+      at(ms)
+      f.emit(150)
+      await c.tick()
+    }
+    expect(f.trainer.send).toHaveBeenCalledTimes(2)
+    expect(f.trainer.setTargetPower).not.toHaveBeenCalled()
+  })
+
+  it('a free block in a workout uses gears', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    at(120_000)
+    await c.tick()
+    expect(c.getSnapshot().targetW).toBeNull()
+    expect(f.trainer.send).toHaveBeenCalledOnce()
+    c.up()
+    expect(c.getSnapshot().gear.index).toBe(13)
+  })
+
+  it('toggleErg switches to gears and back, and resends the target', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await c.tick()
+    c.toggleErg()
+    expect(c.getSnapshot().mode).toBe('free')
+    expect(c.getSnapshot().targetW).toBeNull()
+    at(250)
+    await c.tick()
+    expect(f.trainer.send).toHaveBeenCalledOnce()
+    c.up()
+    expect(c.getSnapshot().gear.index).toBe(13)
+    c.toggleErg()
+    at(500)
+    await c.tick()
+    expect(f.trainer.setTargetPower).toHaveBeenCalledTimes(2)
+    expect(c.getSnapshot().gear.index).toBe(13)
+  })
+})
+
+describe('pause and disconnect', () => {
+  it('drops the load before pausing the session', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    let pausedWhenDropped: boolean | null = null
+    f.trainer.dropLoad.mockImplementation(async () => {
+      pausedWhenDropped = c.getSnapshot().paused
+      f.calls.push('drop')
+    })
+    await c.start()
+    await c.tick()
+    at(10_000)
+    await c.togglePause()
+    expect(pausedWhenDropped).toBe(false)
+    expect(f.calls).toEqual(['power 100', 'drop'])
+    const s = c.getSnapshot()
+    expect(s.paused).toBe(true)
+    expect(s.loadReleaseFailed).toBe(false)
+    at(20_000)
+    await c.tick()
+    expect(c.getSnapshot().session?.elapsedMs).toBe(10_000)
+    expect(c.getSnapshot().rideSec).toBe(10)
+  })
+
+  it('flushes samples on pause and resends the target on resume', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await rideSeconds(c, 0, 3)
+    await c.togglePause()
+    expect(await getSamples(c.rideId)).toHaveLength(3)
+    at(60_000)
+    await c.togglePause()
+    await c.tick()
+    expect(f.trainer.setTargetPower).toHaveBeenCalledTimes(2)
+    at(61_000)
+    await c.tick()
+    expect(c.getSnapshot().rideSec).toBe(4)
+    expect(c.getSnapshot().session?.elapsedMs).toBe(4000)
+  })
+
+  it('resends the target after resume when the old reply lands late', async () => {
+    const f = fakeTrainer()
+    let resolveFirst = () => {}
+    f.trainer.setTargetPower.mockImplementationOnce(
+      () => new Promise<void>(r => {
+        resolveFirst = r
+      }),
+    )
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await c.tick()
+    await c.togglePause()
+    at(5000)
+    await c.togglePause()
+    resolveFirst() // the reply to the command from before the pause
+    await Promise.resolve()
+    await Promise.resolve()
+    await c.tick()
+    expect(f.trainer.setTargetPower).toHaveBeenCalledTimes(2)
+  })
+
+  it('pauses with a warning flag when the load release fails', async () => {
+    const f = fakeTrainer()
+    f.trainer.dropLoad.mockRejectedValue(new Error('not confirmed'))
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await c.togglePause()
+    expect(c.getSnapshot().paused).toBe(true)
+    expect(c.getSnapshot().loadReleaseFailed).toBe(true)
+  })
+
+  it('pauses and keeps the samples on disconnect', async () => {
+    const sim = createSimulatedTrainer({ now })
+    const drop = vi.spyOn(sim, 'dropLoad')
+    const c = make({ trainer: sim })
+    await c.start()
+    await rideSeconds(c, 0, 3)
+    sim.failNow()
+    await vi.waitFor(async () => expect(await getSamples(c.rideId)).toHaveLength(3))
+    const s = c.getSnapshot()
+    expect(s.paused).toBe(true)
+    expect(s.connection).toBe('disconnected')
+    expect(drop).not.toHaveBeenCalled()
+    at(10_000)
+    await c.tick()
+    expect(c.getSnapshot().rideSec).toBe(3)
+  })
+
+  it('lets no device rejection escape', async () => {
+    const f = fakeTrainer()
+    const fail = () => Promise.reject(new Error('gone'))
+    f.trainer.setTargetPower.mockImplementation(fail)
+    f.trainer.send.mockImplementation(fail)
+    f.trainer.dropLoad.mockImplementation(fail)
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      const c = make({ trainer: f.trainer })
+      await c.start()
+      await rideSeconds(c, 0, 2)
+      c.toggleErg()
+      await rideSeconds(c, 3, 4)
+      await c.togglePause()
+      window.dispatchEvent(new Event('beforeunload'))
+      await c.finish()
+      await new Promise(r => setTimeout(r, 0))
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+    }
+  })
+})
+
+describe('recording', () => {
+  it('records one sample per ride second and flushes in batches of 5', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    for (let s = 0; s <= 4; s++) {
+      at(s * 1000)
+      f.emit(100)
+      await c.tick()
+    }
+    expect(await getSamples(c.rideId)).toHaveLength(0)
+    at(5000)
+    f.emit(100)
+    await c.tick()
+    const samples = await getSamples(c.rideId)
+    expect(samples.map(s => s.t)).toEqual([0, 1, 2, 3, 4])
+    expect(samples[4]).toMatchObject({ watts: 100, cadence: 90, targetW: 100 })
+    const [ride] = await listRides()
+    expect(ride.status).toBe('active')
+    expect(ride.durationSec).toBe(5)
+    expect(ride.session?.elapsedMs).toBe(5000)
+    expect(ride.startedAt).toBe(T0)
+  })
+
+  it('catches up on a late tick', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    at(7300)
+    await c.tick()
+    const samples = await getSamples(c.rideId)
+    expect(samples.map(s => s.t)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(c.getSnapshot().rideSec).toBe(7)
+  })
+
+  it('uses steadySpeed of the 1 s power in ERG, with 75 kg when no weight is set', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    at(500)
+    f.emit(200)
+    at(1000)
+    await c.tick()
+    const v = steadySpeed(200, { riderKg: 75, bikeKg: 9, cda: 0.32 })
+    expect(c.getSnapshot().speedKmh).toBeCloseTo(v * 3.6, 6)
+    expect(c.getSnapshot().distanceKm).toBeCloseTo(v / 1000, 6)
+  })
+
+  it('carries momentum in free mode', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: null })
+    await c.start()
+    at(500)
+    f.emit(200)
+    at(1000)
+    await c.tick()
+    const steady = steadySpeed(200, { riderKg: 75, bikeKg: 9, cda: 0.32 }) * 3.6
+    const s = c.getSnapshot().speedKmh
+    expect(s).toBeGreaterThan(0)
+    expect(s).toBeLessThan(steady)
+  })
+
+  it('shows heart rate with its zone', async () => {
+    const f = fakeTrainer()
+    const h = fakeHr()
+    const c = make({ trainer: f.trainer, hr: h.device })
+    await c.start()
+    h.emit(148)
+    await c.tick()
+    expect(c.getSnapshot().hr).toBe(148)
+    expect(c.getSnapshot().hrZone).toBe(3)
+  })
+
+  it('records laps in ride seconds', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await rideSeconds(c, 0, 12)
+    c.lap()
+    expect(c.getSnapshot().laps).toEqual([12])
+  })
+})
+
+describe('resume', () => {
+  it('continues at the saved session position', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    for (let s = 0; s <= 72; s++) {
+      at(s * 1000)
+      f.emit(150)
+      await c.tick()
+    }
+    c.dispose() // the tab reloads: no pause, the last flush was at 70 s
+    const [saved] = await listRides()
+    expect(saved.durationSec).toBe(70)
+    const distanceBefore = (await getSamples(saved.id)).at(-1)!.distanceM
+
+    clock = 5_000_000
+    const f2 = fakeTrainer()
+    const c2 = make({ trainer: f2.trainer, resume: saved })
+    expect(c2.rideId).toBe(saved.id)
+    await c2.start()
+    await c2.tick()
+    const s = c2.getSnapshot()
+    expect(s.session?.elapsedMs).toBe(70_000)
+    expect(s.session?.blockIndex).toBe(1)
+    expect(s.rideSec).toBe(70)
+    expect(s.distanceKm * 1000).toBeCloseTo(distanceBefore, 6)
+    expect(f2.trainer.setTargetPower).toHaveBeenLastCalledWith(160)
+
+    for (let i = 1; i <= 5; i++) {
+      clock = 5_000_000 + i * 1000
+      await c2.tick()
+    }
+    const ts = (await getSamples(saved.id)).map(x => x.t)
+    expect(ts.slice(-6)).toEqual([69, 70, 71, 72, 73, 74])
+    expect(new Set(ts).size).toBe(75)
+    const [after] = await listRides()
+    expect(after.startedAt).toBe(T0)
+  })
+})
+
+describe('finish', () => {
+  it('marks the ride done with durationSec', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await rideSeconds(c, 0, 12)
+    const ride: Ride = await c.finish()
+    expect(ride.status).toBe('done')
+    expect(ride.durationSec).toBe(12)
+    expect(f.trainer.dropLoad).toHaveBeenCalledOnce()
+    const [stored] = await listRides()
+    expect(stored).toMatchObject({ status: 'done', durationSec: 12, workoutId: 'w1', name: 'Test' })
+    expect(await getSamples(ride.id)).toHaveLength(12)
+    expect(c.getSnapshot().finished).toBe(true)
+  })
+
+  it('finishes once when the workout ends', async () => {
+    const f = fakeTrainer()
+    const short: Workout = { ...workout, blocks: [{ kind: 'steady', durationSec: 3, power: 0.5 }], totalSec: 3 }
+    const c = make({ trainer: f.trainer, workout: short })
+    await c.start()
+    await rideSeconds(c, 0, 3)
+    at(3500)
+    await c.tick()
+    expect(c.getSnapshot().finished).toBe(true)
+    expect(c.getSnapshot().paused).toBe(true)
+    expect(f.trainer.dropLoad).toHaveBeenCalledOnce()
+    const [stored] = await listRides()
+    expect(stored.status).toBe('done')
+    expect(stored.durationSec).toBe(3)
+    const again = await c.finish()
+    expect(again.id).toBe(stored.id)
+    expect(f.trainer.dropLoad).toHaveBeenCalledOnce()
+  })
+})
+
+describe('position, wake lock and unload', () => {
+  it('cycles through the positions that have a CdA', async () => {
+    const f = fakeTrainer()
+    const road = { ...settings, bikeType: 'road' as const, cda: cdaForBike('road') }
+    const c = make({ trainer: f.trainer, settings: road })
+    expect(c.getSnapshot().position).toBe('hoods')
+    c.cyclePosition()
+    expect(c.getSnapshot().position).toBe('drops')
+    c.cyclePosition()
+    expect(c.getSnapshot().position).toBe('hoods')
+    const tt = { ...settings, bikeType: 'tt' as const, cda: cdaForBike('tt') }
+    const c2 = make({ trainer: f.trainer, settings: tt })
+    c2.cyclePosition()
+    expect(c2.getSnapshot().position).toBe('aero')
+  })
+
+  it('requests the wake lock on start and releases it on pause and finish', async () => {
+    const release = vi.fn(async () => {})
+    const request = vi.fn(async () => ({ release }))
+    vi.stubGlobal('navigator', { ...navigator, wakeLock: { request } })
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    expect(request).toHaveBeenCalledWith('screen')
+    await c.togglePause()
+    expect(release).toHaveBeenCalledOnce()
+    await c.togglePause()
+    expect(request).toHaveBeenCalledTimes(2)
+    await c.finish()
+    expect(release).toHaveBeenCalledTimes(2)
+  })
+
+  it('re-requests the wake lock when the page becomes visible while riding', async () => {
+    const request = vi.fn(async () => ({ release: async () => {} }))
+    vi.stubGlobal('navigator', { ...navigator, wakeLock: { request } })
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+  })
+
+  it('skips the wake lock when keepAwake is off or the API is missing', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await expect(c.start()).resolves.toBeUndefined()
+    const request = vi.fn(async () => ({ release: async () => {} }))
+    vi.stubGlobal('navigator', { ...navigator, wakeLock: { request } })
+    const c2 = make({ trainer: fakeTrainer().trainer, settings: { ...settings, keepAwake: false } })
+    await c2.start()
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('drops the load on beforeunload as a best effort', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    window.dispatchEvent(new Event('beforeunload'))
+    expect(f.trainer.dropLoad).toHaveBeenCalledOnce()
+  })
+})
+
+describe('subscribe', () => {
+  it('notifies subscribers on tick and on actions', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: null })
+    const cb = vi.fn()
+    const off = c.subscribe(cb)
+    await c.start()
+    await c.tick()
+    c.up()
+    const n = cb.mock.calls.length
+    expect(n).toBeGreaterThanOrEqual(3)
+    off()
+    c.up()
+    expect(cb).toHaveBeenCalledTimes(n)
+  })
+})
+
+describe('useRide', () => {
+  it('returns null without a controller', () => {
+    const { result } = renderHook(() => useRide(null))
+    expect(result.current).toBeNull()
+  })
+
+  it('follows the snapshot and ticks every 250 ms', () => {
+    vi.useFakeTimers()
+    try {
+      const f = fakeTrainer()
+      const c = make({ trainer: f.trainer, workout: null })
+      const tick = vi.spyOn(c, 'tick').mockResolvedValue()
+      const { result, unmount } = renderHook(() => useRide(c))
+      expect(result.current?.gear.index).toBe(START_GEAR)
+      act(() => c.up())
+      expect(result.current?.gear.index).toBe(START_GEAR + 1)
+      vi.advanceTimersByTime(1000)
+      expect(tick).toHaveBeenCalledTimes(4)
+      unmount()
+      vi.advanceTimersByTime(1000)
+      expect(tick).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

@@ -1,0 +1,565 @@
+import * as engine from '../engine/session'
+import type { SessionState, SessionView } from '../engine/session'
+import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../devices/types'
+import { GEARS, gearCommand, type Gear } from '../gears/gears'
+import { marginState, type MarginState } from '../metrics/margin'
+import { rollingAverage, type Sample } from '../metrics/power'
+import { hrZone, hrZoneUppers, type ZoneNumber } from '../metrics/zones'
+import { steadySpeed, stepSpeed, type Position, type RiderParams } from '../physics/speed'
+import { appendSamples, createRide, getSamples, updateRide, type Ride, type RideSample } from '../storage/rides'
+import type { Settings } from '../storage/settings'
+import type { Workout } from '../workout/types'
+
+export type RideMode = 'erg' | 'free'
+export type RideSnapshot = {
+  session: SessionView | null; mode: RideMode; paused: boolean; connection: ConnectionState
+  wattsAvg: number | null; wattsNow: number | null; targetW: number | null; margin: MarginState | null
+  cadence: number | null; hr: number | null; hrZone: ZoneNumber | null
+  speedKmh: number; distanceKm: number; position: Position; gear: Gear
+  rideSec: number; laps: number[]
+  // The last dropLoad on pause or finish was not confirmed: the trainer may still hold a load.
+  loadReleaseFailed: boolean
+  // True once finish() has completed, either called by the UI or because the workout ended.
+  finished: boolean
+}
+
+export type RideDeps = {
+  trainer: TrainerDevice
+  hr?: HeartRateDevice
+  settings: Settings
+  workout: Workout | null
+  now?: () => number
+  resume?: Ride
+}
+
+const DEFAULT_RIDER_KG = 75
+const FLUSH_EVERY = 5
+const GEAR_INTERVAL_MS = 1000
+const POWER_KEEP_MS = 11_000
+const TRAINER_STALE_MS = 3000
+const HR_STALE_MS = 5000
+const POSITIONS: Position[] = ['hoods', 'drops', 'aero']
+
+type WakeLockSentinelLike = { release(): Promise<void> }
+type WakeLockLike = { request(type: 'screen'): Promise<WakeLockSentinelLike> }
+
+function wakeLockApi(): WakeLockLike | null {
+  if (typeof navigator === 'undefined') return null
+  return (navigator as Navigator & { wakeLock?: WakeLockLike }).wakeLock ?? null
+}
+
+export class RideController {
+  readonly rideId: string
+
+  private readonly trainer: TrainerDevice
+  private readonly hrDevice?: HeartRateDevice
+  private readonly settings: Settings
+  private readonly now: () => number
+  private readonly resumeFrom?: Ride
+  private ride: Ride
+
+  private session: SessionState | null
+  private mode: RideMode
+  private paused = true
+  private started = false
+  private pausing = false
+  private finishing: Promise<Ride> | null = null
+  private finished = false
+  private loadReleaseFailed = false
+  private connection: ConnectionState = 'connecting'
+
+  // Moving time: only unpaused time counts.
+  private movingMsBanked: number
+  private movingSince: number | null = null
+  private recordedSec: number // samples recorded so far; the next sample has t = recordedSec
+  private buffer: RideSample[] = []
+  private flushChain: Promise<void> = Promise.resolve()
+
+  private power: Sample[] = []
+  private lastDataAt = -Infinity
+  private wattsNow: number | null = null
+  private cadence: number | null = null
+  private hr: number | null = null
+  private lastHrAt = -Infinity
+
+  private speedMs = 0
+  private distanceM = 0
+  private gearIndex: number
+  private position: Position
+  private laps: number[]
+
+  // Trainer commands. `epoch` invalidates replies from before a pause, resume or mode change.
+  private epoch = 0
+  private lastSentTarget: number | null = null
+  // Epoch of the command still awaiting a reply, or null. A reply from an older epoch blocks nothing.
+  private targetInFlight: number | null = null
+  private lastGearAt = -Infinity
+  private gearInFlight: number | null = null
+
+  private wakeLock: WakeLockSentinelLike | null = null
+  private listeners = new Set<(s: RideSnapshot) => void>()
+  private unsubs: (() => void)[] = []
+  private snapshot: RideSnapshot
+
+  constructor(deps: RideDeps) {
+    this.trainer = deps.trainer
+    this.hrDevice = deps.hr
+    this.settings = deps.settings
+    this.now = deps.now ?? Date.now
+    this.resumeFrom = deps.resume
+
+    const r = deps.resume
+    if (r) {
+      // A saved session is stored paused; be defensive about one that is not.
+      this.session = r.session ? { ...r.session, runningSince: null } : null
+      this.ride = { ...r, status: 'active' }
+      this.recordedSec = r.durationSec
+      this.laps = [...r.laps]
+    } else {
+      this.session = deps.workout ? engine.createSession(deps.workout, deps.settings.ftp) : null
+      this.ride = {
+        id: crypto.randomUUID(),
+        workoutId: deps.workout?.id ?? null,
+        name: deps.workout?.name ?? 'Free ride',
+        startedAt: this.now(),
+        status: 'active',
+        session: this.session,
+        laps: [],
+        durationSec: 0,
+      }
+      this.recordedSec = 0
+      this.laps = []
+    }
+    this.rideId = this.ride.id
+    this.movingMsBanked = this.recordedSec * 1000
+    this.mode = this.session ? 'erg' : 'free'
+    this.gearIndex = clampGear(deps.settings.startGear)
+    this.position = POSITIONS.find(p => deps.settings.cda[p] !== null) ?? 'hoods'
+
+    this.unsubs.push(
+      this.trainer.onData(d => {
+        const t = this.now()
+        this.lastDataAt = t
+        this.wattsNow = d.watts
+        this.cadence = d.cadence
+        if (d.watts !== null) {
+          this.power.push({ t, watts: d.watts })
+          const from = t - POWER_KEEP_MS
+          while (this.power.length && this.power[0].t <= from) this.power.shift()
+        }
+      }),
+      this.trainer.onState(s => this.onTrainerState(s)),
+    )
+    if (this.hrDevice) {
+      this.unsubs.push(
+        this.hrDevice.onHr(bpm => {
+          this.hr = bpm
+          this.lastHrAt = this.now()
+        }),
+        this.hrDevice.onState(s => {
+          if (s === 'disconnected') this.hr = null
+        }),
+      )
+    }
+    if (typeof window !== 'undefined') {
+      const onUnload = () => {
+        this.trainer.dropLoad().catch(() => {})
+      }
+      window.addEventListener('beforeunload', onUnload)
+      this.unsubs.push(() => window.removeEventListener('beforeunload', onUnload))
+    }
+    if (typeof document !== 'undefined') {
+      const onVisible = () => {
+        if (document.visibilityState !== 'visible' || !this.isRiding() || !this.settings.keepAwake) return
+        // The browser releases the lock when the page is hidden; drop the stale sentinel and ask again.
+        this.wakeLock = null
+        void this.requestWakeLock()
+      }
+      document.addEventListener('visibilitychange', onVisible)
+      this.unsubs.push(() => document.removeEventListener('visibilitychange', onVisible))
+    }
+    this.snapshot = this.computeSnapshot()
+  }
+
+  async start(): Promise<void> {
+    if (this.started || this.finished) return
+    this.started = true
+    if (this.resumeFrom) {
+      try {
+        const last = (await getSamples(this.rideId)).at(-1)
+        if (last) this.distanceM = last.distanceM
+      } catch (e) {
+        console.warn('Could not read the saved samples', e)
+      }
+    } else {
+      await this.store(() => createRide(this.ride))
+    }
+    this.resume()
+    this.emit()
+  }
+
+  // Called every 250 ms by useRide; safe to call late, every value comes from now().
+  async tick(): Promise<void> {
+    if (this.finished || this.finishing) return
+    const now = this.now()
+    let flush: Promise<void> | null = null
+    if (this.isRiding()) {
+      this.recordUpTo(now)
+      if (this.session && engine.view(this.session, now).finished) {
+        await this.finish()
+        return
+      }
+      if (this.buffer.length >= FLUSH_EVERY) flush = this.flush()
+      this.sendCommand(now)
+    }
+    this.emit()
+    if (flush) await flush
+  }
+
+  async togglePause(): Promise<void> {
+    if (this.finished || this.finishing || this.pausing || !this.started) return
+    if (!this.paused) {
+      const t0 = this.now()
+      this.recordUpTo(t0)
+      this.pausing = true
+      this.epoch++
+      try {
+        await this.trainer.dropLoad()
+        this.loadReleaseFailed = false
+      } catch {
+        this.loadReleaseFailed = true
+      }
+      this.stopRiding(t0)
+      this.pausing = false
+      this.emit()
+      await this.flush()
+    } else {
+      if (this.connection === 'disconnected') return
+      this.resume()
+      this.emit()
+    }
+  }
+
+  up(): void {
+    this.adjust(1, 'block')
+  }
+  down(): void {
+    this.adjust(-1, 'block')
+  }
+  bigUp(): void {
+    this.adjust(1, 'session')
+  }
+  bigDown(): void {
+    this.adjust(-1, 'session')
+  }
+
+  nextBlock(): void {
+    this.skip(1)
+  }
+  prevBlock(): void {
+    this.skip(-1)
+  }
+
+  toggleErg(): void {
+    if (!this.session || this.finished) return
+    this.mode = this.mode === 'erg' ? 'free' : 'erg'
+    this.resetCommands()
+    this.emit()
+  }
+
+  cyclePosition(): void {
+    const available = POSITIONS.filter(p => this.settings.cda[p] !== null)
+    if (available.length === 0) return
+    const i = available.indexOf(this.position)
+    this.position = available[(i + 1) % available.length]
+    this.emit()
+  }
+
+  lap(): void {
+    if (!this.started || this.finished) return
+    this.laps.push(this.rideSec(this.now()))
+    this.emit()
+  }
+
+  finish(): Promise<Ride> {
+    this.finishing ??= this.doFinish()
+    return this.finishing
+  }
+
+  subscribe(cb: (s: RideSnapshot) => void): () => void {
+    this.listeners.add(cb)
+    return () => {
+      this.listeners.delete(cb)
+    }
+  }
+
+  getSnapshot(): RideSnapshot {
+    return this.snapshot
+  }
+
+  // Removes device and window listeners without touching the trainer. finish() calls it too.
+  dispose(): void {
+    for (const off of this.unsubs.splice(0)) off()
+    this.releaseWakeLock()
+  }
+
+  private async doFinish(): Promise<Ride> {
+    const t0 = this.now()
+    if (!this.paused || this.pausing) {
+      this.recordUpTo(t0)
+      this.epoch++
+      try {
+        await this.trainer.dropLoad()
+        this.loadReleaseFailed = false
+      } catch {
+        this.loadReleaseFailed = true
+      }
+      if (!this.paused) this.stopRiding(t0)
+    }
+    this.ride = { ...this.ride, status: 'done' }
+    await this.flush()
+    this.finished = true
+    this.dispose()
+    this.emit()
+    return this.ride
+  }
+
+  private onTrainerState(s: ConnectionState): void {
+    this.connection = s
+    if (s === 'disconnected') {
+      this.resetCommands()
+      if (this.isRiding() && !this.pausing) {
+        // The load cannot be dropped without a connection: pause and save what we have.
+        const t = this.now()
+        this.recordUpTo(t)
+        this.stopRiding(t)
+        void this.flush()
+      }
+    }
+    if (this.started) this.emit()
+  }
+
+  private isRiding(): boolean {
+    return this.started && !this.paused && !this.pausing && !this.finished
+  }
+
+  private resume(): void {
+    const now = this.now()
+    if (this.session) this.session = engine.start(this.session, now)
+    this.movingSince = now
+    this.paused = false
+    this.loadReleaseFailed = false
+    this.resetCommands()
+    if (this.settings.keepAwake) void this.requestWakeLock()
+  }
+
+  private stopRiding(at: number): void {
+    if (this.session) this.session = engine.pause(this.session, at)
+    if (this.movingSince !== null) {
+      this.movingMsBanked += Math.max(0, at - this.movingSince)
+      this.movingSince = null
+    }
+    this.paused = true
+    this.releaseWakeLock()
+  }
+
+  private movingMs(now: number): number {
+    return this.movingMsBanked + (this.movingSince !== null ? Math.max(0, now - this.movingSince) : 0)
+  }
+
+  private rideSec(now: number): number {
+    return Math.floor(this.movingMs(now) / 1000)
+  }
+
+  private rider(): RiderParams {
+    const cda =
+      this.settings.cda[this.position] ?? POSITIONS.map(p => this.settings.cda[p]).find(c => c !== null) ?? 0.32
+    return { riderKg: this.settings.riderKg ?? DEFAULT_RIDER_KG, bikeKg: this.settings.bikeKg, cda }
+  }
+
+  private targetNow(now: number): number | null {
+    if (this.mode !== 'erg' || !this.session) return null
+    return engine.view(this.session, now).targetW
+  }
+
+  // ERG off, no workout, or a free block in the workout: the gears drive the trainer.
+  private gearsActive(now: number): boolean {
+    return this.targetNow(now) === null
+  }
+
+  // Records one sample per whole ride second up to `now`; a late call records the missed seconds.
+  private recordUpTo(now: number): void {
+    const upTo = this.rideSec(now)
+    if (upTo <= this.recordedSec) return
+    const watts1s = rollingAverage(this.power, now, 1)
+    const targetW = this.targetNow(now)
+    const rider = this.rider()
+    const cadence = now - this.lastDataAt <= TRAINER_STALE_MS ? this.cadence : null
+    const hr = this.currentHr(now)
+    for (let s = this.recordedSec; s < upTo; s++) {
+      const p = watts1s ?? 0
+      this.speedMs = this.mode === 'erg' && targetW !== null ? steadySpeed(p, rider) : stepSpeed(this.speedMs, p, 1, rider)
+      this.distanceM += this.speedMs
+      this.buffer.push({
+        t: s,
+        watts: watts1s === null ? null : Math.round(watts1s),
+        cadence,
+        hr,
+        speedMs: this.speedMs,
+        distanceM: this.distanceM,
+        targetW,
+      })
+    }
+    this.recordedSec = upTo
+  }
+
+  private flush(): Promise<void> {
+    const batch = this.buffer.splice(0)
+    this.ride = {
+      ...this.ride,
+      session: this.session ? engine.pause(this.session, this.now()) : null,
+      laps: [...this.laps],
+      durationSec: this.recordedSec,
+    }
+    const record = this.ride
+    this.flushChain = this.flushChain.then(async () => {
+      if (batch.length) {
+        const ok = await this.store(() => appendSamples(this.rideId, batch))
+        if (!ok) {
+          this.buffer.unshift(...batch)
+          return
+        }
+      }
+      await this.store(() => updateRide(record))
+    })
+    return this.flushChain
+  }
+
+  private async store(fn: () => Promise<void>): Promise<boolean> {
+    try {
+      await fn()
+      return true
+    } catch (e) {
+      console.warn('Could not save the ride', e)
+      return false
+    }
+  }
+
+  private sendCommand(now: number): void {
+    if (this.connection !== 'connected') return
+    const epoch = this.epoch
+    if (!this.gearsActive(now)) {
+      const target = Math.round(this.targetNow(now)!)
+      if (target === this.lastSentTarget || this.targetInFlight === epoch) return
+      this.targetInFlight = epoch
+      const settle = (sent: boolean) => {
+        if (epoch !== this.epoch) return
+        this.targetInFlight = null
+        // Not sent: the next tick tries again.
+        if (sent) this.lastSentTarget = target
+      }
+      this.trainer.setTargetPower(target).then(
+        () => settle(true),
+        () => settle(false),
+      )
+      return
+    }
+    if (now - this.lastGearAt < GEAR_INTERVAL_MS || this.gearInFlight === epoch) return
+    this.lastGearAt = now
+    this.lastSentTarget = null
+    this.gearInFlight = epoch
+    const cadence = now - this.lastDataAt <= TRAINER_STALE_MS ? (this.cadence ?? 0) : 0
+    const settle = () => {
+      if (this.gearInFlight === epoch) this.gearInFlight = null
+    }
+    this.trainer.send(gearCommand(GEARS[this.gearIndex - 1], cadence, this.rider())).then(settle, settle)
+  }
+
+  private resetCommands(): void {
+    this.epoch++
+    this.lastSentTarget = null
+    this.lastGearAt = -Infinity
+  }
+
+  private adjust(dir: 1 | -1, size: 'block' | 'session'): void {
+    if (this.finished) return
+    const now = this.now()
+    if (this.session && !this.gearsActive(now)) {
+      this.session =
+        size === 'block'
+          ? engine.adjustBlock(this.session, now, dir * this.settings.targetStepW)
+          : engine.adjustSession(this.session, dir * this.settings.sessionStepPct)
+    } else {
+      this.gearIndex = clampGear(this.gearIndex + dir * (size === 'block' ? 1 : 3))
+    }
+    this.emit()
+  }
+
+  private skip(dir: 1 | -1): void {
+    if (!this.session || this.mode !== 'erg' || this.finished) return
+    this.session = engine.skip(this.session, this.now(), dir)
+    this.emit()
+  }
+
+  private currentHr(now: number): number | null {
+    return this.hr !== null && now - this.lastHrAt <= HR_STALE_MS ? this.hr : null
+  }
+
+  private async requestWakeLock(): Promise<void> {
+    const api = wakeLockApi()
+    if (!api || this.wakeLock) return
+    try {
+      const lock = await api.request('screen')
+      if (this.isRiding()) this.wakeLock = lock
+      else lock.release().catch(() => {})
+    } catch {
+      // Denied or not visible: riding works without it.
+    }
+  }
+
+  private releaseWakeLock(): void {
+    const lock = this.wakeLock
+    this.wakeLock = null
+    lock?.release().catch(() => {})
+  }
+
+  private computeSnapshot(): RideSnapshot {
+    const now = this.now()
+    const view = this.session ? engine.view(this.session, now) : null
+    const avg = rollingAverage(this.power, now, this.settings.powerWindowSec)
+    const wattsAvg = avg === null ? null : Math.round(avg)
+    const targetW = this.mode === 'erg' ? (view?.targetW ?? null) : null
+    const fresh = now - this.lastDataAt <= TRAINER_STALE_MS
+    const hr = this.currentHr(now)
+    return {
+      session: view,
+      mode: this.mode,
+      paused: this.paused || this.finished,
+      connection: this.connection,
+      wattsAvg,
+      wattsNow: fresh ? this.wattsNow : null,
+      targetW,
+      margin: targetW !== null && wattsAvg !== null ? marginState(wattsAvg, targetW, this.settings.marginPct) : null,
+      cadence: fresh ? this.cadence : null,
+      hr,
+      hrZone: hr === null ? null : hrZone(hr, hrZoneUppers(this.settings.hrZones)),
+      speedKmh: this.speedMs * 3.6,
+      distanceKm: this.distanceM / 1000,
+      position: this.position,
+      gear: GEARS[this.gearIndex - 1],
+      rideSec: this.rideSec(now),
+      laps: [...this.laps],
+      loadReleaseFailed: this.loadReleaseFailed,
+      finished: this.finished,
+    }
+  }
+
+  private emit(): void {
+    this.snapshot = this.computeSnapshot()
+    for (const cb of [...this.listeners]) cb(this.snapshot)
+  }
+}
+
+function clampGear(i: number): number {
+  return Math.min(GEARS.length, Math.max(1, Math.round(i)))
+}
