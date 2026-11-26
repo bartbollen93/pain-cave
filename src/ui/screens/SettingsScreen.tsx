@@ -175,8 +175,8 @@ export function SettingsScreen({ onBack }: Props) {
     setDataMessage('All rides deleted')
   }
 
-  const devices: { key: 'trainerId' | 'hrId' | 'clickId'; label: string }[] = [
-    { key: 'trainerId', label: 'Trainer' }, { key: 'hrId', label: 'Heart rate' }, { key: 'clickId', label: 'Click' },
+  const devices: { key: 'trainerId' | 'hrId'; label: string }[] = [
+    { key: 'trainerId', label: 'Trainer' }, { key: 'hrId', label: 'Heart rate' },
   ]
 
   return (

@@ -11,7 +11,7 @@ export type Settings = {
   powerWindowSec: 1 | 3 | 10; marginPct: number; targetStepW: number; sessionStepPct: number
   keepAwake: boolean; hrZones: HrZoneBasis; startGear: number
   shortcuts: Record<Action, Binding>; theme: 'dark'
-  devices: { trainerId?: string; hrId?: string; clickId?: string }
+  devices: { trainerId?: string; hrId?: string }
 }
 
 export function cdaForBike(bike: BikeType): Record<Position, number | null> {
