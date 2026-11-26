@@ -12,6 +12,17 @@ export function powerPerMinute(samples: RideSample[]): number[] {
   return Array.from(bins, (b) => (b ? Math.round(b.reduce((x, y) => x + y, 0) / b.length) : 0))
 }
 
+// At most `max` bars, each the mean of neighbouring minutes, so a whole ride fits a small sparkline.
+export function downsample(values: number[], max: number): number[] {
+  if (values.length <= max) return values
+  return Array.from({ length: max }, (_, i) => {
+    const from = Math.floor((i * values.length) / max)
+    const to = Math.max(from + 1, Math.floor(((i + 1) * values.length) / max))
+    const part = values.slice(from, to)
+    return Math.round(part.reduce((a, b) => a + b, 0) / part.length)
+  })
+}
+
 // What the activity overview shows per ride. The controller computes it once at finish and caches it on the Ride.
 export function rideStats(samples: RideSample[]): RideStats {
   return {

@@ -2,8 +2,14 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetDb } from '../../storage/db'
+import * as ridesModule from '../../storage/rides'
 import { appendSamples, createRide, getSamples, listRides, type Ride, type RideSample } from '../../storage/rides'
 import { ActivityOverview } from './ActivityOverview'
+
+vi.mock('../../storage/rides', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../storage/rides')>()
+  return { ...real, getSamples: vi.fn(real.getSamples) }
+})
 
 const sample = (t: number, watts: number | null, hr: number | null = null): RideSample => ({
   t, watts, cadence: 90, hr, speedMs: 8, distanceM: (t + 1) * 8, targetW: null,
@@ -18,6 +24,7 @@ const seed = async (r: Ride, samples: RideSample[] = []) => {
 }
 
 beforeEach(async () => {
+  vi.mocked(ridesModule.getSamples).mockClear()
   await resetDb()
 })
 
@@ -112,5 +119,65 @@ describe('ActivityOverview', () => {
     expect(screen.getByText('Tempo')).toBeInTheDocument()
     expect(await listRides()).toHaveLength(1)
     expect(await getSamples('a')).toHaveLength(1)
+  })
+
+  it('moves focus into the confirm, back on Cancel and to the heading after a delete', async () => {
+    await seed(base({ id: 'a', name: 'Tempo', distanceM: 1, powerPerMin: [] }))
+    const user = userEvent.setup()
+    render(<ActivityOverview ftp={200} />)
+    const del = await screen.findByRole('button', { name: /^Delete ride Tempo/ })
+    del.focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('group', { name: 'Delete ride Tempo, Thu 26 Nov' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Yes, delete' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: /^Delete ride Tempo/ })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: /^Delete ride Tempo/ }))
+    await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+    await vi.waitFor(() => expect(screen.getByRole('heading', { name: 'Activities' })).toHaveFocus())
+  })
+
+  it('fits a 240 minute ride into at most 64 bars covering the whole ride', async () => {
+    const perMin = Array.from({ length: 240 }, (_, i) => (i < 120 ? 100 : 300))
+    await seed(base({ id: 'long', durationSec: 14_400, distanceM: 1, powerPerMin: perMin }))
+    render(<ActivityOverview ftp={200} />)
+    const spark = await screen.findByTestId('spark')
+    const bars = Array.from(spark.children) as HTMLElement[]
+    expect(bars.length).toBeLessThanOrEqual(64)
+    expect(bars.length).toBeGreaterThan(32)
+    // The first half is low, the last half high: both ends of the ride are drawn.
+    expect(parseFloat(bars[0].style.height)).toBeLessThan(parseFloat(bars.at(-1)!.style.height))
+  })
+
+  it('writes computed statistics back once, so the next visit reads no samples', async () => {
+    await seed(base({ id: 'legacy', name: 'Legacy', durationSec: 3 }), [sample(0, 100, 130), sample(1, 200, 140), sample(2, 300, 150)])
+    const first = render(<ActivityOverview ftp={200} />)
+    expect(await screen.findByText('200 W')).toBeInTheDocument()
+    const [stored] = await listRides()
+    expect(stored).toMatchObject({ avgPowerW: 200, avgHr: 140, distanceM: 24, powerPerMin: [200] })
+    first.unmount()
+    vi.mocked(ridesModule.getSamples).mockClear()
+    render(<ActivityOverview ftp={200} />)
+    expect(await screen.findByText('200 W')).toBeInTheDocument()
+    expect(ridesModule.getSamples).not.toHaveBeenCalled()
+  })
+
+  it('computes at most three older rides at a time', async () => {
+    for (let i = 0; i < 8; i++) await seed(base({ id: `o${i}`, name: `Old ${i}`, startedAt: i, durationSec: 1 }), [sample(0, 100)])
+    let active = 0
+    let peak = 0
+    const real = await vi.importActual<typeof import('../../storage/rides')>('../../storage/rides')
+    vi.mocked(ridesModule.getSamples).mockImplementation(async (id) => {
+      active++
+      peak = Math.max(peak, active)
+      await new Promise((r) => setTimeout(r, 20))
+      active--
+      return real.getSamples(id)
+    })
+    render(<ActivityOverview ftp={200} />)
+    await vi.waitFor(() => expect(screen.getAllByText('100 W')).toHaveLength(8), { timeout: 3000 })
+    expect(peak).toBeLessThanOrEqual(3)
+    expect(peak).toBeGreaterThan(1)
+    vi.mocked(ridesModule.getSamples).mockImplementation(real.getSamples)
   })
 })
