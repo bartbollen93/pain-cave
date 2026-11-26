@@ -1,3 +1,4 @@
+import { BUTTON_DANGER, BUTTON_SECONDARY } from '../components/buttons'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { BIKE_PRESETS, type BikeType, type Position } from '../../physics/bikes'
 import { hrZoneUppers, type HrZoneBasis } from '../../metrics/zones'
@@ -19,7 +20,8 @@ const POSITIONS: Position[] = ['hoods', 'drops', 'aero']
 const GEAR_COUNT = 24
 
 const field = 'rounded-lg border border-border bg-panel-raised px-3 py-2 text-fg'
-const button = 'rounded-xl border border-border px-4 py-2 text-fg'
+const button = `${BUTTON_SECONDARY} rounded-xl px-4 py-2`
+const danger = `${BUTTON_DANGER} rounded-xl px-4 py-2 font-semibold`
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -324,12 +326,12 @@ export function SettingsScreen({ onBack }: Props) {
               <div className="flex flex-col gap-3">
                 <p>Delete every ride? This cannot be undone.</p>
                 <div className="flex gap-3">
-                  <button type="button" className="rounded-xl bg-out px-4 py-2 font-semibold text-bg" onClick={() => void onDeleteRides()}>Yes, delete</button>
+                  <button type="button" className={danger} onClick={() => void onDeleteRides()}>Yes, delete</button>
                   <button type="button" className={button} onClick={() => setConfirmDelete(false)}>Cancel</button>
                 </div>
               </div>
             ) : (
-              <button type="button" className={`${button} self-start text-out`} onClick={() => setConfirmDelete(true)}>Delete all rides</button>
+              <button type="button" className={`${danger} self-start`} onClick={() => setConfirmDelete(true)}>Delete all rides</button>
             )}
             {dataMessage ? <p role="status" className="text-sm text-muted">{dataMessage}</p> : null}
           </Section>

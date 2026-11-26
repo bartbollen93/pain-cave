@@ -1,3 +1,4 @@
+import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
 import { useEffect, useMemo, useState } from 'react'
 import { rideToFit } from '../../export/fit'
 import { averagePower, normalizedPower } from '../../metrics/power'
@@ -86,8 +87,8 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
         <Stat label="Average heart rate" value={show(stats?.avgHr)} unit="bpm" />
       </div>
       <div className="flex gap-3">
-        <button type="button" onClick={download} disabled={!samples} className="rounded-2xl bg-accent px-6 py-3 font-semibold text-bg disabled:opacity-50">Download .fit</button>
-        <button type="button" onClick={onDone} className="rounded-2xl border border-border px-6 py-3 text-fg">Done</button>
+        <button type="button" onClick={download} disabled={!samples} className={`${BUTTON_PRIMARY} rounded-2xl px-6 py-3 font-semibold`}>Download .fit</button>
+        <button type="button" onClick={onDone} className={`${BUTTON_SECONDARY} rounded-2xl px-6 py-3`}>Done</button>
       </div>
     </main>
   )

@@ -99,3 +99,26 @@
 @media (prefers-reduced-motion: reduce) {
   [data-theme="insert-coin"] body::before { animation: none; display: none; }
 }
+
+/* Buttons (.btn) light up like arcade buttons on hover. The glow is a static shadow, so it
+   needs no reduced-motion override; only its fade-in is switched off. */
+[data-theme="insert-coin"] .btn:not(.theme-card) { border-radius: 8px; }
+[data-theme="insert-coin"] .btn:not(.theme-card):hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 0 18px -2px color-mix(in srgb, var(--accent) 80%, transparent),
+    inset 0 0 10px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+[data-theme="insert-coin"] .btn-danger:not(:disabled):hover {
+  border-color: var(--out);
+  box-shadow:
+    0 0 0 1px var(--out),
+    0 0 18px -2px color-mix(in srgb, var(--out) 80%, transparent);
+}
+[data-theme="insert-coin"] .btn:not(.theme-card):active:not(:disabled) {
+  box-shadow: 0 0 8px -2px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="insert-coin"] .btn { transition: none; }
+}

@@ -1,3 +1,4 @@
+import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { connectTrainer as connectFtms } from '../../devices/ftms'
 import { connectHeartRate as connectHrm } from '../../devices/heartRate'
@@ -28,9 +29,10 @@ type Props = {
 const simulated: ConnectTrainer = async () => createSimulatedTrainer()
 
 const LABEL = 'text-sm font-semibold uppercase tracking-[0.08em] text-muted'
-const SECONDARY = 'rounded-[10px] border border-border bg-panel-raised px-4 py-2.5 text-sm font-semibold text-fg disabled:opacity-50'
-const PRIMARY = 'rounded-[10px] bg-fg px-4 py-2.5 text-sm font-semibold text-bg disabled:opacity-50'
-const RIDE = 'rounded-xl border border-border bg-panel-raised px-7 py-3.5 font-semibold text-fg disabled:opacity-50'
+const SECONDARY = `${BUTTON_SECONDARY} rounded-[10px] px-4 py-2.5 text-sm font-semibold`
+const DANGER = `${BUTTON_DANGER} rounded-[10px] px-4 py-2.5 text-sm font-semibold`
+const PRIMARY = `${BUTTON_PRIMARY} rounded-[10px] px-4 py-2.5 text-sm font-semibold`
+const RIDE = `${BUTTON_PRIMARY} rounded-xl px-7 py-3.5 font-semibold`
 
 function message(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback
@@ -262,7 +264,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
           {confirmDiscard ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm text-muted">Discard this ride? It stays in your rides as finished.</span>
-              <button type="button" className={`${SECONDARY} text-out`} onClick={() => void onDiscard(resumable.id)}>
+              <button type="button" className={DANGER} onClick={() => void onDiscard(resumable.id)}>
                 Yes, discard
               </button>
               <button type="button" className={SECONDARY} onClick={() => setConfirmDiscard(false)}>
@@ -347,7 +349,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
                 {confirmDelete === w.id ? (
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-muted">Delete this workout?</span>
-                    <button type="button" className={`${SECONDARY} text-out`} onClick={() => void onDelete(w.id)}>
+                    <button type="button" className={DANGER} onClick={() => void onDelete(w.id)}>
                       Yes, delete
                     </button>
                     <button type="button" className={SECONDARY} onClick={() => setConfirmDelete(null)}>

@@ -1,3 +1,4 @@
+import { BUTTON_SECONDARY } from '../components/buttons'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { SessionView } from '../../engine/session'
 import { GEARS } from '../../gears/gears'
@@ -87,7 +88,7 @@ function Banner({ tone, role, children }: { tone: 'warn' | 'info'; role?: 'alert
   )
 }
 
-const bannerButton = 'rounded-xl border border-current px-4 py-1.5 text-base font-semibold disabled:opacity-50'
+const bannerButton = `${BUTTON_SECONDARY} rounded-xl px-4 py-1.5 text-base font-semibold`
 
 export function RideScreen({ controller, settings, onFinish, onReconnect }: Props) {
   const snap = useRide(controller)!

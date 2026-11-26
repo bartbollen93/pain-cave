@@ -1,3 +1,4 @@
+import { BUTTON_SECONDARY } from './buttons'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { bindingLabel } from '../../keys/shortcuts'
 import type { Action, Binding } from '../../storage/settings'
@@ -60,7 +61,7 @@ export function ShortcutHelp({ bindings, open, onClose }: Props) {
           type="button"
           ref={buttonRef}
           onClick={onClose}
-          className="mt-6 rounded-[10px] bg-panel-raised px-4 py-2 text-fg"
+          className={`${BUTTON_SECONDARY} mt-6 rounded-[10px] px-4 py-2`}
         >
           Close
         </button>
