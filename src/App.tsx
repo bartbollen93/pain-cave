@@ -54,12 +54,13 @@ function Screens() {
       />
     )
   }
-  // Builds the controller from the devices the start screen connected; a resumed ride stays paused until Space.
+  // Builds the controller from the devices the start screen connected. Every ride loads paused: the trainer
+  // carries no load until the rider presses Start in the ride popup.
   const onRide = async (workout: Workout | null, resume: Ride | undefined, devices: RideDevices) => {
     const settings = await loadSettings()
     const controller = new RideController({ trainer: devices.trainer, hr: devices.hr, settings, workout, resume })
     try {
-      await controller.start(resume ? { paused: true } : {})
+      await controller.start({ paused: true })
     } catch (e) {
       // The start screen keeps the devices and shows the error.
       controller.dispose().catch(() => {})

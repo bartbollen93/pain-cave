@@ -79,3 +79,13 @@ body {
       0 0 0 4px var(--pulse-color);
   }
 }
+
+/* The ride popup fades in; RideGate only uses it under motion-safe. */
+@keyframes gate-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

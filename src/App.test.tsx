@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
 import type { TrainerDevice } from './devices/types'
 import { resetDb } from './storage/db'
 import { createRide, getRide } from './storage/rides'
@@ -24,6 +24,9 @@ beforeEach(async () => {
   created.length = 0
   await resetDb()
 })
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 it('renders the start screen title', () => {
   render(<App />)
@@ -45,7 +48,9 @@ it('rides, ends the ride, shows the summary and goes back to start', async () =>
   await user.click(await screen.findByRole('button', { name: 'Use simulated trainer' }))
   await screen.findByText(/connected$/)
   await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
-  expect(await screen.findByRole('heading', { name: 'Free ride' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Free ride', level: 1 })).toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: 'Start' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   await user.keyboard(' ')
   await user.click(await screen.findByRole('button', { name: 'End ride' }))
   expect(await screen.findByText('Ride complete')).toBeInTheDocument()
@@ -58,7 +63,7 @@ it('rides, ends the ride, shows the summary and goes back to start', async () =>
   expect(within(card).getByRole('button', { name: 'Use simulated trainer' })).toBeInTheDocument()
 })
 
-it('resumes an active ride paused until Space', async () => {
+it('resumes an active ride behind the Ride restored popup', async () => {
   await createRide({
     id: 'r1', workoutId: null, name: 'Free ride', startedAt: Date.now() - 60_000, status: 'active',
     session: null, laps: [], durationSec: 60,
@@ -69,8 +74,8 @@ it('resumes an active ride paused until Space', async () => {
   await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
   await screen.findByText(/connected$/)
   await user.click(within(banner).getByRole('button', { name: 'Resume' }))
-  expect(await screen.findByRole('heading', { name: 'Free ride' })).toBeInTheDocument()
-  expect(screen.getByText(/paused/i)).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Free ride', level: 1 })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'Ride restored' })).toBeInTheDocument()
   expect((await getRide('r1'))?.status).toBe('active')
 })
 
@@ -81,9 +86,39 @@ it('carries a failed load release to the summary', async () => {
   await screen.findByText(/connected$/)
   vi.spyOn(created[0], 'dropLoad').mockRejectedValue(new Error('not confirmed'))
   await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
-  expect(await screen.findByRole('heading', { name: 'Free ride' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Free ride', level: 1 })).toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: 'Start' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   await user.keyboard(' ')
   await user.click(await screen.findByRole('button', { name: 'End ride' }))
   expect(await screen.findByText('Ride complete')).toBeInTheDocument()
   expect(screen.getByRole('alert')).toHaveTextContent('Load release failed, stop pedalling hard')
+})
+
+it('loads the ride behind a Start popup and sends nothing until Start', async () => {
+  // Only the ride clock and its tick are faked; IndexedDB and the test helpers keep real timeouts.
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], shouldAdvanceTime: true })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  render(<App />)
+  await user.click(await screen.findByRole('button', { name: 'Use simulated trainer' }))
+  await screen.findByText(/connected$/)
+  const trainer = created[0]
+  const setTargetPower = vi.spyOn(trainer, 'setTargetPower')
+  const send = vi.spyOn(trainer, 'send')
+  await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Free ride' })
+  expect(within(dialog).getByRole('button', { name: 'Start' })).toHaveFocus()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+  })
+  expect(setTargetPower).not.toHaveBeenCalled()
+  expect(send).not.toHaveBeenCalled()
+  expect(screen.getByText('Elapsed').textContent).toBe('Elapsed 0:00')
+  await user.click(within(dialog).getByRole('button', { name: 'Start' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000)
+  })
+  expect(send).toHaveBeenCalled()
+  expect(screen.getByText('Elapsed').textContent).toMatch(/^Elapsed 0:0[12]$/)
 })

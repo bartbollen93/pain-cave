@@ -23,6 +23,8 @@ export type RideSnapshot = {
   loadReleaseFailed: boolean
   // True once finish() has completed, either called by the UI or because the workout ended.
   finished: boolean
+  // True once this controller has run the clock at least once: the rider pressed Start (or Resume).
+  begun: boolean
 }
 
 export type RideDeps = {
@@ -56,6 +58,8 @@ export class RideController {
   readonly workout: Workout | null
   readonly trainerName: string
   readonly hrName: string | null
+  // The ride was restored from a saved one (a reload or a trainer reconnect), not started fresh.
+  readonly restored: boolean
 
   private readonly trainer: TrainerDevice
   private readonly hrDevice?: HeartRateDevice
@@ -68,6 +72,7 @@ export class RideController {
   private mode: RideMode
   private paused = true
   private started = false
+  private begun = false
   private pausing = false
   private finishing: Promise<Ride> | null = null
   private finished = false
@@ -149,6 +154,7 @@ export class RideController {
     this.workout = this.session?.workout ?? null
     this.trainerName = deps.trainer.name
     this.hrName = deps.hr?.name ?? null
+    this.restored = deps.resume !== undefined
     this.movingMsBanked = this.recordedSec * 1000
     // A resumed ride keeps ERG off, the gear and the position it was saved with, when they are valid.
     this.mode = this.session && r?.mode !== 'free' ? 'erg' : 'free'
@@ -211,7 +217,7 @@ export class RideController {
     this.snapshot = this.computeSnapshot()
   }
 
-  // Starts the clock, unless `paused` is set or the trainer is disconnected: then the rider resumes with Space.
+  // Starts the clock, unless `paused` is set or the trainer is disconnected: then the rider starts it with togglePause.
   async start(opts: { paused?: boolean } = {}): Promise<void> {
     if (this.started || this.finished || this.disposed) return
     this.started = true
@@ -387,6 +393,7 @@ export class RideController {
     if (this.session) this.session = engine.start(this.session, now)
     this.movingSince = now
     this.paused = false
+    this.begun = true
     this.loadReleaseFailed = false
     this.resetCommands()
     if (this.settings.keepAwake) void this.requestWakeLock()
@@ -618,6 +625,7 @@ export class RideController {
           : null,
       loadReleaseFailed: this.loadReleaseFailed,
       finished: this.finished,
+      begun: this.begun,
     }
   }
 

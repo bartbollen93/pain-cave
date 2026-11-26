@@ -4,7 +4,7 @@ import type { SessionView } from '../../engine/session'
 import { GEARS } from '../../gears/gears'
 import { useShortcuts } from '../../keys/useShortcuts'
 import type { Position } from '../../physics/speed'
-import type { RideController } from '../../ride/controller'
+import type { RideController, RideSnapshot } from '../../ride/controller'
 import { useRide } from '../../ride/useRide'
 import type { Ride } from '../../storage/rides'
 import type { Settings } from '../../storage/settings'
@@ -13,6 +13,7 @@ import { BlockProgress } from '../components/BlockProgress'
 import { GearCard } from '../components/GearCard'
 import { HeartRateCard } from '../components/HeartRateCard'
 import { PowerPanel } from '../components/PowerPanel'
+import { RideGate, type GateState } from '../components/RideGate'
 import { ShortcutBar } from '../components/ShortcutBar'
 import { ShortcutHelp } from '../components/ShortcutHelp'
 import { StatCard } from '../components/StatCard'
@@ -61,6 +62,18 @@ function nextLine(view: SessionView): string {
   const cur = view.targetW
   const word = cur === null || next.targetW === cur ? 'steady' : next.targetW < cur ? 'easy' : 'hard'
   return `Next: ${dur} ${word} at ${next.targetW} W`
+}
+
+// The ready popup: what the ride is, then one line per device.
+function readyLines(c: RideController, connection: RideSnapshot['connection'], view: SessionView | null, workout: Workout | null): string[] {
+  let ride = 'ERG off, virtual gears'
+  if (workout && view) {
+    const length = `${Math.round(workout.totalSec / 60)} min`
+    ride = view.targetW === null ? `${length}, starts with free riding` : `${length}, starts at ${view.targetW} W`
+  }
+  const trainer = `${c.trainerName} ${connection === 'connected' ? 'connected' : connection}`
+  const hr = c.hrName ? `${c.hrName} connected` : 'Heart rate not connected, optional'
+  return [ride, trainer, hr]
 }
 
 function Pill({ children, strong }: { children: ReactNode; strong?: boolean }) {
@@ -113,8 +126,15 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
   }, [snap.finished, controller])
 
   const toggleHelp = () => setHelpOpen(o => !o)
+  const fullscreen = () => {
+    const p = document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.()
+    p?.catch(() => {})
+  }
+  // The ride popup is up whenever the ride is paused: before the first Start, after Space and after a disconnect.
+  const gateOpen = snap.paused && !snap.finished
   // While the shortcut list is open only its own key works; nothing reaches the trainer behind it.
-  useShortcuts(settings.shortcuts, helpOpen ? { help: toggleHelp } : {
+  // While the ride popup is open only help and fullscreen work (the theme key lives in ThemeShortcut).
+  useShortcuts(settings.shortcuts, helpOpen ? { help: toggleHelp } : gateOpen ? { help: toggleHelp, fullscreen } : {
     togglePause: () => void controller.togglePause(),
     up: () => controller.up(),
     down: () => controller.down(),
@@ -125,10 +145,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
     toggleErg: () => controller.toggleErg(),
     cyclePosition: () => controller.cyclePosition(),
     lap: () => controller.lap(),
-    fullscreen: () => {
-      const p = document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.()
-      p?.catch(() => {})
-    },
+    fullscreen,
     help: toggleHelp,
   })
 
@@ -146,42 +163,30 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
   const disconnected = snap.connection === 'disconnected'
   // ERG off, no workout, or a free block in the workout: the gears drive the trainer.
   const gears = snap.mode === 'free' || !view || snap.targetW === null
-  const endButton = (
-    <button type="button" className={bannerButton} onClick={() => void controller.finish()}>
-      End ride
-    </button>
-  )
+  const elapsedSec = view && workout ? Math.floor(view.elapsedMs / 1000) : snap.rideSec
+  const leftSec = view && workout ? Math.ceil((workout.totalSec * 1000 - view.elapsedMs) / 1000) : null
+  const gateState: GateState = disconnected
+    ? 'disconnected'
+    : snap.begun
+      ? 'paused'
+      : controller.restored
+        ? 'restored'
+        : 'ready'
+  const releaseBanner =
+    snap.loadReleaseFailed && !releaseDismissed ? (
+      <Banner tone="warn" role="alert">
+        <span className="grow font-semibold">
+          The trainer did not confirm the load release. Stop pedalling hard until it eases.
+        </span>
+        <button type="button" className={bannerButton} onClick={() => setReleaseDismissed(true)}>
+          Dismiss
+        </button>
+      </Banner>
+    ) : null
 
   return (
     <div className="flex min-h-screen flex-col gap-6 bg-bg px-10 pt-8 pb-6 text-fg">
-      {snap.loadReleaseFailed && !releaseDismissed ? (
-        <Banner tone="warn" role="alert">
-          <span className="grow font-semibold">
-            The trainer did not confirm the load release. Stop pedalling hard until it eases.
-          </span>
-          <button type="button" className={bannerButton} onClick={() => setReleaseDismissed(true)}>
-            Dismiss
-          </button>
-        </Banner>
-      ) : null}
-      {disconnected && !snap.finished ? (
-        <Banner tone="info">
-          <span className="grow">
-            Trainer disconnected, the ride is paused.
-            {reconnectError ? <span className="ml-2 text-out">{reconnectError}</span> : null}
-          </span>
-          <button type="button" className={bannerButton} onClick={reconnect} disabled={reconnecting}>
-            {reconnecting ? 'Reconnecting' : 'Reconnect trainer'}
-          </button>
-          {endButton}
-        </Banner>
-      ) : snap.paused && !snap.finished ? (
-        <Banner tone="info">
-          <span className="font-numeric text-2xl font-semibold">Paused</span>
-          <span className="grow text-muted">Press Space to resume</span>
-          {endButton}
-        </Banner>
-      ) : null}
+      {gateOpen ? null : releaseBanner}
 
       <header className="flex items-center justify-between gap-6">
         <div className="flex flex-col gap-1">
@@ -258,6 +263,22 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
       </section>
 
       <ShortcutBar bindings={settings.shortcuts} mode={snap.mode} gears={gears} hasWorkout={workout !== null} />
+      {gateOpen ? (
+        <RideGate
+          state={gateState}
+          rideName={workout ? controller.name : 'Free ride'}
+          lines={readyLines(controller, snap.connection, view, workout)}
+          elapsed={clock(elapsedSec)}
+          left={leftSec === null ? null : clock(leftSec)}
+          warning={releaseBanner}
+          reconnecting={reconnecting}
+          reconnectError={reconnectError}
+          onStart={() => void controller.togglePause()}
+          onEnd={() => void controller.finish()}
+          onReconnect={reconnect}
+          suspended={helpOpen}
+        />
+      ) : null}
       <ShortcutHelp bindings={settings.shortcuts} open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   )
