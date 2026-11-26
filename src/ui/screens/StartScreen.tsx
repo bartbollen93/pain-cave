@@ -8,10 +8,16 @@ import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devi
 import { activeRide, finishRide, type Ride } from '../../storage/rides'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../../storage/settings'
 import { deleteWorkout, listWorkouts, saveWorkout } from '../../storage/workouts'
+import { BUILTIN_WORKOUTS, isBuiltin } from '../../workout/builtin'
 import type { Workout } from '../../workout/types'
 import { parseZwo, ZwoError } from '../../workout/zwo'
 import { DeviceIcon, type DeviceIconKind } from '../components/DeviceIcon'
 import { MiniProfile, PROFILE_SIZE } from '../components/MiniProfile'
+
+// Built-ins first, then the stored workouts by name.
+function withBuiltins(stored: Workout[]): Workout[] {
+  return [...BUILTIN_WORKOUTS, ...[...stored].sort((a, b) => a.name.localeCompare(b.name))]
+}
 
 export type ConnectTrainer = (rememberedId?: string) => Promise<TrainerDevice>
 export type ConnectHeartRate = (rememberedId?: string) => Promise<HeartRateDevice>
@@ -143,7 +149,7 @@ export function StartScreen({ onRide, onSettings, onOpenRide, connectTrainer = c
 
   const reloadWorkouts = useCallback(async () => {
     const all = await listWorkouts()
-    setWorkouts(all.sort((a, b) => a.name.localeCompare(b.name)))
+    setWorkouts(withBuiltins(all))
   }, [])
 
   useEffect(() => {
@@ -151,7 +157,7 @@ export function StartScreen({ onRide, onSettings, onOpenRide, connectTrainer = c
     void Promise.all([loadSettings(), listWorkouts(), activeRide()]).then(([s, all, ride]) => {
       if (!live) return
       setSettings(s)
-      setWorkouts(all.sort((a, b) => a.name.localeCompare(b.name)))
+      setWorkouts(withBuiltins(all))
       setResumable(ride)
     })
     return () => {
@@ -383,7 +389,7 @@ export function StartScreen({ onRide, onSettings, onOpenRide, connectTrainer = c
                   <span className="text-lg font-semibold">{w.name}</span>
                   <span className="text-sm text-muted">{Math.round(w.totalSec / 60)} min</span>
                 </div>
-                {confirmDelete === w.id ? (
+                {isBuiltin(w.id) ? null : confirmDelete === w.id ? (
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-muted">Delete this workout?</span>
                     <button type="button" className={DANGER} onClick={() => void onDelete(w.id)}>

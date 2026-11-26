@@ -147,6 +147,23 @@ describe('StartScreen', () => {
     expect(await listWorkouts()).toEqual([])
   })
 
+  it('lists the FTP test above imported workouts', async () => {
+    const { user } = setup()
+    await user.upload(screen.getByLabelText('Import .zwo'), zwo(fixture, 'tempo-3x8.zwo'))
+    await screen.findByText('Tempo 3 x 8')
+    const list = screen.getByRole('button', { name: 'Ride FTP test (20 min)' }).closest('ul') as HTMLElement
+    const items = within(list).getAllByRole('listitem').filter(li => li.parentElement === list)
+    expect(items[0]).toHaveTextContent('FTP test (20 min)')
+    expect(items[0]).toHaveTextContent('45 min')
+    expect(items[1]).toHaveTextContent('Tempo 3 x 8')
+  })
+
+  it('offers no Delete for a built-in workout', async () => {
+    setup()
+    expect(await screen.findByRole('button', { name: 'Ride FTP test (20 min)' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete FTP test (20 min)' })).toBeNull()
+  })
+
   it('keeps Ride disabled until a trainer is connected', async () => {
     const { user, props } = setup()
     await user.upload(screen.getByLabelText('Import .zwo'), zwo(fixture, 'tempo-3x8.zwo'))
