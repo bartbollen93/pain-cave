@@ -26,6 +26,11 @@ export function FtpResultDialog({ result, currentFtp, onSave, onClose }: Props) 
     primaryRef.current?.focus()
   }, [])
 
+  // The primary button is disabled while saving, which drops focus. After a failed save it takes focus back.
+  useEffect(() => {
+    if (failed && !saving) primaryRef.current?.focus()
+  }, [failed, saving])
+
   // Focus that lands outside the popup comes back to the primary button.
   useEffect(() => {
     const onFocusIn = (e: FocusEvent) => {

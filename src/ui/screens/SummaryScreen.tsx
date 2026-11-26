@@ -5,7 +5,7 @@ import { distanceAndSpeed } from '../../metrics/distance'
 import { formatDuration } from '../../metrics/rideStats'
 import { averagePower, normalizedPower } from '../../metrics/power'
 import { ftpFromTest } from '../../ftpTest/ftpTest'
-import { loadSettings, saveSettings, type Settings } from '../../storage/settings'
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../../storage/settings'
 import { FtpResultDialog } from '../components/FtpResultDialog'
 import { getSamples, type Ride, type RideSample } from '../../storage/rides'
 
@@ -38,7 +38,12 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
   useEffect(() => {
     if (!ftpResult) return
     let live = true
-    void loadSettings().then((s) => { if (live) setSettings(s) })
+    void loadSettings()
+      .catch((e: unknown) => {
+        console.warn('Could not load the settings', e)
+        return DEFAULT_SETTINGS
+      })
+      .then((s) => { if (live) setSettings(s) })
     return () => { live = false }
   }, [ftpResult])
 

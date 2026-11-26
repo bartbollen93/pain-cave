@@ -91,6 +91,14 @@ describe('SummaryScreen FTP test', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
+  it('still shows the popup when the settings cannot be loaded', async () => {
+    vi.spyOn(settingsModule, 'loadSettings').mockRejectedValue(new Error('disk'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    render(<SummaryScreen ride={testRide(1200)} samples={samples} showFtpResult onDone={() => {}} />)
+    expect(await screen.findByRole('button', { name: 'Use 252 W' })).toBeInTheDocument()
+    expect(warn).toHaveBeenCalledWith('Could not load the settings', expect.any(Error))
+  })
+
   it('reports an incomplete test after skipping out early', async () => {
     render(<SummaryScreen ride={testRide(860)} samples={samples} showFtpResult onDone={() => {}} />)
     expect(await screen.findByText(/You rode 14:20/)).toBeInTheDocument()

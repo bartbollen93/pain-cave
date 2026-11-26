@@ -35,6 +35,16 @@ describe('FtpResultDialog', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('returns focus to the primary button after a failed save so Escape still works', async () => {
+    const onClose = vi.fn()
+    render(<FtpResultDialog result={complete} currentFtp={236} onSave={() => Promise.reject(new Error('x'))} onClose={onClose} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Use 252 W' }))
+    await screen.findByRole('alert')
+    expect(screen.getByRole('button', { name: 'Use 252 W' })).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalled()
+  })
+
   it('closes on Escape without saving', async () => {
     const onSave = vi.fn(async () => {})
     const onClose = vi.fn()
