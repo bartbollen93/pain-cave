@@ -344,19 +344,22 @@ describe('StartScreen device cards: disconnect and icons', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const unhandled = vi.fn()
     process.on('unhandledRejection', unhandled)
-    const trainer = fakeTrainer()
-    trainer.disconnect = vi.fn(async () => {
-      throw new Error('gatt gone')
-    })
-    const { user } = setup({ connectTrainer: vi.fn(async () => trainer) })
-    await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Connect' }))
-    await user.click(await within(card('Smart trainer')).findByRole('button', { name: 'Disconnect' }))
-    expect(await within(card('Smart trainer')).findByRole('button', { name: 'Connect' })).toBeInTheDocument()
-    await new Promise((r) => setTimeout(r, 20))
-    process.off('unhandledRejection', unhandled)
-    expect(unhandled).not.toHaveBeenCalled()
-    expect(warn).toHaveBeenCalledTimes(1)
-    warn.mockRestore()
+    try {
+      const trainer = fakeTrainer()
+      trainer.disconnect = vi.fn(async () => {
+        throw new Error('gatt gone')
+      })
+      const { user } = setup({ connectTrainer: vi.fn(async () => trainer) })
+      await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Connect' }))
+      await user.click(await within(card('Smart trainer')).findByRole('button', { name: 'Disconnect' }))
+      expect(await within(card('Smart trainer')).findByRole('button', { name: 'Connect' })).toBeInTheDocument()
+      await new Promise((r) => setTimeout(r, 20))
+      expect(unhandled).not.toHaveBeenCalled()
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      process.off('unhandledRejection', unhandled)
+      warn.mockRestore()
+    }
   })
 
   it('shows an icon per card: muted when disconnected, accent when connected', async () => {
@@ -377,18 +380,16 @@ describe('StartScreen device cards: disconnect and icons', () => {
 
   it('disables Disconnect and Connect while a ride starts', async () => {
     const trainer = fakeTrainer()
-    const hr = fakeHr()
     const { user } = setup({
       connectTrainer: vi.fn(async () => trainer),
-      connectHeartRate: vi.fn(async () => hr),
       onRide: vi.fn(() => new Promise<void>(() => {})),
     })
     await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Connect' }))
-    await user.click(within(card('Heart rate')).getByRole('button', { name: 'Connect' }))
-    await within(card('Heart rate')).findByRole('button', { name: 'Disconnect' })
+    await within(card('Smart trainer')).findByRole('button', { name: 'Disconnect' })
+    expect(within(card('Heart rate')).getByRole('button', { name: 'Connect' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
     expect(within(card('Smart trainer')).getByRole('button', { name: 'Disconnect' })).toBeDisabled()
-    expect(within(card('Heart rate')).getByRole('button', { name: 'Disconnect' })).toBeDisabled()
+    expect(within(card('Heart rate')).getByRole('button', { name: 'Connect' })).toBeDisabled()
     await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Disconnect' }))
     expect(trainer.disconnect).not.toHaveBeenCalled()
   })
