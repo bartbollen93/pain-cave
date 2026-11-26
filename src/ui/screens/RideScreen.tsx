@@ -141,6 +141,8 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
   const view = snap.session
   const erg = snap.mode === 'erg' && snap.targetW !== null
   const disconnected = snap.connection === 'disconnected'
+  // ERG off, no workout, or a free block in the workout: the gears drive the trainer.
+  const gears = snap.mode === 'free' || !view || snap.targetW === null
   const endButton = (
     <button type="button" className={bannerButton} onClick={() => void controller.finish()}>
       End ride
@@ -208,7 +210,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
           </div>
         </div>
         <section className="flex flex-col gap-5">
-          {snap.mode === 'free' || !view ? (
+          {gears || !view ? (
             <div className="flex grow flex-col [&>div]:grow">
               <GearCard gear={snap.gear} total={GEARS.length} />
             </div>
@@ -251,7 +253,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
         {view && workout ? <WorkoutProfile workout={workout} ftp={settings.ftp} elapsedMs={view.elapsedMs} /> : null}
       </section>
 
-      <ShortcutBar bindings={settings.shortcuts} mode={snap.mode} />
+      <ShortcutBar bindings={settings.shortcuts} mode={snap.mode} gears={gears} />
       <ShortcutHelp bindings={settings.shortcuts} open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   )

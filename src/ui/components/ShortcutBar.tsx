@@ -2,16 +2,20 @@ import { bindingLabel } from '../../keys/shortcuts'
 import type { Action, Binding } from '../../storage/settings'
 import type { RideMode } from '../../ride/controller'
 
-type Props = { bindings: Record<Action, Binding>; mode: RideMode }
+// `gears`: the gears drive the trainer (ERG off, no workout, or a free block in the workout).
+type Props = { bindings: Record<Action, Binding>; mode: RideMode; gears: boolean }
 
 const ERG: [Action[], string][] = [
   [['togglePause'], 'Pause'], [['up', 'down'], 'Target'], [['prevBlock', 'nextBlock'], 'Block'],
   [['toggleErg'], 'ERG'], [['help'], 'All shortcuts'],
 ]
-const FREE: [Action[], string][] = [
-  [['up', 'down'], 'Shift one gear'], [['bigUp', 'bigDown'], 'Three gears'],
-  [['toggleErg'], 'Back to ERG'], [['togglePause'], 'Pause'], [['help'], 'All shortcuts'],
-]
+// In a free block of an ERG workout E switches ERG off; with ERG off it switches it back on.
+function gearItems(mode: RideMode): [Action[], string][] {
+  return [
+    [['up', 'down'], 'Shift one gear'], [['bigUp', 'bigDown'], 'Three gears'],
+    [['toggleErg'], mode === 'free' ? 'Back to ERG' : 'ERG off'], [['togglePause'], 'Pause'], [['help'], 'All shortcuts'],
+  ]
+}
 
 export function Kbd({ children }: { children: string }) {
   return (
@@ -19,8 +23,8 @@ export function Kbd({ children }: { children: string }) {
   )
 }
 
-export function ShortcutBar({ bindings, mode }: Props) {
-  const items = mode === 'erg' ? ERG : FREE
+export function ShortcutBar({ bindings, mode, gears }: Props) {
+  const items = gears ? gearItems(mode) : ERG
   return (
     <footer className="flex flex-wrap gap-5 text-[13px] text-muted">
       {items.map(([actions, text]) => (

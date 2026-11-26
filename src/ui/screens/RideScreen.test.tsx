@@ -182,3 +182,22 @@ describe('RideScreen in free ride', () => {
     expect(screen.getByText('13')).toBeInTheDocument()
   })
 })
+
+describe('RideScreen in a free block of an ERG workout', () => {
+  const withFree: Workout = {
+    id: 'wf', name: 'Free then tempo', description: '', totalSec: 120,
+    blocks: [
+      { kind: 'free', durationSec: 60 },
+      { kind: 'steady', durationSec: 60, power: 0.8 },
+    ],
+  }
+
+  it('shows the gear card and the gear hints while the gears drive the trainer', async () => {
+    const { c, user } = await setup({ workout: withFree })
+    expect(c.getSnapshot().mode).toBe('erg')
+    expect(screen.getByText('of 24')).toBeInTheDocument()
+    expect(screen.getByText('Shift one gear')).toBeInTheDocument()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByText('13')).toBeInTheDocument()
+  })
+})
