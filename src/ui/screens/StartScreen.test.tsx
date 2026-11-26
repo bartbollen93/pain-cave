@@ -143,7 +143,7 @@ describe('StartScreen', () => {
     expect(screen.getByText('Tempo 3 x 8')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Delete Tempo 3 x 8' }))
     await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
-    expect(screen.queryByText('Tempo 3 x 8')).not.toBeInTheDocument()
+    await vi.waitFor(() => expect(screen.queryByText('Tempo 3 x 8')).not.toBeInTheDocument())
     expect(await listWorkouts()).toEqual([])
   })
 
