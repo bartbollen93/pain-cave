@@ -1,6 +1,7 @@
 import * as engine from '../engine/session'
 import type { SessionState, SessionView } from '../engine/session'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../devices/types'
+import { hasFtpTest } from '../ftpTest/ftpTest'
 import { GEARS, gearCommand, type Gear } from '../gears/gears'
 import { marginState, type MarginState } from '../metrics/margin'
 import { rideStats } from '../metrics/rideStats'
@@ -9,7 +10,7 @@ import { hrZone, hrZoneUppers, type ZoneNumber } from '../metrics/zones'
 import { steadySpeed, stepSpeed, type Position, type RiderParams } from '../physics/speed'
 import { appendSamples, createRide, getSamples, updateRide, type Ride, type RideSample } from '../storage/rides'
 import type { Settings } from '../storage/settings'
-import type { Workout } from '../workout/types'
+import type { Block, Workout } from '../workout/types'
 
 export type RideMode = 'erg' | 'free'
 // The last Up, Down, Shift+Up or Shift+Down press. `seq` counts presses so the screen can react to a repeat.
@@ -33,6 +34,8 @@ export type RideSnapshot = {
   // Null in free mode or without a session, where the gears are the only adjustment.
   blockOffsetW: number | null; sessionPercent: number | null
   adjust: Adjustment | null
+  // The FTP test so far: its average power and the seconds with power. Null outside the test block.
+  ftpTest: { avgW: number | null; seconds: number } | null
 }
 
 export type RideDeps = {
@@ -102,6 +105,8 @@ export class RideController {
   private sessionPower: PowerTotal = EMPTY_POWER
   private intervalIndex: number | null = null
   private intervalPower: PowerTotal = EMPTY_POWER
+  // Power of the FTP test block, in both modes. Saved on the ride so a reload keeps it.
+  private ftpTestPower: PowerTotal
   // FTMS can split a reading over packets: each field keeps its last value until it is stale.
   private wattsNow: number | null = null
   private lastWattsAt = -Infinity
@@ -166,6 +171,7 @@ export class RideController {
     this.trainerName = deps.trainer.name
     this.hrName = deps.hr?.name ?? null
     this.restored = deps.resume !== undefined
+    this.ftpTestPower = r?.ftpTestPower ?? EMPTY_POWER
     this.recorded = this.restored
     this.movingMsBanked = this.recordedSec * 1000
     // A resumed ride keeps ERG off, the gear and the position it was saved with, when they are valid.
@@ -507,6 +513,7 @@ export class RideController {
       this.intervalPower = EMPTY_POWER
     }
     this.intervalPower = addPower(this.intervalPower, watts)
+    if (isTestBlock(this.session.workout.blocks[index])) this.ftpTestPower = addPower(this.ftpTestPower, watts)
   }
 
   private flush(): Promise<void> {
@@ -520,6 +527,7 @@ export class RideController {
       mode: this.mode,
       gearIndex: this.gearIndex,
       position: this.position,
+      ...(this.workout && hasFtpTest(this.workout) ? { ftpTestPower: this.ftpTestPower } : {}),
     }
     const record = this.ride
     this.flushChain = this.flushChain.then(async () => {
@@ -672,6 +680,10 @@ export class RideController {
       blockOffsetW: this.mode === 'erg' && this.session && view ? (this.session.blockOffsetW[view.blockIndex] ?? 0) : null,
       sessionPercent: this.mode === 'erg' && this.session ? this.session.sessionPercent : null,
       adjust: this.lastAdjust,
+      ftpTest:
+        view && isTestBlock(view.block)
+          ? { avgW: powerTotalAverage(this.ftpTestPower), seconds: this.ftpTestPower.count }
+          : null,
     }
   }
 
@@ -679,6 +691,10 @@ export class RideController {
     this.snapshot = this.computeSnapshot()
     for (const cb of [...this.listeners]) cb(this.snapshot)
   }
+}
+
+function isTestBlock(block: Block | undefined): boolean {
+  return block?.kind === 'free' && block.ftpTest === true
 }
 
 function clampGear(i: number): number {

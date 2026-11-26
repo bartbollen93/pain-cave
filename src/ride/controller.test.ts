@@ -1027,3 +1027,118 @@ describe('intensity in the snapshot', () => {
     expect(g.getSnapshot().adjust).toEqual({ seq: 1, dir: 'up', size: 'block', target: 'gear' })
   })
 })
+
+describe('FTP test', () => {
+  // 60 s warm-up at 100 W, the 120 s test block, 60 s cool-down.
+  const testWorkout: Workout = {
+    id: 'ftp',
+    name: 'FTP test',
+    description: '',
+    blocks: [
+      { kind: 'steady', durationSec: 60, power: 0.5 },
+      { kind: 'free', durationSec: 120, ftpTest: true },
+      { kind: 'steady', durationSec: 60, power: 0.5 },
+    ],
+    totalSec: 240,
+  }
+  // The reading of tick s is recorded as second s - 1: 100 W through second 59, 250 W from second 60.
+  const watts = (s: number) => (s <= 60 ? 100 : 250)
+
+  async function rideWithPower(
+    c: RideController, f: ReturnType<typeof fakeTrainer>, fromSec: number, toSec: number, startMs = 0,
+  ) {
+    for (let s = fromSec; s <= toSec; s++) {
+      at(startMs + s * 1000)
+      f.emit(watts(s))
+      await c.tick()
+    }
+  }
+
+  async function storedTestPower() {
+    const [stored] = await listRides()
+    return stored.ftpTestPower
+  }
+
+  it('averages the power of the test block only', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: testWorkout })
+    await c.start()
+    await rideWithPower(c, f, 0, 180)
+    expect(c.getSnapshot().ftpTest).toBeNull()
+    await c.finish()
+    expect(await storedTestPower()).toEqual({ sum: 250 * 120, count: 120 })
+  })
+
+  it('shows the live test average during the test block', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: testWorkout })
+    await c.start()
+    await rideWithPower(c, f, 0, 59)
+    expect(c.getSnapshot().ftpTest).toBeNull()
+    await rideWithPower(c, f, 60, 90)
+    expect(c.getSnapshot().ftpTest).toEqual({ avgW: 250, seconds: 30 })
+  })
+
+  it('leaves paused time out of the test', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: testWorkout })
+    await c.start()
+    await rideWithPower(c, f, 0, 90)
+    await c.togglePause()
+    at(150_000)
+    await c.tick()
+    await c.togglePause()
+    await rideWithPower(c, f, 91, 180, 60_000)
+    await c.finish()
+    expect((await storedTestPower())?.count).toBe(120)
+  })
+
+  it('keeps counting and stays on gears when ERG is toggled during the test', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: testWorkout })
+    await c.start()
+    await rideWithPower(c, f, 0, 59)
+    const targetsBefore = f.trainer.setTargetPower.mock.calls.length
+    f.trainer.send.mockClear()
+    await rideWithPower(c, f, 60, 90)
+    c.toggleErg()
+    expect(c.getSnapshot().mode).toBe('free')
+    await rideWithPower(c, f, 91, 120)
+    c.toggleErg()
+    expect(c.getSnapshot().mode).toBe('erg')
+    await rideWithPower(c, f, 121, 179)
+    expect(f.trainer.setTargetPower).toHaveBeenCalledTimes(targetsBefore)
+    expect(f.trainer.send).toHaveBeenCalled()
+    await rideWithPower(c, f, 180, 180)
+    await c.finish()
+    expect((await storedTestPower())?.count).toBe(120)
+  })
+
+  it('restores the test power after a reload', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: testWorkout })
+    await c.start()
+    await rideWithPower(c, f, 0, 120)
+    await c.dispose()
+    expect((await storedTestPower())?.count).toBe(60)
+
+    const f2 = fakeTrainer()
+    const c2 = make({ trainer: f2.trainer, workout: testWorkout, resume: (await listRides())[0] })
+    await c2.start()
+    expect(c2.getSnapshot().ftpTest).toEqual({ avgW: 250, seconds: 60 })
+    await rideWithPower(c2, f2, 121, 180)
+    await c2.finish()
+    expect(await storedTestPower()).toEqual({ sum: 250 * 120, count: 120 })
+  })
+
+  it('stores no ftpTestPower for a workout without a test block', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await rideWithPower(c, f, 0, 70)
+    expect(c.getSnapshot().ftpTest).toBeNull()
+    await c.finish()
+    const [stored] = await listRides()
+    expect(stored).not.toHaveProperty('ftpTestPower')
+  })
+})
