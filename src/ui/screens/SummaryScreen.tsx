@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
 import { rideToFit } from '../../export/fit'
 import { distanceAndSpeed } from '../../metrics/distance'
+import { formatDuration } from '../../metrics/rideStats'
 import { averagePower, normalizedPower } from '../../metrics/power'
 import { getSamples, type Ride, type RideSample } from '../../storage/rides'
 
@@ -9,13 +10,6 @@ import { getSamples, type Ride, type RideSample } from '../../storage/rides'
 type Props = { ride: Ride; samples?: RideSample[]; loadReleaseFailed?: boolean; onDone: () => void }
 
 const pad = (n: number) => String(n).padStart(2, '0')
-
-function formatTime(sec: number): string {
-  const h = Math.floor(sec / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  const s = Math.floor(sec % 60)
-  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`
-}
 
 function fileName(ride: Ride): string {
   const d = new Date(ride.startedAt)
@@ -80,7 +74,7 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
       ) : null}
       <div className="theme-card rounded-2xl bg-panel p-5" aria-label="Time">
         <div className="text-sm text-muted">Time</div>
-        <div className="theme-big font-numeric text-6xl font-semibold">{formatTime(ride.durationSec)}</div>
+        <div className="theme-big font-numeric text-6xl font-semibold">{formatDuration(ride.durationSec)}</div>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-6">
         <Stat className="sm:col-span-2" label="Average power" value={show(stats?.avgPower)} unit="W" />

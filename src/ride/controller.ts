@@ -3,6 +3,7 @@ import type { SessionState, SessionView } from '../engine/session'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../devices/types'
 import { GEARS, gearCommand, type Gear } from '../gears/gears'
 import { marginState, type MarginState } from '../metrics/margin'
+import { rideStats } from '../metrics/rideStats'
 import { EMPTY_POWER, addPower, powerTotalAverage, rollingAverage, type PowerTotal, type Sample } from '../metrics/power'
 import { hrZone, hrZoneUppers, type ZoneNumber } from '../metrics/zones'
 import { steadySpeed, stepSpeed, type Position, type RiderParams } from '../physics/speed'
@@ -369,10 +370,24 @@ export class RideController {
     }
     this.ride = { ...this.ride, status: 'done' }
     await this.flush()
+    await this.cacheStats()
     this.finished = true
     await this.dispose()
     this.emit()
     return this.ride
+  }
+
+  // The overview reads these instead of the samples. A ride that was never recorded has none to cache.
+  private async cacheStats(): Promise<void> {
+    if (!this.recorded) return
+    try {
+      const stats = rideStats(await getSamples(this.rideId))
+      this.ride = { ...this.ride, ...stats }
+      await this.flushChain
+      await this.store(() => updateRide(this.ride))
+    } catch (e) {
+      console.warn('Could not cache the ride statistics', e)
+    }
   }
 
   private onTrainerState(s: ConnectionState): void {

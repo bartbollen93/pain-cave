@@ -8,6 +8,8 @@ export type Ride = {
   id: string; workoutId: string | null; name: string; startedAt: number; status: 'active' | 'done'
   session: SessionState | null; laps: number[]; durationSec: number
   mode?: 'erg' | 'free'; gearIndex?: number; position?: Position
+  // Written at finish so the activity overview needs no samples. Older rides lack them and are computed on demand.
+  avgPowerW?: number | null; avgHr?: number | null; distanceM?: number; powerPerMin?: number[]
 }
 
 export async function createRide(r: Ride): Promise<void> {
@@ -44,4 +46,10 @@ export async function listRides(): Promise<Ride[]> {
 export async function deleteAllRides(): Promise<void> {
   const tx = (await getDb()).transaction(['rides', 'samples'], 'readwrite')
   await Promise.all([tx.objectStore('rides').clear(), tx.objectStore('samples').clear(), tx.done])
+}
+// Removes a ride and its samples in one transaction.
+export async function deleteRide(id: string): Promise<void> {
+  const tx = (await getDb()).transaction(['rides', 'samples'], 'readwrite')
+  const keys = await tx.objectStore('samples').index('rideId').getAllKeys(id)
+  await Promise.all([tx.objectStore('rides').delete(id), ...keys.map((k) => tx.objectStore('samples').delete(k)), tx.done])
 }

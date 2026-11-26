@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createEmitter } from '../devices/common'
+import type { HeartRateDevice } from '../devices/types'
 import { createSimulatedTrainer } from '../devices/simulated'
 import { resetDb } from '../storage/db'
 import { getSamples, listRides } from '../storage/rides'
@@ -57,6 +59,27 @@ describe('saving a ride end to end', () => {
     expect(rides[0].laps).toEqual([60, 90])
     const ts = (await getSamples(rides[0].id)).map((s) => s.t)
     expect(ts).toEqual(Array.from({ length: 120 }, (_, i) => i))
+    trainer.disconnect().catch(() => {})
+  })
+
+  it('caches the overview statistics on the ride at finish', async () => {
+    const trainer = createSimulatedTrainer({ now })
+    const hr = createEmitter<[number, number]>()
+    const hrDevice: HeartRateDevice = { id: 'hr', name: 'HR', onHr: (cb) => hr.on(cb), onState: () => () => {}, disconnect: async () => {} }
+    const c = new RideController({ trainer, hr: hrDevice, settings, workout: null, now })
+    await c.start()
+    hr.emit(140, 0)
+    await ride(c, 90)
+    const finished = await c.finish()
+    const [stored] = await listRides()
+    for (const r of [finished, stored]) {
+      expect(r.avgPowerW).toBeGreaterThan(0)
+      expect(r.avgHr).toBe(140)
+      expect(r.distanceM).toBeGreaterThan(0)
+      expect(r.powerPerMin).toHaveLength(2)
+    }
+    const samples = await getSamples(stored.id)
+    expect(stored.distanceM).toBe(samples.at(-1)!.distanceM)
     trainer.disconnect().catch(() => {})
   })
 })

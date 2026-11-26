@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { BUTTON_DANGER_SOLID, BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
+import { CARD, DANGER, LABEL, LIST, PRIMARY, RIDE, SECONDARY, TITLE_ROW } from './startStyles'
+import { ActivityOverview } from '../components/ActivityOverview'
 import { connectTrainer as connectFtms } from '../../devices/ftms'
 import { connectHeartRate as connectHrm } from '../../devices/heartRate'
 import { createSimulatedTrainer } from '../../devices/simulated'
@@ -23,23 +24,13 @@ type Props = {
   // Rejecting keeps the start screen, with its devices, and shows the error.
   onRide: (workout: Workout | null, resume: Ride | undefined, devices: RideDevices) => void | Promise<void>
   onSettings: () => void
+  // Opens the summary of a finished ride.
+  onOpenRide?: (ride: Ride) => void
   connectTrainer?: ConnectTrainer
   connectHeartRate?: ConnectHeartRate
 }
 
 const simulated: ConnectTrainer = async () => createSimulatedTrainer()
-
-const LABEL = 'text-sm font-semibold uppercase tracking-[0.08em] text-muted'
-// One size for every button on the screen, so buttons in neighbouring cards share a height.
-const SIZE = 'inline-flex min-h-10 items-center whitespace-nowrap justify-center rounded-[10px] px-4 text-sm font-semibold'
-const SECONDARY = `${BUTTON_SECONDARY} ${SIZE}`
-const DANGER = `${BUTTON_DANGER_SOLID} ${SIZE}`
-const PRIMARY = `${BUTTON_PRIMARY} ${SIZE}`
-const RIDE = `${BUTTON_PRIMARY} ${SIZE} min-w-24`
-// Device cards and workout rows share this, so the first of each column starts on one line.
-const CARD = 'theme-card rounded-2xl bg-panel px-5 py-4 min-h-24'
-const LIST = 'flex flex-col gap-3'
-const TITLE_ROW = 'flex h-10 items-center justify-between gap-4'
 
 function message(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback
@@ -104,7 +95,7 @@ function useDeviceState(device: { onState(cb: (s: ConnectionState) => void): () 
   return device ? state : 'disconnected'
 }
 
-export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, connectHeartRate = connectHrm }: Props) {
+export function StartScreen({ onRide, onSettings, onOpenRide, connectTrainer = connectFtms, connectHeartRate = connectHrm }: Props) {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [workouts, setWorkouts] = useState<Workout[]>([])
   const [resumable, setResumable] = useState<Ride | null>(null)
@@ -323,7 +314,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
 
       {rideError ? <p role="alert" className="text-out">{rideError}</p> : null}
 
-      <div className="grid flex-grow grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <section className="flex flex-col gap-3">
           <div className={`${TITLE_ROW} flex-wrap max-sm:h-auto max-sm:min-h-10`}>
             <h2 className={LABEL}>Devices</h2>
@@ -428,7 +419,9 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
         </section>
       </div>
 
-      <footer className="text-[13px] text-muted">
+      <ActivityOverview ftp={(settings ?? DEFAULT_SETTINGS).ftp} onOpen={onOpenRide} />
+
+      <footer className="mt-auto text-[13px] text-muted">
         Works in Chrome or Edge. Rides are saved in this browser and can be exported as .fit for Strava.
       </footer>
     </main>

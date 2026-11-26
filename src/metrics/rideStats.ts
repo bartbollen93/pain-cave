@@ -1,0 +1,45 @@
+import type { RideSample } from '../storage/rides'
+import { averagePower } from './power'
+
+export type RideStats = { avgPowerW: number | null; avgHr: number | null; distanceM: number; powerPerMin: number[] }
+
+const mean = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null)
+
+// Mean power of each whole or partial minute of moving time, for a sparkline. Seconds without power count as 0 W.
+export function powerPerMinute(samples: RideSample[]): number[] {
+  const bins: number[][] = []
+  for (const s of samples) (bins[Math.floor(s.t / 60)] ??= []).push(s.watts ?? 0)
+  return Array.from(bins, (b) => (b ? Math.round(b.reduce((x, y) => x + y, 0) / b.length) : 0))
+}
+
+// What the activity overview shows per ride. The controller computes it once at finish and caches it on the Ride.
+export function rideStats(samples: RideSample[]): RideStats {
+  return {
+    avgPowerW: averagePower(samples.map((s) => s.watts)),
+    avgHr: mean(samples.map((s) => s.hr).filter((h): h is number => h != null)),
+    distanceM: samples.length ? samples[samples.length - 1].distanceM : 0,
+    powerPerMin: powerPerMinute(samples),
+  }
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+// h:mm:ss from an hour on, m:ss below it.
+export function formatDuration(sec: number): string {
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = Math.floor(sec % 60)
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+export function formatDay(ms: number): string {
+  const d = new Date(ms)
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`
+}
+export function formatDateTime(ms: number): string {
+  const d = new Date(ms)
+  return `${formatDay(ms)}, ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}

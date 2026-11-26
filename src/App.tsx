@@ -14,6 +14,7 @@ import { SummaryScreen } from './ui/screens/SummaryScreen'
 type Route =
   | { name: 'start' }
   | { name: 'settings' }
+  | { name: 'activity'; ride: Ride }
   | { name: 'ride'; active: ActiveRide }
   | { name: 'summary'; ride: Ride; loadReleaseFailed: boolean; devices: { trainer: TrainerDevice; hr?: HeartRateDevice } }
 
@@ -28,6 +29,7 @@ function Screens() {
   const toStart = () => setRoute({ name: 'start' })
 
   if (route.name === 'settings') return <SettingsScreen onBack={toStart} />
+  if (route.name === 'activity') return <SummaryScreen ride={route.ride} onDone={toStart} />
   if (route.name === 'summary') {
     const { devices } = route
     const onDone = () => {
@@ -80,7 +82,7 @@ function Screens() {
       },
     })
   }
-  return <StartScreen onRide={onRide} onSettings={() => setRoute({ name: 'settings' })} />
+  return <StartScreen onRide={onRide} onSettings={() => setRoute({ name: 'settings' })} onOpenRide={(ride) => setRoute({ name: 'activity', ride })} />
 }
 
 export default function App() {

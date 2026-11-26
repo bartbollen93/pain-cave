@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { TrainerDevice } from './devices/types'
 import { resetDb } from './storage/db'
-import { activeRide, createRide, getRide, listRides } from './storage/rides'
+import { activeRide, appendSamples, createRide, getRide, listRides } from './storage/rides'
 import App from './App'
 
 const created = vi.hoisted(() => [] as TrainerDevice[])
@@ -168,4 +168,22 @@ it('a reload during the ready popup offers no ride to resume', async () => {
   await screen.findByRole('button', { name: 'Use simulated trainer' })
   await new Promise(r => setTimeout(r, 200))
   expect(screen.queryByRole('region', { name: 'Resume ride' })).not.toBeInTheDocument()
+})
+
+describe('activities', () => {
+  it('opens a finished ride from the start screen and returns on Done', async () => {
+    await createRide({
+      id: 'past', workoutId: null, name: 'Tempo 3 x 8', startedAt: new Date(2026, 10, 26, 21, 40).getTime(), status: 'done',
+      session: null, laps: [], durationSec: 125, distanceM: 1000, powerPerMin: [100, 100, 100],
+    })
+    await appendSamples('past', [{ t: 0, watts: 250, cadence: 90, hr: null, speedMs: 8, distanceM: 8, targetW: null }])
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Open ride Tempo 3 x 8, Thu 26 Nov' }))
+    expect(await screen.findByRole('heading', { name: 'Tempo 3 x 8' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Time')).toHaveTextContent('2:05')
+    expect(await within(screen.getByLabelText('Average power')).findByText('250')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByRole('heading', { name: 'Activities' })).toBeInTheDocument()
+  })
 })
