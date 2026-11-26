@@ -1,4 +1,5 @@
 import { Encoder, Profile } from '@garmin/fitsdk'
+import { averagePower } from '../metrics/power'
 import type { Ride, RideSample } from '../storage/rides'
 
 type Fields = Record<string, unknown>
@@ -13,7 +14,7 @@ function defined(o: Fields): Fields {
 
 function stats(samples: RideSample[]) {
   return {
-    avgPower: avg(present(samples.map((s) => s.watts))),
+    avgPower: averagePower(samples.map((s) => s.watts)) ?? undefined,
     avgHeartRate: avg(present(samples.map((s) => s.hr))),
     avgCadence: avg(present(samples.map((s) => s.cadence))),
   }

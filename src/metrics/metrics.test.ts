@@ -1,4 +1,4 @@
-import { rollingAverage, normalizedPower, type Sample } from './power'
+import { rollingAverage, normalizedPower, averagePower, addPower, powerTotalAverage, EMPTY_POWER, type Sample } from './power'
 import { hrZoneUppers, hrZone, powerZone } from './zones'
 import { marginState } from './margin'
 
@@ -64,5 +64,20 @@ describe('marginState', () => {
     expect(marginState(182, 192, 5)).toBe('near')
     expect(marginState(175, 192, 5)).toBe('near')
     expect(marginState(170, 192, 5)).toBe('out')
+  })
+})
+
+describe('averagePower', () => {
+  it('skips seconds without power and rounds', () => {
+    expect(averagePower([100, null, 201, undefined])).toBe(151)
+  })
+  it('is null when no second has power', () => {
+    expect(averagePower([])).toBeNull()
+    expect(averagePower([null, null])).toBeNull()
+  })
+  it('gives the same result added second by second', () => {
+    const total = [100, null, 201].reduce(addPower, EMPTY_POWER)
+    expect(total).toEqual({ sum: 301, count: 2 })
+    expect(powerTotalAverage(total)).toBe(151)
   })
 })

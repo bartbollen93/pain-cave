@@ -52,3 +52,11 @@ describe('rideToFit', () => {
     expect('avgHeartRate' in messages.sessionMesgs![0]).toBe(false)
   })
 })
+
+describe('rideToFit averages', () => {
+  it('skips seconds without power in the average power', () => {
+    const { ride, samples } = makeRide([])
+    const mixed = samples.map((s) => ({ ...s, watts: s.t % 2 === 0 ? 200 : null }))
+    expect(decode(rideToFit(ride, mixed)).messages.sessionMesgs![0].avgPower).toBe(200)
+  })
+})

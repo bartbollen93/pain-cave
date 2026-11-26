@@ -679,6 +679,25 @@ describe('averages', () => {
     expect(c.getSnapshot().intervalAvgW).toBeNull()
   })
 
+  it('skips seconds without power, like the summary and the .fit file', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    for (let s = 0; s <= 6; s++) {
+      at(s * 1000)
+      // Power for the first two seconds, then the power meter goes quiet.
+      if (s < 2) f.emit(100)
+      await c.tick()
+    }
+    expect(c.getSnapshot().sessionAvgW).toBe(100)
+    expect(c.getSnapshot().intervalAvgW).toBe(100)
+    await c.togglePause()
+    const [saved] = await listRides()
+    const c2 = make({ trainer: fakeTrainer().trainer, resume: saved })
+    await c2.start({ paused: true })
+    expect(c2.getSnapshot().sessionAvgW).toBe(100)
+  })
+
   it('reports the interval average for the current block only', async () => {
     const f = fakeTrainer()
     const c = make({ trainer: f.trainer })

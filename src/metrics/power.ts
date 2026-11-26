@@ -13,6 +13,23 @@ export function rollingAverage(samples: Sample[], now: number, windowSec: 1 | 3 
   return n === 0 ? null : sum / n
 }
 
+// Average power has one rule everywhere (ride screen, summary, .fit): a second without power is
+// skipped, not counted as 0 W. PowerTotal lets the ride screen add it up second by second.
+export type PowerTotal = { sum: number; count: number }
+export const EMPTY_POWER: PowerTotal = { sum: 0, count: 0 }
+
+export function addPower(total: PowerTotal, watts: number | null | undefined): PowerTotal {
+  return watts == null ? total : { sum: total.sum + watts, count: total.count + 1 }
+}
+
+export function powerTotalAverage(total: PowerTotal): number | null {
+  return total.count === 0 ? null : Math.round(total.sum / total.count)
+}
+
+export function averagePower(watts: readonly (number | null | undefined)[]): number | null {
+  return powerTotalAverage(watts.reduce(addPower, EMPTY_POWER))
+}
+
 const NP_WINDOW = 30
 
 export function normalizedPower(perSecondWatts: number[]): number | null {

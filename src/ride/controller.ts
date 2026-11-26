@@ -3,7 +3,7 @@ import type { SessionState, SessionView } from '../engine/session'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../devices/types'
 import { GEARS, gearCommand, type Gear } from '../gears/gears'
 import { marginState, type MarginState } from '../metrics/margin'
-import { rollingAverage, type Sample } from '../metrics/power'
+import { EMPTY_POWER, addPower, powerTotalAverage, rollingAverage, type PowerTotal, type Sample } from '../metrics/power'
 import { hrZone, hrZoneUppers, type ZoneNumber } from '../metrics/zones'
 import { steadySpeed, stepSpeed, type Position, type RiderParams } from '../physics/speed'
 import { appendSamples, createRide, getSamples, updateRide, type Ride, type RideSample } from '../storage/rides'
@@ -83,11 +83,10 @@ export class RideController {
   private flushChain: Promise<void> = Promise.resolve()
 
   private power: Sample[] = []
-  private wattsSum = 0
-  private wattsCount = 0
+  // Seconds without power are skipped, the same rule as the summary and the .fit file.
+  private sessionPower: PowerTotal = EMPTY_POWER
   private intervalIndex: number | null = null
-  private intervalSum = 0
-  private intervalCount = 0
+  private intervalPower: PowerTotal = EMPTY_POWER
   // FTMS can split a reading over packets: each field keeps its last value until it is stale.
   private wattsNow: number | null = null
   private lastWattsAt = -Infinity
@@ -221,8 +220,7 @@ export class RideController {
         const samples = await getSamples(this.rideId)
         const last = samples.at(-1)
         if (last) this.distanceM = last.distanceM
-        for (const x of samples) this.wattsSum += x.watts ?? 0
-        this.wattsCount = samples.length
+        this.sessionPower = samples.reduce((total, x) => addPower(total, x.watts), EMPTY_POWER)
       } catch (e) {
         console.warn('Could not read the saved samples', e)
       }
@@ -439,9 +437,8 @@ export class RideController {
     const hr = this.currentHr(now)
     for (let s = this.recordedSec; s < upTo; s++) {
       const p = watts1s ?? 0
-      this.wattsSum += p
-      this.wattsCount++
-      this.addToInterval(s, upTo, now, p)
+      this.sessionPower = addPower(this.sessionPower, watts1s)
+      this.addToInterval(s, upTo, now, watts1s)
       this.speedMs = this.mode === 'erg' && targetW !== null ? steadySpeed(p, rider) : stepSpeed(this.speedMs, p, 1, rider)
       this.distanceM += this.speedMs
       this.buffer.push({
@@ -458,16 +455,14 @@ export class RideController {
   }
 
   // Counts second `s` towards the block it was ridden in, taken at the middle of that second.
-  private addToInterval(s: number, upTo: number, now: number, watts: number): void {
+  private addToInterval(s: number, upTo: number, now: number, watts: number | null): void {
     if (!this.session) return
     const index = engine.view(this.session, now - (upTo - s - 0.5) * 1000).blockIndex
     if (index !== this.intervalIndex) {
       this.intervalIndex = index
-      this.intervalSum = 0
-      this.intervalCount = 0
+      this.intervalPower = EMPTY_POWER
     }
-    this.intervalSum += watts
-    this.intervalCount++
+    this.intervalPower = addPower(this.intervalPower, watts)
   }
 
   private flush(): Promise<void> {
@@ -616,10 +611,10 @@ export class RideController {
       gear: GEARS[this.gearIndex - 1],
       rideSec: this.rideSec(now),
       laps: [...this.laps],
-      sessionAvgW: this.wattsCount > 0 ? Math.round(this.wattsSum / this.wattsCount) : null,
+      sessionAvgW: powerTotalAverage(this.sessionPower),
       intervalAvgW:
-        this.mode === 'erg' && view && this.intervalCount > 0 && this.intervalIndex === view.blockIndex
-          ? Math.round(this.intervalSum / this.intervalCount)
+        this.mode === 'erg' && view && this.intervalIndex === view.blockIndex
+          ? powerTotalAverage(this.intervalPower)
           : null,
       loadReleaseFailed: this.loadReleaseFailed,
       finished: this.finished,

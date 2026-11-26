@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { rideToFit } from '../../export/fit'
-import { normalizedPower } from '../../metrics/power'
+import { averagePower, normalizedPower } from '../../metrics/power'
 import { getSamples, type Ride, type RideSample } from '../../storage/rides'
 
 // loadReleaseFailed: the trainer did not confirm the last load release, so it may still hold a load.
@@ -44,11 +44,10 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
 
   const stats = useMemo(() => {
     if (!samples) return null
-    const watts = samples.map((s) => s.watts).filter((w): w is number => w != null)
     const hr = samples.map((s) => s.hr).filter((h): h is number => h != null)
     const mean = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null)
     const np = normalizedPower(samples.map((s) => s.watts ?? 0))
-    return { avgPower: mean(watts), np: np == null ? null : Math.round(np), avgHr: mean(hr) }
+    return { avgPower: averagePower(samples.map((s) => s.watts)), np: np == null ? null : Math.round(np), avgHr: mean(hr) }
   }, [samples])
 
   function download() {
