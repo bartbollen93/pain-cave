@@ -42,6 +42,8 @@
   --ic-power-size: min(320px, 32vh);
   --ic-interval-size: min(140px, 14.5vh);
   --ic-stat-size: min(76px, 8vh);
+  /* The ride popup body in Ready and during the countdown; the countdown digit is sized from it (line box = body). */
+  --ic-gate-body: 240px;
 
   /* Scanlines and the dot matrix sit behind text, never over it, so they cost no contrast. */
   --scanlines: repeating-linear-gradient(
@@ -59,7 +61,6 @@
     var(--scanlines),
     radial-gradient(ellipse 80% 70% at 50% 45%, rgba(61, 44, 122, 0.30) 0%, rgba(7, 5, 15, 0) 70%),
     radial-gradient(ellipse 120% 110% at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.55) 100%);
-  background-attachment: fixed;
 }
 
 /* Cabinet bezel: a fixed rounded frame round the viewport. Only its soft inner edge reaches the
@@ -128,7 +129,7 @@
 [data-theme="insert-coin"] [data-readout="gear"] { font-size: 150px; }
 [data-theme="insert-coin"] [data-readout="interval"] { font-size: var(--ic-interval-size); line-height: 0.85; }
 [data-theme="insert-coin"] [data-readout="stat"] { font-size: var(--ic-stat-size); line-height: 0.85; }
-[data-theme="insert-coin"] [data-readout="countdown"] { font-size: 300px; line-height: 0.8; color: var(--near); }
+[data-theme="insert-coin"] [data-readout="countdown"] { font-size: calc(var(--ic-gate-body) * 1.25); line-height: 0.8; color: var(--near); }
 
 /* Units in the pixel face so they belong to the number */
 [data-theme="insert-coin"] [data-readout] + [data-part="unit"] {
@@ -272,6 +273,7 @@
   left: -6px;
   width: 16px;
   height: 10px;
+  pointer-events: none;
   background: var(--fg);
   clip-path: polygon(0 0, 100% 0, 100% 40%, 75% 40%, 75% 70%, 62% 70%, 62% 100%, 38% 100%, 38% 70%, 25% 70%, 25% 40%, 0 40%);
 }
@@ -341,8 +343,8 @@
 [data-theme="insert-coin"] .bg-zone-3 { box-shadow: 0 0 26px -6px var(--zone-3); }
 [data-theme="insert-coin"] .bg-zone-4 { box-shadow: 0 0 26px -6px var(--zone-4); }
 [data-theme="insert-coin"] .bg-zone-5 { box-shadow: 0 0 26px -6px var(--zone-5); }
-[data-theme="insert-coin"] [class*="bg-zone-"] { border-radius: 4px; }
-[data-theme="insert-coin"] [class*="bg-zone-"] .theme-big { text-shadow: none; }
+[data-theme="insert-coin"] :is(.bg-zone-1, .bg-zone-2, .bg-zone-3, .bg-zone-4, .bg-zone-5) { border-radius: 4px; }
+[data-theme="insert-coin"] :is(.bg-zone-1, .bg-zone-2, .bg-zone-3, .bg-zone-4, .bg-zone-5) .theme-big { text-shadow: none; }
 
 /* ----- Shortcut bar: cabinet push buttons ----- */
 [data-theme="insert-coin"] kbd {
@@ -409,6 +411,7 @@
   left: 24px;
   right: 24px;
   height: 8px;
+  pointer-events: none;
   background:
     radial-gradient(circle at 4px 4px, var(--near) 2.5px, transparent 3.5px) 0 0 / 32px 8px repeat-x,
     radial-gradient(circle at 4px 4px, var(--accent) 2.5px, transparent 3.5px) 16px 0 / 32px 8px repeat-x;
@@ -417,12 +420,18 @@
 @keyframes ic-marquee {
   to { background-position: 16px 0, 32px 0; }
 }
-/* Coin slot in the top right corner: a lit slit in a small plate */
-[data-theme="insert-coin"] [role="dialog"][data-state]::after {
+/* Coin slot: a lit slit in a small plate at the right end of the title. It hangs on the title, not on the dialog,
+   so it can never cover the load release warning or its Dismiss button above the title, and clicks pass through. */
+[data-theme="insert-coin"] [data-part="gate-title"] {
+  position: relative;
+}
+[data-theme="insert-coin"] [data-part="gate-title"]::after {
   content: "";
   position: absolute;
-  top: 46px;
-  right: 28px;
+  top: 50%;
+  right: -4px;
+  transform: translateY(-50%);
+  pointer-events: none;
   width: 30px;
   height: 46px;
   border-radius: 3px;
@@ -447,7 +456,7 @@
 /* Ready and the countdown share one taller body, so the countdown number can be big and the popup keeps its size
    when Start is pressed. The app's own body height is sized for its smaller number. */
 [data-theme="insert-coin"] :is([data-state="ready"], [data-state="counting"]) [data-part="gate-body"] {
-  height: 240px;
+  height: var(--ic-gate-body);
 }
 [data-theme="insert-coin"] [data-part="gate-figure"] {
   font-size: 64px;

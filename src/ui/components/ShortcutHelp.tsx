@@ -40,7 +40,7 @@ export function ShortcutHelp({ bindings, open, onClose }: Props) {
 
   if (!open) return null
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-bg/80" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-bg/80" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"

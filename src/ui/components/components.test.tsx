@@ -248,6 +248,11 @@ describe('block progress bar', () => {
 })
 
 describe('ShortcutHelp', () => {
+  it('stacks above the ride popup (z-40) and the theme bezel (z-index 30)', () => {
+    render(<ShortcutHelp bindings={DEFAULT_SETTINGS.shortcuts} open onClose={() => {}} />)
+    expect(screen.getByRole('dialog').parentElement).toHaveClass('fixed', 'inset-0', 'z-50')
+  })
+
   it('lists every action with its binding', () => {
     render(<ShortcutHelp bindings={DEFAULT_SETTINGS.shortcuts} open onClose={() => {}} />)
     const dialog = screen.getByRole('dialog')

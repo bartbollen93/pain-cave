@@ -50,6 +50,14 @@ describe('PowerPanel hooks', () => {
     expect(container.querySelector('section')).toHaveAttribute('data-power-zone', zone)
   })
 
+  // 75 % of FTP is the top of zone 2 (powerZone bounds are inclusive), so 300 W at FTP 400 is zone 2 and 320 W zone 3.
+  it.each([
+    [300, '2'], [320, '3'],
+  ])('uses the rider FTP: %i W at FTP 400', (watts, zone) => {
+    const { container } = render(<PowerPanel snapshot={{ ...snap, wattsAvg: watts }} settings={{ ...settings, ftp: 400 }} />)
+    expect(container.querySelector('section')).toHaveAttribute('data-power-zone', zone)
+  })
+
   it('leaves data-power-zone out without a power reading', () => {
     const { container } = render(<PowerPanel snapshot={{ ...snap, wattsAvg: null, margin: null }} settings={settings} />)
     expect(container.querySelector('section')).not.toHaveAttribute('data-power-zone')
