@@ -1,0 +1,141 @@
+/* Theme: Open Late (neon)
+   Fonts, load once in the document head:
+   <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+   Hook classes assume Tailwind utilities generated from the tokens
+   (bg-panel, bg-panel-raised, bg-zone-1..5, font-display). */
+
+[data-theme="neon"] {
+  --bg: #0F0A0D;
+  --panel: #1A1218;
+  --panel-raised: #261A23;
+  --fg: #FFF3F7;
+  --muted: #CDAFC2;
+  --accent: #FF4FA3;
+  --border: #4A2B40;
+  --in-range: #5CFF8F;
+  --near: #FFC93C;
+  --out: #FF4B2B;
+  --zone-1: #A39DAD;
+  --zone-2: #74C0FF;
+  --zone-3: #63E89E;
+  --zone-4: #FFEE55;
+  --zone-5: #FF2E2E;
+  --on-zone: #0F0A0D;
+
+  --font-display: "Quicksand", "Manrope", sans-serif;
+  --font-body: "Manrope", system-ui, sans-serif;
+
+  /* The tube: a near-white core inside rose glass */
+  --tube-core: color-mix(in srgb, var(--accent) 35%, #FFFFFF);
+}
+
+/* The wall behind the sign: warm black, lit pink where the big panel hangs */
+[data-theme="neon"] body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 60% 55% at 33% 42%, rgba(255, 79, 163, 0.08), transparent 70%),
+    radial-gradient(ellipse 40% 50% at 82% 40%, rgba(255, 79, 163, 0.05), transparent 70%),
+    linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, 0.35));
+}
+
+/* Panels: a bent glass tube runs along the edge. The panel itself only
+   carries a faint pink spill on its inner edge, below the content. */
+[data-theme="neon"] .bg-panel {
+  position: relative;
+  border-radius: 24px;
+  box-shadow: inset 0 0 30px -6px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* The tube and its halo live on ::before. Inset rings only cover the outer
+   2 px of the panel and outset shadows never paint inside the box, so the
+   tube light never sits on top of text. */
+[data-theme="neon"] .bg-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px var(--tube-core),
+    0 0 0 1px var(--tube-core),
+    inset 0 0 0 2px var(--accent),
+    0 0 0 2.5px var(--accent),
+    0 0 8px 2px color-mix(in srgb, var(--accent) 65%, transparent),
+    0 0 36px 4px color-mix(in srgb, var(--accent) 26%, transparent),
+    0 0 90px 12px color-mix(in srgb, var(--accent) 11%, transparent);
+  animation:
+    neon-strike 2.4s steps(1, end) 1,
+    neon-hum 11s ease-in-out 2.4s infinite;
+}
+
+/* Electrode gap: the tube stops and starts again near the lower left bend,
+   as a real bent tube does where it passes through the backing */
+[data-theme="neon"] .bg-panel::after {
+  content: "";
+  position: absolute;
+  left: 44px;
+  bottom: -5px;
+  width: 22px;
+  height: 10px;
+  border-radius: 5px;
+  pointer-events: none;
+  background: var(--bg);
+  box-shadow:
+    inset 3px 0 0 -1px var(--tube-core),
+    inset -3px 0 0 -1px var(--tube-core);
+}
+
+/* Pills, tags and keycaps: a thin single tube with a small halo */
+[data-theme="neon"] .bg-panel-raised {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 0 12px -3px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* Lit numbers: rounded monoline digits with a halo behind them.
+   The glyph itself stays solid; the glow starts wide and faint,
+   so the edges of the digits stay sharp at riding distance. */
+[data-theme="neon"] .font-display {
+  text-shadow:
+    0 0 14px color-mix(in srgb, currentColor 38%, transparent),
+    0 0 44px color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* Zone blocks: lightboxes. The halo grows with the zone number,
+   so zone 5 is the brightest sign on the wall. */
+[data-theme="neon"] [class*="bg-zone-"] { border-radius: 24px; }
+[data-theme="neon"] .bg-zone-1 { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35), 0 0 6px 0 color-mix(in srgb, var(--zone-1) 40%, transparent); }
+[data-theme="neon"] .bg-zone-2 { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.40), 0 0 18px 1px color-mix(in srgb, var(--zone-2) 45%, transparent); }
+[data-theme="neon"] .bg-zone-3 { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.45), 0 0 28px 3px color-mix(in srgb, var(--zone-3) 50%, transparent); }
+[data-theme="neon"] .bg-zone-4 { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.50), 0 0 40px 5px color-mix(in srgb, var(--zone-4) 55%, transparent); }
+[data-theme="neon"] .bg-zone-5 { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.55), 0 0 56px 8px color-mix(in srgb, var(--zone-5) 60%, transparent); }
+[data-theme="neon"] [class*="bg-zone-"] .font-display { text-shadow: none; }
+
+[data-theme="neon"] kbd {
+  font-family: var(--font-body);
+  border-radius: 8px;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+/* Motion, on the tube light only, never on text.
+   Strike: once on load the tubes catch like a sign being switched on.
+   Hum: a slow breathing of the halo with one faint dip near the end. */
+@keyframes neon-strike {
+  0%   { opacity: 0.15; }
+  20%  { opacity: 0.6; }
+  32%  { opacity: 0.35; }
+  50%  { opacity: 0.85; }
+  62%  { opacity: 0.6; }
+  76%  { opacity: 1; }
+  100% { opacity: 1; }
+}
+@keyframes neon-hum {
+  0%, 100% { opacity: 1; }
+  45%      { opacity: 0.86; }
+  88%      { opacity: 1; }
+  90%      { opacity: 0.78; }
+  92%      { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="neon"] .bg-panel::before { animation: none; opacity: 1; }
+}

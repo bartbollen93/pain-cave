@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cockpit sketch</title>
+<style>
+[data-theme="dark"]{--bg:#0e1113;--panel:#161b1e;--panel-raised:#1a1f22;--fg:#f2f4f5;--muted:#9aa4ab;--accent:#c8f169;--border:#2d3438;--in-range:#c8f169;--near:#e5b83c;--out:#ff6b5a;--zone-1:#8a949b;--zone-2:#5b9bd5;--zone-3:#4cbf7a;--zone-4:#e5b83c;--zone-5:#ff7a59;--on-zone:#0e1113;--world-sky:#1b2330;--world-horizon:#3a3346;--world-ground:#14181b}
+[data-theme="arcade"]{--bg:#07050F;--panel:#110C24;--panel-raised:#1A1433;--fg:#FFF8E7;--muted:#B3A6E0;--accent:#FF3DD8;--border:#3D2C7A;--in-range:#3DFF7A;--near:#FFB020;--out:#FF3355;--zone-1:#837AAE;--zone-2:#45BCFF;--zone-3:#2EE86A;--zone-4:#FFF04D;--zone-5:#FF6666;--on-zone:#07050F;--world-sky:#0b0620;--world-horizon:#5a1c6e;--world-ground:#0d0a1c}
+[data-theme="cryo"]{--bg:#04070C;--panel:#0A1220;--panel-raised:#101B2C;--fg:#E6F3FF;--muted:#8CA3BD;--accent:#5CE1FF;--border:#1E3550;--in-range:#5CF5C8;--near:#FFB547;--out:#FF5C7C;--zone-1:#6F8199;--zone-2:#62B6FF;--zone-3:#45E8B0;--zone-4:#FFF08F;--zone-5:#FF6383;--on-zone:#04070C;--world-sky:#0a1a2c;--world-horizon:#2a5a78;--world-ground:#0b1626}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums}
+canvas{display:block}
+.computer{position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);width:min(34vw,560px);background:var(--panel);border:2px solid var(--border);border-radius:18px;padding:14px 18px 12px;box-shadow:0 10px 40px rgba(0,0,0,.6);box-sizing:border-box}
+.label{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.power{font-size:clamp(64px,8.5vw,128px);font-weight:700;line-height:.95}
+.power small{font-size:.3em;color:var(--muted);font-weight:500}
+.block{text-align:right}
+.block .t{font-size:clamp(28px,3.2vw,52px);font-weight:700}
+.margin{position:relative;height:12px;border-radius:6px;background:var(--panel-raised);margin:8px 0 10px}
+.margin .band{position:absolute;top:0;bottom:0;left:40%;width:20%;background:color-mix(in oklab,var(--in-range) 30%,transparent);border-radius:6px}
+.margin .mark{position:absolute;top:-4px;width:6px;height:20px;border-radius:3px;background:var(--in-range);transform:translateX(-50%)}
+.stats{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:8px}
+.stat{background:var(--panel-raised);border-radius:10px;padding:6px 10px}
+.stat .v{font-size:clamp(22px,2.4vw,40px);font-weight:700}
+.hr{background:var(--zone-3);color:var(--on-zone)}
+.hr .label{color:var(--on-zone);opacity:.8}
+.warn{font-size:15px;font-weight:600;height:20px}
+.pulse{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 2px var(--pc),0 10px 40px rgba(0,0,0,.6)}50%{box-shadow:0 0 0 8px var(--pc),inset 0 0 0 2000px color-mix(in oklab,var(--pc) 25%,transparent)}}
+@media (prefers-reduced-motion: reduce){.pulse{animation:none;box-shadow:0 0 0 5px var(--pc)}}
+.hint{position:fixed;left:0;right:0;bottom:0;padding:6px 16px;font-size:12px;color:var(--muted);text-align:center;background:color-mix(in oklab,var(--bg) 70%,transparent)}
+kbd{background:var(--panel-raised);border:1px solid var(--border);border-radius:4px;padding:0 5px;color:var(--fg)}
+.note{position:fixed;top:12px;left:16px;font-size:12px;color:var(--muted)}
+@media (max-width:700px){.computer{width:calc(100vw - 32px);bottom:44px}}
+</style>
+</head>
+<body>
+<div class="note">Sketch, simulated data. Signal Valley world, ERG workout.</div>
+<div class="computer" id="computer">
+  <div class="row">
+    <div>
+      <div class="label">Power, 3 s average</div>
+      <div class="power"><span id="pw">0</span><small> W</small></div>
+    </div>
+    <div class="block">
+      <div class="label" id="blockName">Block</div>
+      <div class="t" id="left">0:00</div>
+      <div class="warn" id="warn"></div>
+    </div>
+  </div>
+  <div class="margin"><div class="band"></div><div class="mark" id="mark"></div></div>
+  <div class="stats">
+    <div class="stat hr" id="hrBox"><div class="label" id="hrLabel">HR Z3</div><div class="v" id="hr">0</div></div>
+    <div class="stat"><div class="label">Cadence</div><div class="v" id="cad">0</div></div>
+    <div class="stat"><div class="label">km/h</div><div class="v" id="spd">0</div></div>
+    <div class="stat"><div class="label" id="posLabel">Hoods</div><div class="v" id="dist">0.0</div></div>
+  </div>
+</div>
+<div class="hint"><kbd>Space</kbd> pause <kbd>A</kbd> position <kbd>T</kbd> theme <kbd>M</kbd> reduced motion <kbd>Right</kbd> next block</div>
+
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+// Simulated workout: short blocks so the gates come round quickly.
+const FTP = 236;
+const blocks = [
+  {name:'Easy', pct:0.55, sec:25},{name:'Tempo', pct:0.82, sec:25},
+  {name:'Threshold', pct:0.98, sec:20},{name:'Easy', pct:0.55, sec:20},
+  {name:'VO2', pct:1.15, sec:15},{name:'Easy', pct:0.55, sec:25}];
+const zoneOf = p => p < .6 ? 1 : p < .76 ? 2 : p < .9 ? 3 : p < 1.05 ? 4 : 5;
+const totalSec = blocks.reduce((a,b)=>a+b.sec,0);
+
+const root = document.documentElement;
+const css = n => getComputedStyle(root).getPropertyValue(n).trim();
+let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Renderer, scene, camera
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65,1,0.05,900);
+scene.add(camera);
+scene.fog = new THREE.Fog(0,60,420);
+
+// Road centreline: gentle bends and rolling height, all from distance s.
+const cx = s => 18*Math.sin(s/140) + 7*Math.sin(s/53);
+const cy = s => 3*Math.sin(s/220) + 1.2*Math.sin(s/90);
+const centre = s => new THREE.Vector3(cx(s), cy(s), -s);
+
+// Sky gradient dome
+const skyMat = new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
+  uniforms:{top:{value:new THREE.Color()},hor:{value:new THREE.Color()}},
+  vertexShader:'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'uniform vec3 top;uniform vec3 hor;varying vec3 p;void main(){float h=clamp(p.y*2.5,0.,1.);gl_FragColor=vec4(mix(hor,top,pow(h,.6)),1.);}'});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(800,24,12), skyMat);
+camera.add(sky);
+
+// Ground
+const groundMat = new THREE.MeshBasicMaterial();
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000,2000), groundMat);
+ground.rotation.x = -Math.PI/2; scene.add(ground);
+const grid = new THREE.GridHelper(2000,200); grid.material.transparent = true; grid.material.opacity = .12; scene.add(grid);
+
+// Road strip rebuilt each frame for the window ahead (cheap: about 400 vertices)
+const SEG = 200, STEP = 2.5, HALF = 3.2;
+const roadGeo = new THREE.BufferGeometry();
+roadGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((SEG+1)*2*3),3));
+const idx=[]; for(let i=0;i<SEG;i++){const a=i*2;idx.push(a,a+2,a+1,a+1,a+2,a+3);} roadGeo.setIndex(idx);
+const roadMat = new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+const road = new THREE.Mesh(roadGeo, roadMat); scene.add(road);
+const dashGeo = new THREE.PlaneGeometry(0.15,3); dashGeo.rotateX(-Math.PI/2);
+const dashMat = new THREE.MeshBasicMaterial();
+const dashes = new THREE.InstancedMesh(dashGeo,dashMat,60); scene.add(dashes);
+
+// Edge light posts (zone colour of the current block) and floating monoliths
+const postGeo = new THREE.BoxGeometry(0.12,2.2,0.12); postGeo.translate(0,1.1,0);
+const postMat = new THREE.MeshBasicMaterial();
+const posts = new THREE.InstancedMesh(postGeo,postMat,80); scene.add(posts);
+const monoGeo = new THREE.BoxGeometry(1,1,1);
+const monoMat = new THREE.MeshBasicMaterial({transparent:true,opacity:.85});
+const monos = new THREE.InstancedMesh(monoGeo,monoMat,40); scene.add(monos);
+const hash = n => { const x = Math.sin(n*127.1)*43758.5453; return x - Math.floor(x); };
+
+// Zone gate placed so the rider passes through it exactly at the block change.
+const gateMat = new THREE.MeshBasicMaterial({color:0xffffff});
+const gate = new THREE.Mesh(new THREE.TorusGeometry(4.6,0.18,8,40,Math.PI), gateMat);
+scene.add(gate);
+
+// Sign on top of the gate with the next block's power, drawn on a canvas texture
+// so it always faces the rider and stays sharp.
+const signCanvas = document.createElement('canvas'); signCanvas.width = 512; signCanvas.height = 160;
+const signTex = new THREE.CanvasTexture(signCanvas);
+signTex.colorSpace = THREE.SRGBColorSpace;
+// The sign is part of the arch: a fixed size in the world, so it grows as you ride closer.
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.0), new THREE.MeshBasicMaterial({map: signTex, transparent: true, depthWrite: false, side: THREE.DoubleSide}));
+sign.position.set(0, 4.6 + 0.18 + 1.0, 0);
+sign.rotation.y = Math.PI; // the gate looks down the road, so turn the sign to face the rider
+// a short post on each side holds the sign on the arch
+const signPostMat = new THREE.MeshBasicMaterial({color: 0xffffff});
+for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.12), signPostMat); p.position.set(sx * 1.6, 4.6 + 0.18, 0); gate.add(p); }
+gate.add(sign);
+let signKey = '';
+function drawSign(watts, name, zone){
+  const key = `${watts}|${name}|${zone}|${document.documentElement.dataset.theme}`;
+  if (key === signKey) return; signKey = key;
+  const g = signCanvas.getContext('2d'), W = signCanvas.width, H = signCanvas.height;
+  g.clearRect(0, 0, W, H);
+  const r = 28; g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, r);
+  g.fillStyle = css(`--zone-${zone}`); g.fill();
+  g.fillStyle = css('--on-zone'); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '700 84px "Space Grotesk", system-ui, sans-serif';
+  g.fillText(`${watts} W`, W / 2, H / 2 - 12);
+  g.font = '700 36px Inter, system-ui, sans-serif';
+  g.fillText(name.toUpperCase(), W / 2, H / 2 + 46);
+  signTex.needsUpdate = true;
+}
+
+// Cockpit: bars built from tubes, attached to the camera so it never moves on screen.
+const cockpit = new THREE.Group(); camera.add(cockpit);
+const barMat = new THREE.MeshBasicMaterial({color:0x50565c});
+const tapeMat = new THREE.MeshBasicMaterial({color:0x2a2e33});
+function tube(points, r, mat){ return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),40,r,10,false), mat); }
+function buildBars(pos){
+  cockpit.clear();
+  const y=-0.3, z=-0.5, W=1.3;
+  for (const sx of [-1,1]) {
+    const pts = [[0,y,z],[sx*0.12,y,z],[sx*0.2,y,z+0.01],[sx*0.21,y-0.01,z-0.09],[sx*0.21,y-0.08,z-0.12],
+      [sx*0.21,y-0.16,z-0.07],[sx*0.21,y-0.17,z+0.04]].map(([a,b,c])=>new THREE.Vector3(a*W,b,c));
+    cockpit.add(tube(pts,0.016,tapeMat));
+    if (pos === 'aero') cockpit.add(tube([new THREE.Vector3(sx*0.07,y+0.04,z+0.03),new THREE.Vector3(sx*0.07,y+0.05,z-0.2),new THREE.Vector3(sx*0.06,y+0.07,z-0.3)],0.012,barMat));
+  }
+  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.05,0.04,0.16), barMat); stem.position.set(0,y-0.01,z+0.07); cockpit.add(stem);
+  // hands as simple capsules where the rider holds the bar
+  const handMat = new THREE.MeshBasicMaterial({color:0x6b5a4e});
+  const hp = pos==='drops' ? [0.21,y-0.15,z-0.04] : pos==='aero' ? [0.07,y+0.06,z-0.2] : [0.21,y-0.01,z-0.06];
+  for (const sx of [-1,1]) { const h = new THREE.Mesh(new THREE.CapsuleGeometry(0.03,0.05,4,8),handMat); h.position.set(sx*hp[0]*(pos==='aero'?1:W),hp[1]+0.02,hp[2]); h.rotation.x=Math.PI/2.4; cockpit.add(h); }
+}
+const positions=['hoods','drops','aero']; let posI=0; buildBars('hoods');
+
+function applyTheme(){
+  skyMat.uniforms.top.value.set(css('--world-sky'));
+  skyMat.uniforms.hor.value.set(css('--world-horizon'));
+  scene.fog.color.set(css('--world-horizon'));
+  groundMat.color.set(css('--world-ground'));
+  grid.material.color.set(css('--accent'));
+  roadMat.color.set(css('--border'));
+  dashMat.color.set(css('--fg'));
+  monoMat.color.set(css('--border'));
+}
+applyTheme();
+
+function resize(){ renderer.setSize(innerWidth,innerHeight); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize',resize); resize();
+
+// Simulated ride state, standing in for RideSnapshot
+let paused=false, t=+(new URLSearchParams(location.search).get('t')||0), viewDist=0, realDist=0, speedKmh=+(new URLSearchParams(location.search).get('v')||0), p3=150, hr=128, cad=90;
+const m=new THREE.Matrix4(), v=new THREE.Vector3(), q=new THREE.Quaternion(), sc=new THREE.Vector3(1,1,1);
+function blockAt(sec){ let a=0; for(let i=0;i<blocks.length;i++){ if(sec<a+blocks[i].sec) return {i,left:a+blocks[i].sec-sec}; a+=blocks[i].sec; } return {i:0,left:blocks[0].sec}; }
+const steady = w => 3.6*Math.cbrt(Math.max(w,0)/(0.5*1.225*0.32))*0.97; // rough flat-road speed, aero only
+const fmt = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+const $ = id => document.getElementById(id);
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min((now-last)/1000,0.1); last=now;
+  if(!paused){
+    t=(t+dt)%totalSec;
+    const {i,left}=blockAt(t), b=blocks[i], target=b.pct*FTP;
+    p3 += (target + 8*Math.sin(now/700) - p3)*Math.min(1,dt*1.5);
+    cad += (88+4*Math.sin(now/3000)-cad)*dt;
+    hr += (100+60*b.pct-hr)*dt*0.08;
+    speedKmh += (steady(p3)-speedKmh)*dt*0.8;
+  } else speedKmh += (0-speedKmh)*dt*2;
+  const moveScale = reduced ? 0.15 : 1;
+  viewDist += speedKmh/3.6*dt*moveScale;
+  realDist += speedKmh/3.6*dt;
+
+  const {i,left}=blockAt(t), b=blocks[i], next=blocks[(i+1)%blocks.length];
+  const curZ=zoneOf(b.pct), nextZ=zoneOf(next.pct), target=Math.round(b.pct*FTP);
+
+  // camera on the road, looking ahead, no roll, no bob
+  const s=viewDist, c=centre(s), ahead=centre(s+14);
+  camera.position.set(c.x, c.y+1.25, c.z);
+  camera.lookAt(ahead.x, ahead.y+0.9, ahead.z);
+  ground.position.set(c.x,-6,c.z); grid.position.copy(ground.position); grid.position.y+=0.01;
+
+  // road strip
+  const pa=roadGeo.attributes.position.array, s0=Math.floor(s/STEP)*STEP-5;
+  for(let k=0;k<=SEG;k++){
+    const ss=s0+k*STEP, p=centre(ss), dx=cx(ss+0.5)-cx(ss-0.5), len=Math.hypot(dx,1), nx=1/len, nz=dx/len;
+    pa.set([p.x-nx*HALF,p.y,p.z-nz*HALF, p.x+nx*HALF,p.y,p.z+nz*HALF],k*6);
+  }
+  roadGeo.attributes.position.needsUpdate=true; roadGeo.computeBoundingSphere();
+
+  // dashes, posts, monoliths placed by distance
+  const d0=Math.floor(s/8)*8;
+  for(let k=0;k<60;k++){ const ss=d0+k*8, p=centre(ss); v.set(p.x,p.y+0.01,p.z); q.setFromAxisAngle(new THREE.Vector3(0,1,0),-Math.atan(cx(ss+0.5)-cx(ss-0.5))); m.compose(v,q,sc); dashes.setMatrixAt(k,m); }
+  dashes.instanceMatrix.needsUpdate=true;
+  const p0=Math.floor(s/12)*12;
+  for(let k=0;k<80;k++){ const ss=p0+Math.floor(k/2)*12, side=k%2?1:-1, p=centre(ss); v.set(p.x+side*(HALF+0.6),p.y,p.z); m.compose(v,q.identity(),sc); posts.setMatrixAt(k,m); }
+  posts.instanceMatrix.needsUpdate=true;
+  postMat.color.set(css(`--zone-${curZ}`));
+  const m0=Math.floor(s/40);
+  for(let k=0;k<40;k++){ const n=m0+k, ss=n*40, side=hash(n)>.5?1:-1, p=centre(ss);
+    const h=4+hash(n+7)*22; v.set(p.x+side*(14+hash(n+3)*60), p.y+h/2+2+2*Math.sin(now/2000+n), p.z);
+    q.setFromAxisAngle(new THREE.Vector3(0,1,0),hash(n+5)*3); m.compose(v,q,new THREE.Vector3(2+hash(n+1)*3,h,2+hash(n+2)*3)); monos.setMatrixAt(k,m); }
+  monos.instanceMatrix.needsUpdate=true;
+
+  // zone gate: distance ahead = time left x current speed (in view units)
+  const gateS = s + left*speedKmh/3.6*moveScale, gp=centre(gateS);
+  gate.position.set(gp.x,gp.y,gp.z); gate.lookAt(centre(gateS+1).x,gp.y,centre(gateS+1).z);
+  gate.visible = left < 20 && speedKmh > 1;
+  gateMat.color.set(css(`--zone-${nextZ}`)); signPostMat.color.set(css(`--zone-${nextZ}`));
+  drawSign(Math.round(next.pct*FTP), next.name, nextZ);
+
+  // bike computer (HTML over the canvas)
+  $('pw').textContent=Math.round(p3);
+  $('blockName').textContent=`${b.name} ${target} W`;
+  $('left').textContent=fmt(left);
+  const off=(p3-target)/target, mk=$('mark'), st=Math.abs(off)<=.05?'--in-range':Math.abs(off)<=.1?'--near':'--out';
+  mk.style.left=`${50+Math.max(-48,Math.min(48,off*200))}%`; mk.style.background=`var(${st})`;
+  const comp=$('computer');
+  if(left<=3 && !paused){ comp.classList.add('pulse'); comp.style.setProperty('--pc',`var(--zone-${nextZ})`); $('warn').textContent=`${next.name} ${Math.round(next.pct*FTP)} W in ${Math.ceil(left)}`; }
+  else { comp.classList.remove('pulse'); $('warn').textContent=paused?'Paused':`Next: ${next.name}`; }
+  const hz = hr<115?1:hr<135?2:hr<154?3:hr<173?4:5;
+  $('hr').textContent=Math.round(hr); $('hrLabel').textContent=`HR Z${hz}`; $('hrBox').style.background=`var(--zone-${hz})`;
+  $('cad').textContent=paused?0:Math.round(cad); $('spd').textContent=speedKmh.toFixed(1);
+  $('dist').textContent=(realDist/1000).toFixed(2);
+
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+const themes=['dark','arcade','cryo'];
+addEventListener('keydown',e=>{
+  if(e.code==='Space'){ paused=!paused; e.preventDefault(); }
+  if(e.key==='a'||e.key==='A'){ posI=(posI+1)%3; buildBars(positions[posI]); $('posLabel').textContent=positions[posI][0].toUpperCase()+positions[posI].slice(1); }
+  if(e.key==='t'||e.key==='T'){ root.dataset.theme=themes[(themes.indexOf(root.dataset.theme)+1)%3]; applyTheme(); }
+  if(e.key==='m'||e.key==='M'){ reduced=!reduced; }
+  if(e.key==='ArrowRight'){ const {left}=blockAt(t); t=(t+left+0.01)%totalSec; }
+});
+</script>
+</body>
+</html>
