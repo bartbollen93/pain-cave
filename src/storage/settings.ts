@@ -1,0 +1,74 @@
+import { BIKE_PRESETS, type BikeType, type Position } from '../physics/bikes'
+import type { HrZoneBasis } from '../metrics/zones'
+import { getDb } from './db'
+
+export type Binding = { key: string; shift?: boolean }
+export type Action = 'togglePause' | 'up' | 'down' | 'bigUp' | 'bigDown' | 'nextBlock' | 'prevBlock'
+  | 'toggleErg' | 'cyclePosition' | 'lap' | 'fullscreen' | 'help'
+export type Settings = {
+  ftp: number; riderKg: number | null; maxHr: number
+  bikeType: BikeType; bikeKg: number; cda: Record<Position, number | null>
+  powerWindowSec: 1 | 3 | 10; marginPct: number; targetStepW: number; sessionStepPct: number
+  keepAwake: boolean; hrZones: HrZoneBasis; startGear: number
+  shortcuts: Record<Action, Binding>; theme: 'dark'
+  devices: { trainerId?: string; hrId?: string; clickId?: string }
+}
+
+export function cdaForBike(bike: BikeType): Record<Position, number | null> {
+  const p = BIKE_PRESETS[bike]
+  return { hoods: p.hoods ?? null, drops: p.drops ?? null, aero: p.aero ?? null }
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  ftp: 236,
+  riderKg: null,
+  maxHr: 192,
+  bikeType: 'road-clipons',
+  bikeKg: 9,
+  cda: cdaForBike('road-clipons'),
+  powerWindowSec: 3,
+  marginPct: 5,
+  targetStepW: 5,
+  sessionStepPct: 1,
+  keepAwake: true,
+  hrZones: { kind: 'max', maxHr: 192 },
+  startGear: 12,
+  shortcuts: {
+    togglePause: { key: ' ' },
+    up: { key: 'ArrowUp', shift: false },
+    down: { key: 'ArrowDown', shift: false },
+    bigUp: { key: 'ArrowUp', shift: true },
+    bigDown: { key: 'ArrowDown', shift: true },
+    nextBlock: { key: 'ArrowRight' },
+    prevBlock: { key: 'ArrowLeft' },
+    toggleErg: { key: 'e' },
+    cyclePosition: { key: 'a' },
+    lap: { key: 'l' },
+    fullscreen: { key: 'f' },
+    help: { key: '?' },
+  },
+  theme: 'dark',
+  devices: {},
+}
+
+export function mergeSettings(saved: Partial<Settings> | undefined): Settings {
+  const d = DEFAULT_SETTINGS
+  const s = saved ?? {}
+  return {
+    ...d,
+    ...s,
+    cda: { ...d.cda, ...s.cda },
+    shortcuts: { ...d.shortcuts, ...s.shortcuts },
+    devices: { ...d.devices, ...s.devices },
+  }
+}
+
+export async function loadSettings(): Promise<Settings> {
+  const db = await getDb()
+  return mergeSettings(await db.get('settings', 'settings'))
+}
+
+export async function saveSettings(s: Settings): Promise<void> {
+  const db = await getDb()
+  await db.put('settings', s, 'settings')
+}

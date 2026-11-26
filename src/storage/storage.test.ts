@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { resetDb } from './db'
+import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings'
+import { deleteWorkout, listWorkouts, saveWorkout } from './workouts'
+import {
+  activeRide, appendSamples, createRide, deleteAllRides, getSamples, listRides, updateRide,
+  type Ride, type RideSample,
+} from './rides'
+import { exportBackup, importBackup } from './backup'
+import type { Workout } from '../workout/types'
+
+beforeEach(async () => {
+  await resetDb()
+})
+
+const sample = (t: number): RideSample => ({ t, watts: 200, cadence: 90, hr: 140, speedMs: 10, distanceM: t * 10, targetW: null })
+const ride = (id: string, status: Ride['status'] = 'done'): Ride => ({
+  id, workoutId: null, name: id, startedAt: 1000, status, session: null, laps: [], durationSec: 0,
+})
+
+describe('settings', () => {
+  it('returns defaults when nothing is saved', async () => {
+    expect(await loadSettings()).toEqual(DEFAULT_SETTINGS)
+    expect(DEFAULT_SETTINGS.cda).toEqual({ hoods: 0.32, drops: 0.29, aero: 0.26 })
+    expect(DEFAULT_SETTINGS.shortcuts.togglePause).toEqual({ key: ' ' })
+  })
+  it('round trips', async () => {
+    const s = { ...DEFAULT_SETTINGS, ftp: 250 }
+    await saveSettings(s)
+    expect(await loadSettings()).toEqual(s)
+  })
+  it('merges a saved object missing newer keys with defaults', async () => {
+    const { startGear: _g, ...old } = { ...DEFAULT_SETTINGS, ftp: 300 }
+    void _g
+    await saveSettings(old as never)
+    const s = await loadSettings()
+    expect(s.ftp).toBe(300)
+    expect(s.startGear).toBe(12)
+  })
+})
+
+describe('workouts', () => {
+  it('saves, lists and deletes', async () => {
+    const w = { id: 'w1', name: 'A' } as unknown as Workout
+    await saveWorkout(w)
+    expect(await listWorkouts()).toEqual([w])
+    await deleteWorkout('w1')
+    expect(await listWorkouts()).toEqual([])
+  })
+})
+
+describe('rides', () => {
+  it('returns appended samples in order', async () => {
+    await createRide(ride('r1'))
+    await appendSamples('r1', [sample(0), sample(1)])
+    await appendSamples('r1', [sample(2)])
+    await appendSamples('r1', [sample(3), sample(4)])
+    expect((await getSamples('r1')).map((s) => s.t)).toEqual([0, 1, 2, 3, 4])
+  })
+  it('finds the active ride', async () => {
+    await createRide(ride('a', 'done'))
+    await createRide(ride('b', 'active'))
+    expect((await activeRide())?.id).toBe('b')
+    await updateRide(ride('b', 'done'))
+    expect(await activeRide()).toBeNull()
+  })
+})
+
+describe('backup', () => {
+  it('restores rides and samples', async () => {
+    await createRide(ride('r1'))
+    await appendSamples('r1', [sample(0), sample(1)])
+    const json = await exportBackup()
+    expect(JSON.parse(json).version).toBe(1)
+    await deleteAllRides()
+    expect(await listRides()).toEqual([])
+    await importBackup(json)
+    expect((await listRides()).map((r) => r.id)).toEqual(['r1'])
+    expect(await getSamples('r1')).toHaveLength(2)
+  })
+  it('throws on wrong version', async () => {
+    await expect(importBackup('{"version":2}')).rejects.toThrow()
+  })
+})
