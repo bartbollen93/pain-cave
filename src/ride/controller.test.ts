@@ -441,6 +441,21 @@ describe('recording', () => {
     expect(c.getSnapshot().hrZone).toBe(3)
   })
 
+  it('treats 0 bpm as no heart rate, on screen and in the samples', async () => {
+    const f = fakeTrainer()
+    const h = fakeHr()
+    const c = make({ trainer: f.trainer, hr: h.device })
+    await c.start()
+    h.emit(148)
+    await rideSeconds(c, 0, 1)
+    h.emit(0)
+    await rideSeconds(c, 2, 3)
+    expect(c.getSnapshot().hr).toBeNull()
+    expect(c.getSnapshot().hrZone).toBeNull()
+    await c.dispose()
+    expect((await getSamples(c.rideId)).map(x => x.hr)).toEqual([148, null, null])
+  })
+
   it('records laps in ride seconds', async () => {
     const f = fakeTrainer()
     const c = make({ trainer: f.trainer })

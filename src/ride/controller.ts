@@ -178,7 +178,8 @@ export class RideController {
     if (this.hrDevice) {
       this.unsubs.push(
         this.hrDevice.onHr(bpm => {
-          this.hr = bpm
+          // A strap without skin contact can report 0: that is no reading, not a heart rate.
+          this.hr = bpm > 0 ? bpm : null
           this.lastHrAt = this.now()
         }),
         this.hrDevice.onState(s => {
