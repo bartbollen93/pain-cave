@@ -253,7 +253,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
         {view && workout ? <WorkoutProfile workout={workout} ftp={settings.ftp} elapsedMs={view.elapsedMs} /> : null}
       </section>
 
-      <ShortcutBar bindings={settings.shortcuts} mode={snap.mode} gears={gears} />
+      <ShortcutBar bindings={settings.shortcuts} mode={snap.mode} gears={gears} hasWorkout={workout !== null} />
       <ShortcutHelp bindings={settings.shortcuts} open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   )

@@ -183,6 +183,20 @@ describe('RideScreen in free ride', () => {
   })
 })
 
+describe('RideScreen ERG hint', () => {
+  it('hides Back to ERG in a ride without a workout', async () => {
+    await setup({ workout: null })
+    expect(screen.getByText('Shift one gear')).toBeInTheDocument()
+    expect(screen.queryByText('Back to ERG')).not.toBeInTheDocument()
+  })
+
+  it('shows Back to ERG after switching ERG off in a workout', async () => {
+    const { user } = await setup()
+    await user.keyboard('e')
+    expect(screen.getByText('Back to ERG')).toBeInTheDocument()
+  })
+})
+
 describe('RideScreen in a free block of an ERG workout', () => {
   const withFree: Workout = {
     id: 'wf', name: 'Free then tempo', description: '', totalSec: 120,
