@@ -20,7 +20,8 @@ import { LABEL } from '../components/zoneClasses'
 type Props = {
   controller: RideController
   settings: Settings
-  onFinish: (ride: Ride) => void
+  // loadReleaseFailed: the last load release was not confirmed, so the summary can keep warning.
+  onFinish: (ride: Ride, loadReleaseFailed: boolean) => void
   // Runs from the click on "Reconnect trainer", so the Bluetooth connection gets its user gesture.
   onReconnect: () => Promise<void>
 }
@@ -106,7 +107,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
     if (!snap.finished || handedOver.current === controller) return
     handedOver.current = controller
     // finish() returns the ride the controller already finished.
-    void controller.finish().then(ride => onFinishRef.current(ride))
+    void controller.finish().then(ride => onFinishRef.current(ride, controller.getSnapshot().loadReleaseFailed))
   }, [snap.finished, controller])
 
   const toggleHelp = () => setHelpOpen(o => !o)

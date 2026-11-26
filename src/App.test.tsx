@@ -73,3 +73,17 @@ it('resumes an active ride paused until Space', async () => {
   expect(screen.getByText(/paused/i)).toBeInTheDocument()
   expect((await getRide('r1'))?.status).toBe('active')
 })
+
+it('carries a failed load release to the summary', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await user.click(await screen.findByRole('button', { name: 'Use simulated trainer' }))
+  await screen.findByText(/connected$/)
+  vi.spyOn(created[0], 'dropLoad').mockRejectedValue(new Error('not confirmed'))
+  await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
+  expect(await screen.findByRole('heading', { name: 'Free ride' })).toBeInTheDocument()
+  await user.keyboard(' ')
+  await user.click(await screen.findByRole('button', { name: 'End ride' }))
+  expect(await screen.findByText('Ride complete')).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('Load release failed, stop pedalling hard')
+})

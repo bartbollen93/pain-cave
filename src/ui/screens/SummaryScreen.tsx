@@ -3,7 +3,8 @@ import { rideToFit } from '../../export/fit'
 import { normalizedPower } from '../../metrics/power'
 import { getSamples, type Ride, type RideSample } from '../../storage/rides'
 
-type Props = { ride: Ride; samples?: RideSample[]; onDone: () => void }
+// loadReleaseFailed: the trainer did not confirm the last load release, so it may still hold a load.
+type Props = { ride: Ride; samples?: RideSample[]; loadReleaseFailed?: boolean; onDone: () => void }
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -31,7 +32,7 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
   )
 }
 
-export function SummaryScreen({ ride, samples: given, onDone }: Props) {
+export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false, onDone }: Props) {
   const [loaded, setLoaded] = useState<RideSample[] | null>(null)
   useEffect(() => {
     if (given) return
@@ -71,6 +72,11 @@ export function SummaryScreen({ ride, samples: given, onDone }: Props) {
         <h1 className="text-2xl font-semibold">{ride.name}</h1>
         <p className="text-muted">Ride complete</p>
       </header>
+      {loadReleaseFailed ? (
+        <div role="alert" className="rounded-2xl bg-out px-6 py-3 text-lg font-semibold text-on-zone">
+          Load release failed, stop pedalling hard
+        </div>
+      ) : null}
       <div className="rounded-2xl bg-panel p-5" aria-label="Time">
         <div className="text-sm text-muted">Time</div>
         <div className="font-numeric text-6xl font-semibold">{formatTime(ride.durationSec)}</div>

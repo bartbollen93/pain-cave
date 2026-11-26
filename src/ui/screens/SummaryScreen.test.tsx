@@ -43,3 +43,15 @@ describe('SummaryScreen', () => {
     expect(screen.getByLabelText('Normalised power')).toHaveTextContent('--')
   })
 })
+
+describe('SummaryScreen load release', () => {
+  it('warns when the load release at the end was not confirmed', () => {
+    render(<SummaryScreen ride={ride} samples={samples} loadReleaseFailed onDone={() => {}} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Load release failed, stop pedalling hard')
+  })
+
+  it('shows no warning otherwise', () => {
+    render(<SummaryScreen ride={ride} samples={samples} onDone={() => {}} />)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})

@@ -26,7 +26,7 @@ type Route =
   | { name: 'start' }
   | { name: 'settings' }
   | { name: 'ride'; active: ActiveRide }
-  | { name: 'summary'; ride: Ride; devices: { trainer: TrainerDevice; hr?: HeartRateDevice } }
+  | { name: 'summary'; ride: Ride; loadReleaseFailed: boolean; devices: { trainer: TrainerDevice; hr?: HeartRateDevice } }
 
 // Never awaited on the UI path: a Bluetooth disconnect can take seconds.
 function release(d: { trainer: TrainerDevice; hr?: HeartRateDevice }) {
@@ -45,7 +45,7 @@ export default function App() {
       release(devices)
       toStart()
     }
-    return <SummaryScreen ride={route.ride} onDone={onDone} />
+    return <SummaryScreen ride={route.ride} loadReleaseFailed={route.loadReleaseFailed} onDone={onDone} />
   }
   if (route.name === 'ride') {
     const { active } = route
@@ -68,7 +68,9 @@ export default function App() {
       <RideScreen
         controller={active.controller}
         settings={active.settings}
-        onFinish={ride => setRoute({ name: 'summary', ride, devices: { trainer: active.trainer, hr: active.hr } })}
+        onFinish={(ride, loadReleaseFailed) =>
+          setRoute({ name: 'summary', ride, loadReleaseFailed, devices: { trainer: active.trainer, hr: active.hr } })
+        }
         onReconnect={onReconnect}
       />
     )
