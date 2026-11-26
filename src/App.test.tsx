@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { TrainerDevice } from './devices/types'
 import { resetDb } from './storage/db'
-import { createRide, getRide } from './storage/rides'
+import { activeRide, createRide, getRide, listRides } from './storage/rides'
 import App from './App'
 
 const created = vi.hoisted(() => [] as TrainerDevice[])
@@ -121,4 +121,34 @@ it('loads the ride behind a Start popup and sends nothing until Start', async ()
   })
   expect(send).toHaveBeenCalled()
   expect(screen.getByText('Elapsed').textContent).toMatch(/^Elapsed 0:0[12]$/)
+})
+
+it('Cancel on the ready popup returns to start and stores no ride', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await user.click(await screen.findByRole('button', { name: 'Use simulated trainer' }))
+  await screen.findByText(/connected$/)
+  await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Free ride' })
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(await screen.findByText('Trainer')).toBeInTheDocument()
+  expect(screen.queryByText('Ride complete')).not.toBeInTheDocument()
+  expect(created[0].disconnect).toHaveBeenCalled()
+  expect(await listRides()).toHaveLength(0)
+  expect(await activeRide()).toBeNull()
+})
+
+it('a reload during the ready popup offers no ride to resume', async () => {
+  const user = userEvent.setup()
+  const first = render(<App />)
+  await user.click(await screen.findByRole('button', { name: 'Use simulated trainer' }))
+  await screen.findByText(/connected$/)
+  await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
+  await screen.findByRole('dialog', { name: 'Free ride' })
+  first.unmount()
+  expect(await activeRide()).toBeNull()
+  render(<App />)
+  await screen.findByRole('button', { name: 'Use simulated trainer' })
+  await new Promise(r => setTimeout(r, 200))
+  expect(screen.queryByRole('region', { name: 'Resume ride' })).not.toBeInTheDocument()
 })

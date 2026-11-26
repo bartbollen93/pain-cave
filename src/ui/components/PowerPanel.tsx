@@ -36,7 +36,7 @@ export function PowerPanel({ snapshot, settings }: Props) {
         <p className="text-lg font-semibold text-out">Load release failed, stop pedalling hard</p>
       ) : null}
       {targetW !== null ? (
-        <MarginBar watts={wattsAvg} targetW={targetW} marginPct={settings.marginPct} />
+        <MarginBar watts={margin === null ? null : wattsAvg} targetW={targetW} marginPct={settings.marginPct} />
       ) : null}
       <div className="flex gap-10 text-lg text-muted">
         {targetW !== null ? <Figure label="Target" watts={targetW} /> : null}

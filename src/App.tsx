@@ -51,6 +51,12 @@ function Screens() {
           setRoute({ name: 'summary', ride, loadReleaseFailed, devices: { trainer: active.trainer, hr: active.hr } })
         }
         onReconnect={onReconnect}
+        onCancel={() => {
+          // The ride never began, so the controller stores nothing; the devices go as they do after a summary.
+          active.controller.dispose().catch(() => {})
+          release({ trainer: active.trainer, hr: active.hr })
+          toStart()
+        }}
       />
     )
   }

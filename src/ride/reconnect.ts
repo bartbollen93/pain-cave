@@ -14,11 +14,16 @@ export type ReconnectDeps = {
 
 // Call from a click: Chrome only lets a user gesture open the Bluetooth connection, so connect comes first.
 // Then the old controller saves what it buffered, and a new one resumes the stored ride, paused
-// until the rider presses Space.
+// until the rider presses Resume. A ride that never began has no record: it gets a fresh controller for the same workout.
 export async function reconnectRide(d: ReconnectDeps): Promise<{ controller: RideController; trainer: TrainerDevice }> {
   const trainer = await d.connect(d.trainerId)
   try {
     await d.old.dispose()
+    if (!d.old.hasRecord) {
+      const fresh = new RideController({ trainer, hr: d.hr, settings: d.settings, workout: d.old.workout, now: d.now })
+      await fresh.start({ paused: true })
+      return { controller: fresh, trainer }
+    }
     const ride = await getRide(d.old.rideId)
     if (!ride) throw new Error('The ride is not in storage')
     const controller = new RideController({

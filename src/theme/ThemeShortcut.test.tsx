@@ -33,7 +33,7 @@ describe('T on the ride screen', () => {
     const methods = Object.entries(sim).filter(([, v]) => typeof v === 'function').map(([k]) => vi.spyOn(sim as never, k as never))
     const before = c.getSnapshot().targetW
     const user = userEvent.setup()
-    render(<><ThemeShortcut /><RideScreen controller={c} settings={settings} onFinish={() => {}} onReconnect={async () => {}} /></>)
+    render(<><ThemeShortcut /><RideScreen controller={c} settings={settings} onFinish={() => {}} onReconnect={async () => {}} onCancel={() => {}} /></>)
     await user.keyboard('t')
     await waitFor(() => expect(theme()).toBe('insert-coin'))
     await waitFor(async () => expect((await loadSettings()).theme).toBe('insert-coin'))

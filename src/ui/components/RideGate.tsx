@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from './buttons'
 
 // ready: before the first Start. paused: after Space. restored: a saved ride, loaded paused.
@@ -20,6 +20,10 @@ type Props = {
   reconnectError: string | null
   onStart: () => void
   onEnd: () => void
+  // Leave without riding: offered instead of End ride while the ride has not begun. No ride is kept.
+  onCancel: () => void
+  // The ride has not begun (no first Start yet), so End ride becomes Cancel.
+  notBegun: boolean
   onReconnect: () => void
   // Another dialog (the shortcut list) is on top: leave focus alone until it closes.
   suspended: boolean
@@ -39,9 +43,13 @@ export function RideGate(props: Props) {
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   const primaryRef = useRef<HTMLButtonElement>(null)
+  // Set by a fresh Space or Enter press inside the popup. A keyboard click (detail 0) without one is a held key
+  // left over from the pause and must not resume the ride.
+  const armed = useRef(false)
 
   // The primary button takes focus on open and whenever the state changes, so Space and Enter act on it.
   useEffect(() => {
+    armed.current = false
     if (!suspended) primaryRef.current?.focus()
   }, [state, suspended])
 
@@ -55,6 +63,23 @@ export function RideGate(props: Props) {
     document.addEventListener('focusin', onFocusIn)
     return () => document.removeEventListener('focusin', onFocusIn)
   }, [suspended])
+
+  // A held Space or Enter (auto-repeat) never activates a popup button, so holding the pause key cannot resume.
+  function guardKeys(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== ' ' && e.key !== 'Enter') return
+    if (e.repeat) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+    armed.current = true
+  }
+
+  const guarded = (action: () => void) => (e: MouseEvent<HTMLButtonElement>) => {
+    if (e.detail === 0 && !armed.current) return
+    armed.current = false
+    action()
+  }
 
   function trapTab(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== 'Tab' || !dialogRef.current) return
@@ -72,13 +97,13 @@ export function RideGate(props: Props) {
   let primary: ReactNode
   if (state === 'disconnected') {
     primary = (
-      <button type="button" ref={primaryRef} className={`${BUTTON_PRIMARY} ${big}`} onClick={props.onReconnect} disabled={props.reconnecting}>
+      <button type="button" ref={primaryRef} className={`${BUTTON_PRIMARY} ${big}`} onClick={guarded(props.onReconnect)} disabled={props.reconnecting}>
         {props.reconnecting ? 'Reconnecting' : 'Reconnect trainer'}
       </button>
     )
   } else {
     primary = (
-      <button type="button" ref={primaryRef} className={`${BUTTON_PRIMARY} ${big} min-w-48`} onClick={props.onStart}>
+      <button type="button" ref={primaryRef} className={`${BUTTON_PRIMARY} ${big} min-w-48`} onClick={guarded(props.onStart)}>
         {state === 'ready' ? 'Start' : 'Resume'}
       </button>
     )
@@ -97,6 +122,7 @@ export function RideGate(props: Props) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        onKeyDownCapture={guardKeys}
         onKeyDown={trapTab}
         className="theme-card flex w-full max-w-[520px] flex-col gap-6 rounded-[20px] bg-panel p-8 text-fg"
       >
@@ -136,8 +162,12 @@ export function RideGate(props: Props) {
         <div className="flex flex-wrap items-center gap-4">
           {primary}
           {state === 'ready' ? null : (
-            <button type="button" className={`${BUTTON_SECONDARY} rounded-2xl px-6 py-4 text-lg font-semibold`} onClick={props.onEnd}>
-              End ride
+            <button
+              type="button"
+              className={`${BUTTON_SECONDARY} rounded-2xl px-6 py-4 text-lg font-semibold`}
+              onClick={guarded(props.notBegun ? props.onCancel : props.onEnd)}
+            >
+              {props.notBegun ? 'Cancel' : 'End ride'}
             </button>
           )}
         </div>
@@ -145,8 +175,8 @@ export function RideGate(props: Props) {
         <div className="flex items-center justify-between gap-4 text-[15px] text-muted">
           <span>{state === 'ready' ? 'Press Space or Enter' : state === 'disconnected' ? '' : 'Press Space to resume'}</span>
           {state === 'ready' ? (
-            <button type="button" className={`${BUTTON_SECONDARY} rounded-[10px] px-4 py-1.5 text-base`} onClick={props.onEnd}>
-              End ride
+            <button type="button" className={`${BUTTON_SECONDARY} rounded-[10px] px-4 py-1.5 text-base`} onClick={guarded(props.onCancel)}>
+              Cancel
             </button>
           ) : null}
         </div>

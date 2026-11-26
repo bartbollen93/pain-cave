@@ -73,6 +73,8 @@ export class RideController {
   private paused = true
   private started = false
   private begun = false
+  // A ride record exists in storage. A fresh ride gets one at its first Start, so a ride that never began leaves nothing.
+  private recorded: boolean
   private pausing = false
   private finishing: Promise<Ride> | null = null
   private finished = false
@@ -155,6 +157,7 @@ export class RideController {
     this.trainerName = deps.trainer.name
     this.hrName = deps.hr?.name ?? null
     this.restored = deps.resume !== undefined
+    this.recorded = this.restored
     this.movingMsBanked = this.recordedSec * 1000
     // A resumed ride keeps ERG off, the gear and the position it was saved with, when they are valid.
     this.mode = this.session && r?.mode !== 'free' ? 'erg' : 'free'
@@ -230,8 +233,6 @@ export class RideController {
       } catch (e) {
         console.warn('Could not read the saved samples', e)
       }
-    } else {
-      await this.store(() => createRide(this.ride))
     }
     if (!opts.paused && this.connection !== 'disconnected') this.resume()
     this.emit()
@@ -332,6 +333,11 @@ export class RideController {
     }
   }
 
+  // True once the ride is in storage: a restored ride, or a fresh one after its first Start.
+  get hasRecord(): boolean {
+    return this.recorded
+  }
+
   getSnapshot(): RideSnapshot {
     return this.snapshot
   }
@@ -394,6 +400,14 @@ export class RideController {
     this.movingSince = now
     this.paused = false
     this.begun = true
+    if (!this.recorded) {
+      this.recorded = true
+      this.ride = { ...this.ride, startedAt: now }
+      const record = this.ride
+      this.flushChain = this.flushChain.then(async () => {
+        await this.store(() => createRide(record))
+      })
+    }
     this.loadReleaseFailed = false
     this.resetCommands()
     if (this.settings.keepAwake) void this.requestWakeLock()
@@ -473,6 +487,7 @@ export class RideController {
   }
 
   private flush(): Promise<void> {
+    if (!this.recorded) return this.flushChain
     const batch = this.buffer.splice(0)
     this.ride = {
       ...this.ride,
@@ -608,7 +623,8 @@ export class RideController {
       wattsAvg,
       wattsNow: now - this.lastWattsAt <= TRAINER_STALE_MS ? this.wattsNow : null,
       targetW,
-      margin: targetW !== null && wattsAvg !== null ? marginState(wattsAvg, targetW, this.settings.marginPct) : null,
+      // Paused or not yet started: the trainer holds no target, so the power is not judged against one.
+      margin: this.isRiding() && targetW !== null && wattsAvg !== null ? marginState(wattsAvg, targetW, this.settings.marginPct) : null,
       cadence: this.currentCadence(now),
       hr,
       hrZone: hr === null ? null : hrZone(hr, hrZoneUppers(this.settings.hrZones)),

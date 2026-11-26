@@ -27,6 +27,8 @@ type Props = {
   onFinish: (ride: Ride, loadReleaseFailed: boolean) => void
   // Runs from the click on "Reconnect trainer", so the Bluetooth connection gets its user gesture.
   onReconnect: () => Promise<void>
+  // Cancel on the ready popup: leave before the ride began. No ride is kept.
+  onCancel: () => void
 }
 
 const POSITION_LABEL: Record<Position, string> = { hoods: 'Hoods', drops: 'Drops', aero: 'Aero bars' }
@@ -103,7 +105,7 @@ function Banner({ tone, role, children }: { tone: 'warn' | 'info'; role?: 'alert
 
 const bannerButton = `${BUTTON_SECONDARY} rounded-xl px-4 py-1.5 text-base font-semibold`
 
-export function RideScreen({ controller, settings, onFinish, onReconnect }: Props) {
+export function RideScreen({ controller, settings, onFinish, onReconnect, onCancel }: Props) {
   const snap = useRide(controller)!
   const [helpOpen, setHelpOpen] = useState(false)
   const [releaseDismissed, setReleaseDismissed] = useState(false)
@@ -275,6 +277,8 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
           reconnectError={reconnectError}
           onStart={() => void controller.togglePause()}
           onEnd={() => void controller.finish()}
+          onCancel={onCancel}
+          notBegun={!snap.begun && !controller.restored}
           onReconnect={reconnect}
           suspended={helpOpen}
         />

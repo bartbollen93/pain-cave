@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSimulatedTrainer } from '../../devices/simulated'
@@ -46,14 +46,15 @@ async function setup(opts: { workout?: Workout | null; resume?: Ride } = {}) {
   await c.tick()
   const onFinish = vi.fn()
   const onReconnect = vi.fn(async () => {})
+  const onCancel = vi.fn()
   const user = userEvent.setup()
   render(
     <>
       <ThemeShortcut />
-      <RideScreen controller={c} settings={settings} onFinish={onFinish} onReconnect={onReconnect} />
+      <RideScreen controller={c} settings={settings} onFinish={onFinish} onReconnect={onReconnect} onCancel={onCancel} />
     </>,
   )
-  return { c, sim, user, onFinish, onReconnect, setTargetPower, send, dropLoad }
+  return { c, sim, user, onFinish, onReconnect, onCancel, setTargetPower, send, dropLoad }
 }
 
 const gate = () => screen.getByRole('dialog', { name: /.+/ })
@@ -120,11 +121,27 @@ describe('Ride popup, ready state', () => {
     await waitFor(() => expect(s.c.getSnapshot().paused).toBe(false))
   })
 
-  it('ends the ride from the popup and hands it over', async () => {
-    const { user, onFinish } = await setup()
-    await user.click(within(gate()).getByRole('button', { name: 'End ride' }))
-    await vi.waitFor(() => expect(onFinish).toHaveBeenCalledOnce())
-    expect(onFinish.mock.calls[0][0]).toMatchObject({ status: 'done' })
+  it('offers Cancel instead of End ride, which leaves without finishing a ride', async () => {
+    const { c, user, onFinish, onCancel } = await setup()
+    expect(within(gate()).queryByRole('button', { name: 'End ride' })).not.toBeInTheDocument()
+    await user.click(within(gate()).getByRole('button', { name: 'Cancel' }))
+    expect(onCancel).toHaveBeenCalledOnce()
+    expect(onFinish).not.toHaveBeenCalled()
+    expect(c.getSnapshot().finished).toBe(false)
+  })
+
+  it('shows neutral power colours behind the popup', async () => {
+    const { c, sim } = await setup()
+    // The released simulated trainer reads 40 W against a 100 W target.
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 600))
+      clock = 1000
+      await c.tick()
+    })
+    expect(c.getSnapshot().wattsAvg).toBe(40)
+    expect(screen.queryByText(/Out of range/)).not.toBeInTheDocument()
+    expect(screen.getByText('40')).not.toHaveClass('text-out')
+    void sim
   })
 })
 
@@ -201,6 +218,11 @@ describe('Ride popup, restored and disconnected', () => {
     act(() => s.sim.failNow())
     const dialog = await screen.findByRole('dialog', { name: 'Trainer disconnected' })
     expect(within(dialog).queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
+    // Nothing was ridden, so there is nothing to end: Cancel leaves without a summary.
+    expect(within(dialog).queryByRole('button', { name: 'End ride' })).not.toBeInTheDocument()
+    await s.user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(s.onCancel).toHaveBeenCalledOnce()
+    expect(s.onFinish).not.toHaveBeenCalled()
   })
 
   it('keeps the load release warning visible while paused', async () => {
@@ -247,7 +269,7 @@ describe('Ride popup, keys and focus', () => {
   it('traps focus: Tab cycles through the popup buttons only', async () => {
     const s = await setup()
     const start = screen.getByRole('button', { name: 'Start' })
-    const end = within(gate()).getByRole('button', { name: 'End ride' })
+    const end = within(gate()).getByRole('button', { name: 'Cancel' })
     expect(start).toHaveFocus()
     await s.user.tab()
     expect(end).toHaveFocus()
@@ -255,5 +277,42 @@ describe('Ride popup, keys and focus', () => {
     expect(start).toHaveFocus()
     await s.user.tab({ shift: true })
     expect(end).toHaveFocus()
+  })
+})
+
+describe('Ride popup, held keys', () => {
+  it('a held Space after the pause does not resume the ride', async () => {
+    const s = await setup()
+    await startRiding(s)
+    await s.user.keyboard(' ')
+    const resume = await screen.findByRole('button', { name: 'Resume' })
+    expect(resume).toHaveFocus()
+    const notPrevented = fireEvent.keyDown(resume, { key: ' ', code: 'Space', repeat: true })
+    expect(notPrevented).toBe(false)
+    fireEvent.keyUp(resume, { key: ' ', code: 'Space' })
+    // Whatever the browser does with the release, a keyboard click without a fresh press is ignored.
+    fireEvent.click(resume, { detail: 0 })
+    expect(s.c.getSnapshot().paused).toBe(true)
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeInTheDocument()
+    await s.user.keyboard(' ')
+    await waitFor(() => expect(s.c.getSnapshot().paused).toBe(false))
+  })
+
+  it('a held Enter does not press Start', async () => {
+    const s = await setup()
+    const start = screen.getByRole('button', { name: 'Start' })
+    const notPrevented = fireEvent.keyDown(start, { key: 'Enter', code: 'Enter', repeat: true })
+    expect(notPrevented).toBe(false)
+    fireEvent.click(start, { detail: 0 })
+    expect(s.c.getSnapshot().paused).toBe(true)
+    expect(s.setTargetPower).not.toHaveBeenCalled()
+    await s.user.keyboard('{Enter}')
+    await waitFor(() => expect(s.c.getSnapshot().paused).toBe(false))
+  })
+
+  it('a mouse click on Start still works without a key press', async () => {
+    const s = await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }), { detail: 1 })
+    await waitFor(() => expect(s.c.getSnapshot().paused).toBe(false))
   })
 })

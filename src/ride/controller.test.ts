@@ -897,3 +897,61 @@ describe('useRide', () => {
     }
   })
 })
+
+describe('ride popup: nothing stored or judged before Start', () => {
+  it('keeps no ride record before the first Start and creates it at Start', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start({ paused: true })
+    at(4000)
+    await c.tick()
+    expect(await listRides()).toHaveLength(0)
+    expect(c.hasRecord).toBe(false)
+    await c.togglePause()
+    expect(c.hasRecord).toBe(true)
+    await c.dispose()
+    const [stored] = await listRides()
+    expect(stored.status).toBe('active')
+    expect(stored.startedAt).toBe(T0 + 4000)
+  })
+
+  it('dispose and finish before the first Start store nothing', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start({ paused: true })
+    await c.dispose()
+    expect(await listRides()).toHaveLength(0)
+    const c2 = make({ trainer: f.trainer })
+    await c2.start({ paused: true })
+    await c2.finish()
+    expect(await listRides()).toHaveLength(0)
+  })
+
+  it('a restored ride has a record from the start', async () => {
+    const saved: Ride = {
+      id: 'r', workoutId: null, name: 'Free ride', startedAt: T0, status: 'active',
+      session: null, laps: [], durationSec: 5,
+    }
+    const c = make({ trainer: fakeTrainer().trainer, resume: saved, workout: null })
+    await c.start({ paused: true })
+    expect(c.hasRecord).toBe(true)
+  })
+
+  it('reports no margin while paused or before the first Start', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start({ paused: true })
+    f.emit(40)
+    at(1000)
+    await c.tick()
+    expect(c.getSnapshot().wattsAvg).toBe(40)
+    expect(c.getSnapshot().targetW).toBe(100)
+    expect(c.getSnapshot().margin).toBeNull()
+    await c.togglePause()
+    f.emit(40)
+    await c.tick()
+    expect(c.getSnapshot().margin).toBe('out')
+    await c.togglePause()
+    expect(c.getSnapshot().margin).toBeNull()
+  })
+})

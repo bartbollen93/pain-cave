@@ -41,7 +41,7 @@ async function setup(opts: { workout?: Workout | null; failDrop?: boolean } = {}
   const onFinish = vi.fn()
   const onReconnect = vi.fn(async () => {})
   const user = userEvent.setup()
-  render(<RideScreen controller={c} settings={settings} onFinish={onFinish} onReconnect={onReconnect} />)
+  render(<RideScreen controller={c} settings={settings} onFinish={onFinish} onReconnect={onReconnect} onCancel={() => {}} />)
   return { c, sim, user, onFinish, onReconnect }
 }
 
