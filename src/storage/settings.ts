@@ -1,7 +1,7 @@
 import { BIKE_PRESETS, type BikeType, type Position } from '../physics/bikes'
 import type { HrZoneBasis } from '../metrics/zones'
 import { getDb } from './db'
-import { normalizeTheme, type ThemeName } from '../theme/themes'
+import { normalizeTheme, type ThemeName } from '../theme/names'
 
 export type Binding = { key: string; shift?: boolean }
 export type Action = 'togglePause' | 'up' | 'down' | 'bigUp' | 'bigDown' | 'nextBlock' | 'prevBlock'

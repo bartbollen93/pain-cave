@@ -7,7 +7,7 @@ export function HeartRateCard({ hr, zone }: Props) {
   const active = hr !== null && zone !== null
   return (
     <div
-      className={`flex flex-col gap-2 rounded-[20px] px-6 py-5 ${active ? `${ZONE_BG[zone]} text-on-zone` : 'bg-panel text-fg'}`}
+      className={`theme-card flex flex-col gap-2 rounded-[20px] px-6 py-5 ${active ? `${ZONE_BG[zone]} text-on-zone` : 'bg-panel text-fg'}`}
     >
       <div className="flex items-center justify-between">
         <span
@@ -19,7 +19,7 @@ export function HeartRateCard({ hr, zone }: Props) {
           <span className="rounded-md bg-on-zone/15 px-2 py-0.5 text-[15px] font-extrabold">Z{zone}</span>
         ) : null}
       </div>
-      <span className="font-numeric text-[52px] font-bold leading-none">{hr ?? '-'}</span>
+      <span className="theme-big font-numeric text-[52px] font-bold leading-none">{hr ?? '-'}</span>
     </div>
   )
 }

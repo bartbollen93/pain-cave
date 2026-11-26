@@ -5,7 +5,7 @@ type Props = { label: string; value: string | number | null; unit?: string; badg
 
 export function StatCard({ label, value, unit, badge }: Props) {
   return (
-    <div className="flex flex-col gap-2 rounded-[20px] bg-panel px-6 py-5">
+    <div className="theme-card flex flex-col gap-2 rounded-[20px] bg-panel px-6 py-5">
       <div className="flex items-center justify-between">
         <span className={LABEL}>{label}</span>
         {badge ? (
@@ -13,7 +13,7 @@ export function StatCard({ label, value, unit, badge }: Props) {
         ) : null}
       </div>
       <span className="flex items-baseline gap-1.5">
-        <span className="font-numeric text-[52px] font-bold leading-none">{value ?? '-'}</span>
+        <span className="theme-big font-numeric text-[52px] font-bold leading-none">{value ?? '-'}</span>
         {unit ? <span className="text-base text-muted">{unit}</span> : null}
       </span>
     </div>

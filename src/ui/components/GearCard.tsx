@@ -5,10 +5,10 @@ type Props = { gear: Gear; total: number }
 
 export function GearCard({ gear, total }: Props) {
   return (
-    <div className="flex flex-col justify-between gap-4 rounded-[20px] bg-panel px-7 py-6">
+    <div className="theme-card flex flex-col justify-between gap-4 rounded-[20px] bg-panel px-7 py-6">
       <span className={LABEL}>Gear</span>
       <div className="flex items-baseline gap-3">
-        <span className="font-numeric text-[104px] font-bold leading-none">{gear.index}</span>
+        <span className="theme-big font-numeric text-[104px] font-bold leading-none">{gear.index}</span>
         <span className="text-[22px] text-muted">of {total}</span>
       </div>
       <div aria-hidden="true" className="flex h-12 items-end gap-1">

@@ -216,9 +216,9 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
               <GearCard gear={snap.gear} total={GEARS.length} />
             </div>
           ) : (
-            <div className="flex grow flex-col justify-between rounded-[20px] bg-panel px-7 py-6">
+            <div className="theme-card flex grow flex-col justify-between rounded-[20px] bg-panel px-7 py-6">
               <span className={LABEL}>Interval left</span>
-              <span className="font-numeric text-[88px] font-bold leading-none">
+              <span className="theme-big font-numeric text-[88px] font-bold leading-none">
                 {clock(Math.ceil(view.blockLeftMs / 1000))}
               </span>
               <span className="text-[15px] text-muted">{nextLine(view)}</span>

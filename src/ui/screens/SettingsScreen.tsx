@@ -23,7 +23,7 @@ const button = 'rounded-xl border border-border px-4 py-2 text-fg'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-4 rounded-2xl bg-panel p-6">
+    <section className="theme-card flex flex-col gap-4 rounded-2xl bg-panel p-6">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
       {children}
     </section>

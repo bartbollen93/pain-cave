@@ -17,7 +17,7 @@ export function PowerPanel({ snapshot, settings }: Props) {
 
   return (
     <section
-      className={`flex flex-col justify-between gap-6 rounded-[20px] bg-panel px-10 py-8 ${warning ? 'pulse' : ''}`}
+      className={`theme-card flex flex-col justify-between gap-6 rounded-[20px] bg-panel px-10 py-8 ${warning ? 'pulse' : ''}`}
       style={warning ? ({ '--pulse-color': `var(--zone-${nextZone})` } as React.CSSProperties) : undefined}
     >
       <div className="flex items-center justify-between gap-4">
@@ -29,7 +29,7 @@ export function PowerPanel({ snapshot, settings }: Props) {
         ) : null}
       </div>
       <div className="flex items-baseline gap-4">
-        <span className={`font-numeric text-[220px] font-bold leading-[0.9] ${colour}`}>{wattsAvg ?? '-'}</span>
+        <span className={`theme-big font-numeric text-[220px] font-bold leading-[0.9] ${colour}`}>{wattsAvg ?? '-'}</span>
         <span className="text-[40px] font-semibold text-muted">W</span>
       </div>
       {snapshot.loadReleaseFailed ? (

@@ -22,9 +22,9 @@ function fileName(ride: Ride): string {
 
 function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
-    <div className="rounded-2xl bg-panel p-5" aria-label={label}>
+    <div className="theme-card rounded-2xl bg-panel p-5" aria-label={label}>
       <div className="text-sm text-muted">{label}</div>
-      <div className="font-numeric text-5xl font-semibold text-fg">
+      <div className="theme-big font-numeric text-5xl font-semibold text-fg">
         {value}
         {unit && value !== '--' ? <span className="ml-1 text-xl text-muted">{unit}</span> : null}
       </div>
@@ -76,9 +76,9 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
           Load release failed, stop pedalling hard
         </div>
       ) : null}
-      <div className="rounded-2xl bg-panel p-5" aria-label="Time">
+      <div className="theme-card rounded-2xl bg-panel p-5" aria-label="Time">
         <div className="text-sm text-muted">Time</div>
-        <div className="font-numeric text-6xl font-semibold">{formatTime(ride.durationSec)}</div>
+        <div className="theme-big font-numeric text-6xl font-semibold">{formatTime(ride.durationSec)}</div>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Stat label="Average power" value={show(stats?.avgPower)} unit="W" />

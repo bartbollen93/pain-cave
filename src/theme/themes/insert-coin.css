@@ -1,7 +1,7 @@
 /* Theme: Insert Coin (arcade)
    Fonts load from src/theme/themes.ts the first time the theme is used.
    Hook classes are the Tailwind utilities generated from the tokens
-   (bg-panel, bg-panel-raised, bg-zone-1..5, font-numeric). */
+   (theme-card, theme-big, bg-zone-1..5, font-numeric). */
 
 [data-theme="insert-coin"] {
   --bg: #07050F;
@@ -40,9 +40,8 @@
     radial-gradient(ellipse at center, rgba(61, 44, 122, 0.22) 0%, transparent 70%);
 }
 
-/* Panels: square cabinet frame, outer neon line, scanlines behind content */
-[data-theme="insert-coin"] .bg-panel,
-[data-theme="insert-coin"] .bg-panel-raised {
+/* Cards (.theme-card, the large cards only): square cabinet frame, outer neon line, scanlines behind content */
+[data-theme="insert-coin"] .theme-card {
   border-radius: 6px;
   background-image: var(--scanlines);
   box-shadow:
@@ -51,13 +50,13 @@
     0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent),
     0 0 28px -8px color-mix(in srgb, var(--accent) 45%, transparent);
 }
-[data-theme="insert-coin"] .bg-panel-raised {
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-
-/* Phosphor glow on the big numbers, kept tight so digits stay sharp */
 [data-theme="insert-coin"] .font-numeric {
   font-synthesis-weight: none; /* Jersey 10 has one weight, no faux bold */
+}
+
+/* Phosphor glow on the big numerals only (.theme-big), kept tight so digits stay sharp.
+   Small headings such as "Paused" stay crisp. */
+[data-theme="insert-coin"] .theme-big {
   text-shadow:
     0 0 1px currentColor,
     0 0 14px color-mix(in srgb, currentColor 45%, transparent);
@@ -70,7 +69,7 @@
 [data-theme="insert-coin"] .bg-zone-4 { box-shadow: 0 0 26px -6px var(--zone-4); }
 [data-theme="insert-coin"] .bg-zone-5 { box-shadow: 0 0 26px -6px var(--zone-5); }
 [data-theme="insert-coin"] [class*="bg-zone-"] { border-radius: 6px; }
-[data-theme="insert-coin"] [class*="bg-zone-"] .font-numeric { text-shadow: none; }
+[data-theme="insert-coin"] [class*="bg-zone-"] .theme-big { text-shadow: none; }
 
 /* Keycaps in the shortcut bar look like cabinet buttons */
 [data-theme="insert-coin"] kbd {

@@ -44,7 +44,7 @@ export function ShortcutHelp({ bindings, open, onClose }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label="Keyboard shortcuts"
-        className="w-[420px] rounded-[20px] bg-panel p-8"
+        className="theme-card w-[420px] rounded-[20px] bg-panel p-8"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 font-numeric text-2xl font-semibold">Shortcuts</h2>

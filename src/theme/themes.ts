@@ -1,8 +1,7 @@
 import { loadSettings } from '../storage/settings'
+import { normalizeTheme, THEMES, type ThemeName } from './names'
 
-export type ThemeName = 'dark' | 'insert-coin' | 'cryo'
-
-export const THEMES: ThemeName[] = ['dark', 'insert-coin', 'cryo']
+export { normalizeTheme, THEMES, type ThemeName }
 export const THEME_LABELS: Record<ThemeName, string> = { dark: 'Dark', 'insert-coin': 'Insert Coin', cryo: 'Cryo' }
 
 // The key the inline script in index.html reads before the app loads. IndexedDB settings stay the source of truth.
@@ -12,10 +11,6 @@ export const THEME_EVENT = 'trainer-theme'
 const FONT_URLS: Partial<Record<ThemeName, string>> = {
   'insert-coin': 'https://fonts.googleapis.com/css2?family=Jersey+10&family=Space+Mono:wght@400;700&display=swap',
   cryo: 'https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&family=Exo+2:wght@400;500;600;700&display=swap',
-}
-
-export function normalizeTheme(value: unknown): ThemeName {
-  return THEMES.includes(value as ThemeName) ? (value as ThemeName) : 'dark'
 }
 
 export function nextTheme(theme: ThemeName): ThemeName {

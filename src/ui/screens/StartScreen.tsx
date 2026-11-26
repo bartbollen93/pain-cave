@@ -56,7 +56,7 @@ function DeviceCard(props: {
     ? `${props.device?.name}, connected`
     : props.state === 'connecting' ? 'Connecting' : props.idle
   return (
-    <div role="group" aria-label={props.title} className="flex flex-col gap-3 rounded-2xl bg-panel p-5">
+    <div role="group" aria-label={props.title} className="theme-card flex flex-col gap-3 rounded-2xl bg-panel p-5">
       <div className="flex items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <span className="text-[17px] font-semibold">{props.title}</span>
@@ -254,7 +254,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
       </header>
 
       {resumable ? (
-        <section aria-label="Resume ride" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-accent bg-panel p-5">
+        <section aria-label="Resume ride" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-accent bg-panel p-5 theme-card">
           <div className="flex flex-col gap-1">
             <span className="text-[17px] font-semibold">Resume ride</span>
             <span className="text-sm text-muted">{resumable.name}</span>
@@ -338,7 +338,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
           {!trainerReady ? <p className="text-sm text-muted">Connect the trainer to ride.</p> : null}
           <ul className="flex flex-col gap-2.5">
             {workouts.map(w => (
-              <li key={w.id} className="flex flex-wrap items-center gap-5 rounded-2xl bg-panel px-5 py-4">
+              <li key={w.id} className="flex flex-wrap items-center theme-card gap-5 rounded-2xl bg-panel px-5 py-4">
                 <MiniProfile workout={w} />
                 <div className="flex min-w-0 flex-grow flex-col gap-1">
                   <span className="text-lg font-semibold">{w.name}</span>
@@ -364,7 +364,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
                 </button>
               </li>
             ))}
-            <li className="flex flex-wrap items-center gap-5 rounded-2xl bg-panel px-5 py-4">
+            <li className="flex flex-wrap items-center theme-card gap-5 rounded-2xl bg-panel px-5 py-4">
               <div className="flex h-11 w-44 shrink-0 items-center justify-center rounded-lg border border-dashed border-border text-[13px] text-muted">
                 no target
               </div>
