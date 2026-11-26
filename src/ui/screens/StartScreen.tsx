@@ -48,6 +48,7 @@ function DeviceCard(props: {
   title: string
   icon: DeviceIconKind
   disconnecting: boolean
+  locked: boolean
   onDisconnect: () => void
   device: { name: string } | null
   state: ConnectionState
@@ -74,13 +75,13 @@ function DeviceCard(props: {
           </div>
         </div>
         {connected || props.disconnecting ? (
-          <button type="button" className={SECONDARY} disabled={props.disconnecting} onClick={props.onDisconnect}>
+          <button type="button" className={SECONDARY} disabled={props.disconnecting || props.locked} onClick={props.onDisconnect}>
             Disconnect
           </button>
         ) : (
           <div className="flex gap-2">
             {props.extra}
-            <button type="button" className={PRIMARY} disabled={!props.canConnect || props.state === 'connecting'} onClick={props.onConnect}>
+            <button type="button" className={PRIMARY} disabled={!props.canConnect || props.locked || props.state === 'connecting'} onClick={props.onConnect}>
               Connect
             </button>
           </div>
@@ -210,7 +211,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
   }
 
   async function ride(workout: Workout | null, resume?: Ride) {
-    if (!trainer || !trainerReady || starting) return
+    if (!trainer || !trainerReady || starting || disconnecting.trainer) return
     setRideError(null)
     setStarting(true)
     handedOff.current = true
@@ -324,6 +325,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
             title="Smart trainer"
             icon="trainer"
             disconnecting={disconnecting.trainer}
+            locked={starting}
             onDisconnect={() => onDisconnect('trainer')}
             device={trainer?.device ?? null}
             state={connecting.trainer ? 'connecting' : trainerState}
@@ -343,6 +345,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
             title="Heart rate"
             icon="heartRate"
             disconnecting={disconnecting.hr}
+            locked={starting}
             onDisconnect={() => onDisconnect('hr')}
             device={hr}
             state={connecting.hr ? 'connecting' : hrState}
