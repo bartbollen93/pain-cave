@@ -1,14 +1,9 @@
 import { powerZone } from '../../metrics/zones'
-import type { Block, Workout } from '../../workout/types'
+import type { Workout } from '../../workout/types'
+import { barHeight, blockFraction } from './profileBars'
 import { ZONE_BG } from './zoneClasses'
 
 type Props = { workout: Workout; ftp: number; elapsedMs: number }
-
-function fraction(b: Block): number | null {
-  if (b.kind === 'steady') return b.power
-  if (b.kind === 'ramp') return (b.powerLow + b.powerHigh) / 2
-  return null
-}
 
 export function WorkoutProfile({ workout, elapsedMs }: Props) {
   const total = workout.totalSec
@@ -20,9 +15,9 @@ export function WorkoutProfile({ workout, elapsedMs }: Props) {
       className="relative flex h-[120px] items-end overflow-hidden rounded-xl bg-panel"
     >
       {workout.blocks.map((b, i) => {
-        const f = fraction(b)
+        const f = blockFraction(b)
         const zone = powerZone(f ?? 0)
-        const height = f === null ? 40 : Math.min(100, Math.max(15, (f / 1.3) * 100))
+        const height = barHeight(f)
         return (
           <div
             key={i}

@@ -1,0 +1,354 @@
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { connectTrainer as connectFtms } from '../../devices/ftms'
+import { connectHeartRate as connectHrm } from '../../devices/heartRate'
+import { createSimulatedTrainer } from '../../devices/simulated'
+import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
+import { activeRide, type Ride } from '../../storage/rides'
+import { loadSettings, saveSettings, type Settings } from '../../storage/settings'
+import { deleteWorkout, listWorkouts, saveWorkout } from '../../storage/workouts'
+import type { Workout } from '../../workout/types'
+import { parseZwo, ZwoError } from '../../workout/zwo'
+import { MiniProfile } from '../components/MiniProfile'
+
+export type ConnectTrainer = (rememberedId?: string) => Promise<TrainerDevice>
+export type ConnectHeartRate = (rememberedId?: string) => Promise<HeartRateDevice>
+
+// The connected devices, handed to the ride. From then on the caller owns them and disconnects them.
+export type RideDevices = { trainer: TrainerDevice; hr?: HeartRateDevice; connect: ConnectTrainer }
+
+type Props = {
+  // Rejecting keeps the start screen, with its devices, and shows the error.
+  onRide: (workout: Workout | null, resume: Ride | undefined, devices: RideDevices) => void | Promise<void>
+  onSettings: () => void
+  connectTrainer?: ConnectTrainer
+  connectHeartRate?: ConnectHeartRate
+}
+
+const simulated: ConnectTrainer = async () => createSimulatedTrainer()
+
+const LABEL = 'text-sm font-semibold uppercase tracking-[0.08em] text-muted'
+const SECONDARY = 'rounded-[10px] border border-border bg-panel-raised px-4 py-2.5 text-sm font-semibold text-fg disabled:opacity-50'
+const PRIMARY = 'rounded-[10px] bg-fg px-4 py-2.5 text-sm font-semibold text-bg disabled:opacity-50'
+const RIDE = 'rounded-xl border border-border bg-panel-raised px-7 py-3.5 font-semibold text-fg disabled:opacity-50'
+
+function message(e: unknown, fallback: string): string {
+  return e instanceof Error && e.message ? e.message : fallback
+}
+
+// The Bluetooth picker rejects with NotFoundError when the rider closes it; that is not an error to show.
+function cancelled(e: unknown): boolean {
+  return e instanceof DOMException && e.name === 'NotFoundError'
+}
+
+function DeviceCard(props: {
+  title: string
+  device: { name: string } | null
+  state: ConnectionState
+  idle: string
+  canConnect: boolean
+  onConnect: () => void
+  error: string | null
+  extra?: ReactNode
+}) {
+  const connected = props.device !== null && props.state === 'connected'
+  const status = connected
+    ? `${props.device?.name}, connected`
+    : props.state === 'connecting' ? 'Connecting' : props.idle
+  return (
+    <div role="group" aria-label={props.title} className="flex flex-col gap-3 rounded-2xl bg-panel p-5">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <span className="text-[17px] font-semibold">{props.title}</span>
+          <span className="text-sm text-muted">{status}</span>
+        </div>
+        {connected ? (
+          <span aria-hidden="true" className="size-3 rounded-full bg-accent" />
+        ) : (
+          <div className="flex gap-2">
+            {props.extra}
+            <button type="button" className={PRIMARY} disabled={!props.canConnect || props.state === 'connecting'} onClick={props.onConnect}>
+              Connect
+            </button>
+          </div>
+        )}
+      </div>
+      {props.error ? <p role="alert" className="text-sm text-out">{props.error}</p> : null}
+    </div>
+  )
+}
+
+function useDeviceState(device: { onState(cb: (s: ConnectionState) => void): () => void } | null): ConnectionState {
+  const [state, setState] = useState<ConnectionState>('disconnected')
+  useEffect(() => (device ? device.onState(setState) : undefined), [device])
+  return device ? state : 'disconnected'
+}
+
+export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, connectHeartRate = connectHrm }: Props) {
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [workouts, setWorkouts] = useState<Workout[]>([])
+  const [resumable, setResumable] = useState<Ride | null>(null)
+  const [trainer, setTrainer] = useState<{ device: TrainerDevice; connect: ConnectTrainer } | null>(null)
+  const [hr, setHr] = useState<HeartRateDevice | null>(null)
+  const [connecting, setConnecting] = useState<{ trainer: boolean; hr: boolean }>({ trainer: false, hr: false })
+  const [deviceError, setDeviceError] = useState<{ trainer: string | null; hr: string | null }>({ trainer: null, hr: null })
+  const [importErrors, setImportErrors] = useState<string[]>([])
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  const [rideError, setRideError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
+
+  const trainerState = useDeviceState(trainer?.device ?? null)
+  const hrState = useDeviceState(hr)
+  const trainerReady = trainer !== null && trainerState === 'connected'
+  const hasBluetooth = typeof navigator !== 'undefined' && Boolean(navigator.bluetooth)
+
+  // Devices still here when the screen goes away (to Settings, say) are disconnected; handed-off ones are not.
+  const owned = useRef<{ trainer: TrainerDevice | null; hr: HeartRateDevice | null }>({ trainer: null, hr: null })
+  useEffect(() => {
+    owned.current = { trainer: trainer?.device ?? null, hr }
+  }, [trainer, hr])
+  const handedOff = useRef(false)
+  useEffect(() => () => {
+    if (handedOff.current) return
+    owned.current.trainer?.disconnect().catch(() => {})
+    owned.current.hr?.disconnect().catch(() => {})
+  }, [])
+
+  // Saves run one after the other, so the trainer and heart rate ids never overwrite each other.
+  const saving = useRef<Promise<void>>(Promise.resolve())
+  const remember = (patch: Settings['devices']) => {
+    saving.current = saving.current
+      .then(async () => {
+        const s = await loadSettings()
+        const next = { ...s, devices: { ...s.devices, ...patch } }
+        await saveSettings(next)
+        setSettings(next)
+      })
+      .catch((e: unknown) => console.warn('Could not remember the device', e))
+  }
+
+  const reloadWorkouts = useCallback(async () => {
+    const all = await listWorkouts()
+    setWorkouts(all.sort((a, b) => a.name.localeCompare(b.name)))
+  }, [])
+
+  useEffect(() => {
+    let live = true
+    void Promise.all([loadSettings(), listWorkouts(), activeRide()]).then(([s, all, ride]) => {
+      if (!live) return
+      setSettings(s)
+      setWorkouts(all.sort((a, b) => a.name.localeCompare(b.name)))
+      setResumable(ride)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+
+  // Runs straight from the click: Chrome only opens Bluetooth inside a user gesture.
+  function onConnectTrainer(connect: ConnectTrainer, rememberId: boolean) {
+    setConnecting(c => ({ ...c, trainer: true }))
+    setDeviceError(e => ({ ...e, trainer: null }))
+    connect(rememberId ? settings?.devices.trainerId : undefined)
+      .then(device => {
+        trainer?.device.disconnect().catch(() => {})
+        setTrainer({ device, connect })
+        if (rememberId) remember({ trainerId: device.id })
+      })
+      .catch((e: unknown) => {
+        if (!cancelled(e)) setDeviceError(x => ({ ...x, trainer: message(e, 'Could not connect the trainer') }))
+      })
+      .finally(() => setConnecting(c => ({ ...c, trainer: false })))
+  }
+
+  function onConnectHr() {
+    setConnecting(c => ({ ...c, hr: true }))
+    setDeviceError(e => ({ ...e, hr: null }))
+    connectHeartRate(settings?.devices.hrId)
+      .then(device => {
+        hr?.disconnect().catch(() => {})
+        setHr(device)
+        remember({ hrId: device.id })
+      })
+      .catch((e: unknown) => {
+        if (!cancelled(e)) setDeviceError(x => ({ ...x, hr: message(e, 'Could not connect the heart rate monitor') }))
+      })
+      .finally(() => setConnecting(c => ({ ...c, hr: false })))
+  }
+
+  async function ride(workout: Workout | null, resume?: Ride) {
+    if (!trainer || !trainerReady || starting) return
+    setRideError(null)
+    setStarting(true)
+    handedOff.current = true
+    try {
+      await onRide(workout, resume, {
+        trainer: trainer.device,
+        hr: hr && hrState === 'connected' ? hr : undefined,
+        connect: trainer.connect,
+      })
+    } catch (e) {
+      handedOff.current = false
+      setRideError(message(e, 'Could not start the ride'))
+      setStarting(false)
+    }
+  }
+
+  async function onImport(e: ChangeEvent<HTMLInputElement>) {
+    const input = e.currentTarget
+    const files = Array.from(input.files ?? [])
+    input.value = ''
+    const errors: string[] = []
+    for (const file of files) {
+      try {
+        const workout = parseZwo(await file.text(), crypto.randomUUID())
+        await saveWorkout({ ...workout, name: workout.name || file.name.replace(/\.zwo$/i, '') })
+      } catch (err) {
+        errors.push(`${file.name}: ${err instanceof ZwoError ? err.message : message(err, 'Could not read this file')}`)
+      }
+    }
+    setImportErrors(errors)
+    await reloadWorkouts()
+  }
+
+  async function onDelete(id: string) {
+    setConfirmDelete(null)
+    await deleteWorkout(id)
+    await reloadWorkouts()
+  }
+
+  const rideDisabled = !trainerReady || starting
+
+  return (
+    <main className="flex min-h-screen flex-col gap-8 bg-bg px-6 py-10 text-fg lg:px-14">
+      <header className="flex items-center justify-between gap-4">
+        <h1 className="font-numeric text-[28px] font-bold">Trainer</h1>
+        <div className="flex items-center gap-4 text-[15px] text-muted">
+          {settings ? (
+            <span>
+              FTP <strong className="text-fg">{settings.ftp} W</strong>
+            </span>
+          ) : null}
+          <button type="button" className={SECONDARY} onClick={onSettings}>
+            Settings
+          </button>
+        </div>
+      </header>
+
+      {resumable ? (
+        <section aria-label="Resume ride" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-accent bg-panel p-5">
+          <div className="flex flex-col gap-1">
+            <span className="text-[17px] font-semibold">Resume ride</span>
+            <span className="text-sm text-muted">{resumable.name}</span>
+          </div>
+          <div className="flex items-center gap-4">
+            {!trainerReady ? <span className="text-sm text-muted">Connect the trainer to resume.</span> : null}
+            <button type="button" className={PRIMARY} disabled={rideDisabled} onClick={() => void ride(null, resumable)}>
+              Resume
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {rideError ? <p role="alert" className="text-out">{rideError}</p> : null}
+
+      <div className="grid flex-grow grid-cols-1 gap-6 lg:grid-cols-3">
+        <section className="flex flex-col gap-4">
+          <h2 className={LABEL}>Devices</h2>
+          {!hasBluetooth ? <p className="text-sm text-near">Use Chrome or Edge to connect your trainer.</p> : null}
+          <DeviceCard
+            title="Smart trainer"
+            device={trainer?.device ?? null}
+            state={connecting.trainer ? 'connecting' : trainerState}
+            idle="Not connected"
+            canConnect={hasBluetooth}
+            onConnect={() => onConnectTrainer(connectTrainer, true)}
+            error={deviceError.trainer}
+            extra={
+              import.meta.env.DEV ? (
+                <button type="button" className={SECONDARY} disabled={connecting.trainer} onClick={() => onConnectTrainer(simulated, false)}>
+                  Use simulated trainer
+                </button>
+              ) : null
+            }
+          />
+          <DeviceCard
+            title="Heart rate"
+            device={hr}
+            state={connecting.hr ? 'connecting' : hrState}
+            idle="Not connected, optional"
+            canConnect={hasBluetooth}
+            onConnect={onConnectHr}
+            error={deviceError.hr}
+          />
+          {/* Shifters (Zwift Click) get a card here once the spike ride shows they work. */}
+        </section>
+
+        <section className="flex flex-col gap-4 lg:col-span-2">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className={LABEL}>Workouts</h2>
+            <label className={`${SECONDARY} cursor-pointer focus-within:outline-2 focus-within:outline-accent`}>
+              Import .zwo
+              <input type="file" accept=".zwo" multiple className="sr-only" onChange={e => void onImport(e)} />
+            </label>
+          </div>
+          {importErrors.length > 0 ? (
+            <div role="alert" className="flex flex-col gap-1 rounded-2xl border border-out bg-panel p-4 text-sm">
+              <span className="font-semibold text-out">Some files could not be imported</span>
+              <ul className="flex flex-col gap-1 text-fg">
+                {importErrors.map(err => (
+                  <li key={err}>{err}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {!trainerReady ? <p className="text-sm text-muted">Connect the trainer to ride.</p> : null}
+          <ul className="flex flex-col gap-2.5">
+            {workouts.map(w => (
+              <li key={w.id} className="flex flex-wrap items-center gap-5 rounded-2xl bg-panel px-5 py-4">
+                <MiniProfile workout={w} />
+                <div className="flex min-w-0 flex-grow flex-col gap-1">
+                  <span className="text-lg font-semibold">{w.name}</span>
+                  <span className="text-sm text-muted">{Math.round(w.totalSec / 60)} min</span>
+                </div>
+                {confirmDelete === w.id ? (
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted">Delete this workout?</span>
+                    <button type="button" className={`${SECONDARY} text-out`} onClick={() => void onDelete(w.id)}>
+                      Yes, delete
+                    </button>
+                    <button type="button" className={SECONDARY} onClick={() => setConfirmDelete(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" className={SECONDARY} aria-label={`Delete ${w.name}`} onClick={() => setConfirmDelete(w.id)}>
+                    Delete
+                  </button>
+                )}
+                <button type="button" className={RIDE} aria-label={`Ride ${w.name}`} disabled={rideDisabled} onClick={() => void ride(w)}>
+                  Ride
+                </button>
+              </li>
+            ))}
+            <li className="flex flex-wrap items-center gap-5 rounded-2xl bg-panel px-5 py-4">
+              <div className="flex h-11 w-44 shrink-0 items-center justify-center rounded-lg border border-dashed border-border text-[13px] text-muted">
+                no target
+              </div>
+              <div className="flex min-w-0 flex-grow flex-col gap-1">
+                <span className="text-lg font-semibold">Free ride</span>
+                <span className="text-sm text-muted">ERG off, virtual gears</span>
+              </div>
+              <button type="button" className={RIDE} aria-label="Ride Free ride" disabled={rideDisabled} onClick={() => void ride(null)}>
+                Ride
+              </button>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <footer className="text-[13px] text-muted">
+        Works in Chrome or Edge. Rides are saved in this browser and can be exported as .fit for Strava.
+      </footer>
+    </main>
+  )
+}

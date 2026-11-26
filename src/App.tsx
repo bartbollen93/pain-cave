@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react'
-import { connectTrainer } from './devices/ftms'
-import { createSimulatedTrainer } from './devices/simulated'
+import { useState } from 'react'
 import type { HeartRateDevice, TrainerDevice } from './devices/types'
 import { RideController } from './ride/controller'
 import { reconnectRide } from './ride/reconnect'
 import type { Ride } from './storage/rides'
 import { loadSettings, type Settings } from './storage/settings'
+import type { Workout } from './workout/types'
 import { RideScreen } from './ui/screens/RideScreen'
 import { SettingsScreen } from './ui/screens/SettingsScreen'
+import { StartScreen, type RideDevices } from './ui/screens/StartScreen'
 import { SummaryScreen } from './ui/screens/SummaryScreen'
 
 type Connect = (rememberedId?: string) => Promise<TrainerDevice>
@@ -17,6 +17,8 @@ export type ActiveRide = {
   settings: Settings
   connect: Connect
   trainerId?: string
+  // App owns the devices while riding and disconnects them when the rider leaves the summary.
+  trainer: TrainerDevice
   hr?: HeartRateDevice
 }
 
@@ -24,56 +26,12 @@ type Route =
   | { name: 'start' }
   | { name: 'settings' }
   | { name: 'ride'; active: ActiveRide }
-  | { name: 'summary'; ride: Ride }
+  | { name: 'summary'; ride: Ride; devices: { trainer: TrainerDevice; hr?: HeartRateDevice } }
 
-const simulated: Connect = async () => createSimulatedTrainer()
-
-// Placeholder until Task 13 builds the real start screen; replace this component, keep the routes.
-function StartPlaceholder({ onRide, onSettings }: { onRide: (a: ActiveRide) => void; onSettings: () => void }) {
-  const [settings, setSettings] = useState<Settings | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    let live = true
-    void loadSettings().then(s => {
-      if (live) setSettings(s)
-    })
-    return () => {
-      live = false
-    }
-  }, [])
-
-  function freeRide(connect: Connect) {
-    if (!settings) return
-    setError(null)
-    connect(settings.devices.trainerId)
-      .then(async trainer => {
-        const controller = new RideController({ trainer, settings, workout: null })
-        await controller.start()
-        onRide({ controller, settings, connect, trainerId: trainer.id })
-      })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not start the ride'))
-  }
-
-  const button = 'rounded-xl border border-border px-4 py-2 text-fg disabled:opacity-50'
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-bg text-fg">
-      <h1 className="text-2xl font-semibold">Trainer</h1>
-      <div className="flex gap-3">
-        <button type="button" className={button} disabled={!settings} onClick={() => freeRide(connectTrainer)}>
-          Free ride
-        </button>
-        {import.meta.env.DEV ? (
-          <button type="button" className={button} disabled={!settings} onClick={() => freeRide(simulated)}>
-            Simulated free ride
-          </button>
-        ) : null}
-        <button type="button" className={button} onClick={onSettings}>
-          Settings
-        </button>
-      </div>
-      {error ? <p role="alert" className="text-out">{error}</p> : null}
-    </main>
-  )
+// Never awaited on the UI path: a Bluetooth disconnect can take seconds.
+function release(d: { trainer: TrainerDevice; hr?: HeartRateDevice }) {
+  d.trainer.disconnect().catch(() => {})
+  d.hr?.disconnect().catch(() => {})
 }
 
 export default function App() {
@@ -81,18 +39,28 @@ export default function App() {
   const toStart = () => setRoute({ name: 'start' })
 
   if (route.name === 'settings') return <SettingsScreen onBack={toStart} />
-  if (route.name === 'summary') return <SummaryScreen ride={route.ride} onDone={toStart} />
+  if (route.name === 'summary') {
+    const { devices } = route
+    const onDone = () => {
+      release(devices)
+      toStart()
+    }
+    return <SummaryScreen ride={route.ride} onDone={onDone} />
+  }
   if (route.name === 'ride') {
     const { active } = route
     // Called straight from the click, so connect() inside reconnectRide still has the user gesture.
     const onReconnect = async () => {
-      const { controller } = await reconnectRide({
+      const { controller, trainer } = await reconnectRide({
         old: active.controller, connect: active.connect, trainerId: active.trainerId,
         settings: active.settings, hr: active.hr,
       })
+      // A different trainer was picked: let the old one go. The same device shares its GATT server
+      // with the new connection, so disconnecting the old object would cut the new one.
+      if (trainer.id !== active.trainer.id) active.trainer.disconnect().catch(() => {})
       setRoute(r =>
         r.name === 'ride' && r.active.controller === active.controller
-          ? { name: 'ride', active: { ...active, controller } }
+          ? { name: 'ride', active: { ...active, controller, trainer } }
           : r,
       )
     }
@@ -100,15 +68,29 @@ export default function App() {
       <RideScreen
         controller={active.controller}
         settings={active.settings}
-        onFinish={ride => setRoute({ name: 'summary', ride })}
+        onFinish={ride => setRoute({ name: 'summary', ride, devices: { trainer: active.trainer, hr: active.hr } })}
         onReconnect={onReconnect}
       />
     )
   }
-  return (
-    <StartPlaceholder
-      onRide={active => setRoute({ name: 'ride', active })}
-      onSettings={() => setRoute({ name: 'settings' })}
-    />
-  )
+  // Builds the controller from the devices the start screen connected; a resumed ride stays paused until Space.
+  const onRide = async (workout: Workout | null, resume: Ride | undefined, devices: RideDevices) => {
+    const settings = await loadSettings()
+    const controller = new RideController({ trainer: devices.trainer, hr: devices.hr, settings, workout, resume })
+    try {
+      await controller.start(resume ? { paused: true } : {})
+    } catch (e) {
+      // The start screen keeps the devices and shows the error.
+      controller.dispose().catch(() => {})
+      throw e
+    }
+    setRoute({
+      name: 'ride',
+      active: {
+        controller, settings, connect: devices.connect, trainerId: devices.trainer.id,
+        trainer: devices.trainer, hr: devices.hr,
+      },
+    })
+  }
+  return <StartScreen onRide={onRide} onSettings={() => setRoute({ name: 'settings' })} />
 }
