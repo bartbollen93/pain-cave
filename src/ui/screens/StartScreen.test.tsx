@@ -7,6 +7,7 @@ import { activeRide, createRide, type Ride } from '../../storage/rides'
 import { loadSettings, mergeSettings, saveSettings } from '../../storage/settings'
 import { listWorkouts } from '../../storage/workouts'
 import fixture from '../../workout/fixtures/tempo-3x8.zwo?raw'
+import { PROFILE_SIZE } from '../components/MiniProfile'
 import { StartScreen } from './StartScreen'
 
 const maxEffort = `<workout_file><name>Sprints</name><workout><MaxEffort Duration="20" /></workout></workout_file>`
@@ -75,6 +76,15 @@ afterEach(() => {
 })
 
 describe('StartScreen', () => {
+  it('puts the hint in the Workouts header row and gives the free ride placeholder the mini profile size', async () => {
+    setup()
+    const row = screen.getByRole('heading', { name: 'Workouts' }).parentElement as HTMLElement
+    expect(within(row).getByText('Connect the trainer to ride.')).toBeInTheDocument()
+    expect(within(row).getByText('Import .zwo')).toBeInTheDocument()
+    const placeholder = screen.getByText('no target')
+    for (const c of PROFILE_SIZE.split(' ')) expect(placeholder).toHaveClass(c)
+  })
+
   it('shows the app name, FTP, Settings and the footer', async () => {
     const { user, props } = setup()
     expect(screen.getByText('Trainer')).toBeInTheDocument()

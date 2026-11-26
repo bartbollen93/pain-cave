@@ -10,7 +10,7 @@ import { deleteWorkout, listWorkouts, saveWorkout } from '../../storage/workouts
 import type { Workout } from '../../workout/types'
 import { parseZwo, ZwoError } from '../../workout/zwo'
 import { DeviceIcon, type DeviceIconKind } from '../components/DeviceIcon'
-import { MiniProfile } from '../components/MiniProfile'
+import { MiniProfile, PROFILE_SIZE } from '../components/MiniProfile'
 
 export type ConnectTrainer = (rememberedId?: string) => Promise<TrainerDevice>
 export type ConnectHeartRate = (rememberedId?: string) => Promise<HeartRateDevice>
@@ -30,10 +30,16 @@ type Props = {
 const simulated: ConnectTrainer = async () => createSimulatedTrainer()
 
 const LABEL = 'text-sm font-semibold uppercase tracking-[0.08em] text-muted'
-const SECONDARY = `${BUTTON_SECONDARY} rounded-[10px] px-4 py-2.5 text-sm font-semibold`
-const DANGER = `${BUTTON_DANGER_SOLID} rounded-[10px] px-4 py-2.5 text-sm font-semibold`
-const PRIMARY = `${BUTTON_PRIMARY} rounded-[10px] px-4 py-2.5 text-sm font-semibold`
-const RIDE = `${BUTTON_PRIMARY} rounded-xl px-7 py-3.5 font-semibold`
+// One size for every button on the screen, so buttons in neighbouring cards share a height.
+const SIZE = 'inline-flex h-10 items-center justify-center rounded-[10px] px-4 text-sm font-semibold'
+const SECONDARY = `${BUTTON_SECONDARY} ${SIZE}`
+const DANGER = `${BUTTON_DANGER_SOLID} ${SIZE}`
+const PRIMARY = `${BUTTON_PRIMARY} ${SIZE}`
+const RIDE = `${BUTTON_PRIMARY} ${SIZE} min-w-24`
+// Device cards and workout rows share this, so the first of each column starts on one line.
+const CARD = 'theme-card rounded-2xl bg-panel px-5 py-4 min-h-24'
+const LIST = 'flex flex-col gap-3'
+const TITLE_ROW = 'flex h-10 items-center justify-between gap-4'
 
 function message(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback
@@ -65,7 +71,7 @@ function DeviceCard(props: {
     ? `${props.device?.name}, connected`
     : props.state === 'connecting' ? 'Connecting' : props.idle
   return (
-    <div role="group" aria-label={props.title} className="theme-card flex flex-col gap-3 rounded-2xl bg-panel p-5">
+    <div role="group" aria-label={props.title} className={`${CARD} flex flex-col justify-center gap-3`}>
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <DeviceIcon kind={props.icon} connected={connected} />
@@ -318,8 +324,10 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
       {rideError ? <p role="alert" className="text-out">{rideError}</p> : null}
 
       <div className="grid flex-grow grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className="flex flex-col gap-4">
-          <h2 className={LABEL}>Devices</h2>
+        <section className="flex flex-col gap-3">
+          <div className={TITLE_ROW}>
+            <h2 className={LABEL}>Devices</h2>
+          </div>
           {!hasBluetooth ? <p className="text-sm text-near">Use Chrome or Edge to connect your trainer.</p> : null}
           <DeviceCard
             title="Smart trainer"
@@ -357,9 +365,10 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
           {/* Shifters (Zwift Click) get a card here once the spike ride shows they work. */}
         </section>
 
-        <section className="flex flex-col gap-4 lg:col-span-2">
-          <div className="flex items-center justify-between gap-4">
+        <section className="flex flex-col gap-3 lg:col-span-2">
+          <div className={`${TITLE_ROW} flex-wrap max-sm:h-auto max-sm:min-h-10`}>
             <h2 className={LABEL}>Workouts</h2>
+            {!trainerReady ? <p className="min-w-0 flex-1 text-sm text-muted max-sm:order-last max-sm:basis-full">Connect the trainer to ride.</p> : null}
             <label className={`${SECONDARY} cursor-pointer focus-within:outline-2 focus-within:outline-accent`}>
               Import .zwo
               <input type="file" accept=".zwo" multiple className="sr-only" onChange={e => void onImport(e)} />
@@ -375,10 +384,9 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
               </ul>
             </div>
           ) : null}
-          {!trainerReady ? <p className="text-sm text-muted">Connect the trainer to ride.</p> : null}
-          <ul className="flex flex-col gap-2.5">
+          <ul className={LIST}>
             {workouts.map(w => (
-              <li key={w.id} className="flex flex-wrap items-center theme-card gap-5 rounded-2xl bg-panel px-5 py-4">
+              <li key={w.id} className={`${CARD} flex flex-wrap items-center gap-5`}>
                 <MiniProfile workout={w} ftp={(settings ?? DEFAULT_SETTINGS).ftp} />
                 <div className="flex min-w-0 flex-grow flex-col gap-1">
                   <span className="text-lg font-semibold">{w.name}</span>
@@ -404,8 +412,8 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
                 </button>
               </li>
             ))}
-            <li className="flex flex-wrap items-center theme-card gap-5 rounded-2xl bg-panel px-5 py-4">
-              <div className="flex h-11 w-44 shrink-0 items-center justify-center rounded-lg border border-dashed border-border text-[13px] text-muted">
+            <li className={`${CARD} flex flex-wrap items-center gap-5`}>
+              <div className={`${PROFILE_SIZE} flex items-center justify-center rounded-lg border border-dashed border-border text-[13px] text-muted`}>
                 no target
               </div>
               <div className="flex min-w-0 flex-grow flex-col gap-1">

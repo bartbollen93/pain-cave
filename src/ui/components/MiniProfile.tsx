@@ -5,6 +5,9 @@ import { BlockTip } from './BlockTip'
 import { barHeight, blockFraction, blockLabel } from './profileBars'
 import { ZONE_BG } from './zoneClasses'
 
+// The size of a mini profile. The free ride placeholder uses it too, so both line up in the list.
+export const PROFILE_SIZE = 'h-11 w-44 shrink-0'
+
 // A small profile for the workout list: one bar per block, coloured by its power zone.
 export function MiniProfile({ workout, ftp }: { workout: Workout; ftp: number }) {
   const total = workout.totalSec
@@ -18,8 +21,8 @@ export function MiniProfile({ workout, ftp }: { workout: Workout; ftp: number })
   const activeBlock = active === null ? null : workout.blocks[active]
   const centerPct = activeBlock && total > 0 ? ((starts[active as number] + activeBlock.durationSec / 2) / total) * 100 : 0
   return (
-    <div className="relative w-44 shrink-0">
-      <div role="list" aria-label={`${workout.name} profile`} className="flex h-11 w-full items-end gap-0.5">
+    <div className={`relative ${PROFILE_SIZE}`}>
+      <div role="list" aria-label={`${workout.name} profile`} className="flex h-full w-full items-end gap-0.5">
         {workout.blocks.map((b, i) => {
           const f = blockFraction(b)
           const height = barHeight(f)
