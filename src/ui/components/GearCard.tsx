@@ -7,9 +7,13 @@ import { useAdjustFeedback } from './useAdjustFeedback'
 import { LABEL } from './zoneClasses'
 
 // session: the workout view, set when a free block replaces the time-left card.
-type Props = { gear: Gear; total: number; session?: SessionView | null; adjust?: Adjustment | null }
+type Props = {
+  gear: Gear; total: number; session?: SessionView | null; adjust?: Adjustment | null
+  // Set (null until the first reading) only in an FTP test block; undefined elsewhere.
+  testAvgW?: number | null
+}
 
-export function GearCard({ gear, total, session, adjust = null }: Props) {
+export function GearCard({ gear, total, session, adjust = null, testAvgW }: Props) {
   const { flash } = useAdjustFeedback(adjust, 'gear')
   return (
     <div className="theme-card flex flex-col justify-between gap-4 rounded-[20px] bg-panel px-7 py-6">
@@ -32,6 +36,14 @@ export function GearCard({ gear, total, session, adjust = null }: Props) {
         ))}
       </div>
       <span className="text-[15px] text-muted">Virtual {gear.label}</span>
+      {testAvgW !== undefined ? (
+        <div className="flex items-baseline justify-between gap-3">
+          <span data-part="label" className={LABEL}>Test average</span>
+          <span data-readout="test-avg" className="font-numeric text-[32px] font-bold leading-none">
+            {testAvgW === null ? '--' : `${Math.round(testAvgW)} W`}
+          </span>
+        </div>
+      ) : null}
       {session ? (
         <div className="flex flex-col gap-2">
           <BlockProgress block={session.block} blockLeftMs={session.blockLeftMs} />

@@ -31,13 +31,19 @@ afterEach(async () => {
   for (const f of cleanup.splice(0)) await f()
 })
 
-async function setup(opts: { workout?: Workout | null; failDrop?: boolean } = {}) {
+async function setup(opts: {
+  workout?: Workout | null; failDrop?: boolean; ftpTest?: { avgW: number | null; seconds: number } | null
+} = {}) {
   const sim = createSimulatedTrainer({ now })
   if (opts.failDrop) vi.spyOn(sim, 'dropLoad').mockRejectedValue(new Error('not confirmed'))
   const c = new RideController({ trainer: sim, settings, workout: opts.workout === undefined ? workout : opts.workout, now })
   cleanup.push(() => c.dispose(), () => sim.disconnect())
   await c.start()
   await c.tick()
+  if (opts.ftpTest !== undefined) {
+    const real = c.getSnapshot()
+    vi.spyOn(c, 'getSnapshot').mockReturnValue({ ...real, ftpTest: opts.ftpTest })
+  }
   const onFinish = vi.fn()
   const onReconnect = vi.fn(async () => {})
   const user = userEvent.setup()
@@ -237,5 +243,34 @@ describe('RideScreen in a free block of an ERG workout', () => {
     expect(screen.getByText('Shift one gear')).toBeInTheDocument()
     await user.keyboard('{ArrowUp}')
     expect(screen.getByText('13')).toBeInTheDocument()
+  })
+})
+
+describe('RideScreen in the FTP test block', () => {
+  const testWorkout: Workout = {
+    id: 'ftp', name: 'FTP test', description: '', totalSec: 120,
+    blocks: [
+      { kind: 'free', durationSec: 60, ftpTest: true },
+      { kind: 'steady', durationSec: 60, power: 0.5 },
+    ],
+  }
+
+  it('shows the test average, the test block line and the block time left', async () => {
+    await setup({ workout: testWorkout, ftpTest: { avgW: 263, seconds: 300 } })
+    expect(screen.getByText('Test average')).toBeInTheDocument()
+    expect(screen.getByText('263 W')).toHaveAttribute('data-readout', 'test-avg')
+    expect(screen.getByText('Block 1 of 2, FTP test, hold your best steady effort')).toBeInTheDocument()
+    expect(screen.getByText('Block left 1:00')).toBeInTheDocument()
+  })
+
+  it('shows -- before the first reading', async () => {
+    await setup({ workout: testWorkout, ftpTest: { avgW: null, seconds: 0 } })
+    expect(screen.getByText('--')).toHaveAttribute('data-readout', 'test-avg')
+  })
+
+  it('shows no test average outside the test block', async () => {
+    await setup({ workout: testWorkout, ftpTest: null })
+    expect(document.querySelector('[data-readout="test-avg"]')).toBeNull()
+    expect(screen.queryByText('Test average')).not.toBeInTheDocument()
   })
 })
