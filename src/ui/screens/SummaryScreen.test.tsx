@@ -1,6 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetDb } from '../../storage/db'
+import { loadSettings } from '../../storage/settings'
+import * as settingsModule from '../../storage/settings'
 import type { Ride, RideSample } from '../../storage/rides'
 import { SummaryScreen } from './SummaryScreen'
 
@@ -66,5 +69,42 @@ describe('SummaryScreen load release', () => {
   it('shows no warning otherwise', () => {
     render(<SummaryScreen ride={ride} samples={samples} onDone={() => {}} />)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('SummaryScreen FTP test', () => {
+  beforeEach(async () => { await resetDb() })
+  const testRide = (count: number): Ride => ({ ...ride, ftpTestPower: { sum: 265 * count, count } })
+
+  it('saves the measured FTP to Settings', async () => {
+    render(<SummaryScreen ride={testRide(1200)} samples={samples} showFtpResult onDone={() => {}} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Use 252 W' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect((await loadSettings()).ftp).toBe(252)
+  })
+
+  it('keeps the dialog open with an alert when saving fails', async () => {
+    vi.spyOn(settingsModule, 'saveSettings').mockRejectedValue(new Error('disk'))
+    render(<SummaryScreen ride={testRide(1200)} samples={samples} showFtpResult onDone={() => {}} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Use 252 W' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the FTP')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('reports an incomplete test after skipping out early', async () => {
+    render(<SummaryScreen ride={testRide(860)} samples={samples} showFtpResult onDone={() => {}} />)
+    expect(await screen.findByText(/You rode 14:20/)).toBeInTheDocument()
+  })
+
+  it('shows no popup when the test block was never reached', async () => {
+    render(<SummaryScreen ride={{ ...ride, ftpTestPower: { sum: 0, count: 0 } }} samples={samples} showFtpResult onDone={() => {}} />)
+    await screen.findByLabelText('Time')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('shows the result as a card, not a popup, for a past ride', async () => {
+    render(<SummaryScreen ride={testRide(1200)} samples={samples} onDone={() => {}} />)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('FTP test')).toHaveTextContent('252 W')
   })
 })

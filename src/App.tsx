@@ -36,7 +36,7 @@ function Screens() {
       release(devices)
       toStart()
     }
-    return <SummaryScreen ride={route.ride} loadReleaseFailed={route.loadReleaseFailed} onDone={onDone} />
+    return <SummaryScreen ride={route.ride} loadReleaseFailed={route.loadReleaseFailed} showFtpResult onDone={onDone} />
   }
   if (route.name === 'ride') {
     const { active } = route
