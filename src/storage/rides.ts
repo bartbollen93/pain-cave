@@ -21,6 +21,13 @@ export async function createRide(r: Ride): Promise<void> {
 export async function updateRide(r: Ride): Promise<void> {
   await (await getDb()).put('rides', r)
 }
+/** Merges derived fields into a ride only while it still exists, in one transaction, so a delete in between is never undone. */
+export async function patchRideIfExists(id: string, patch: Partial<Ride>): Promise<void> {
+  const tx = (await getDb()).transaction('rides', 'readwrite')
+  const current = await tx.store.get(id)
+  if (current) await tx.store.put({ ...current, ...patch })
+  await tx.done
+}
 export async function appendSamples(rideId: string, samples: RideSample[]): Promise<void> {
   const tx = (await getDb()).transaction('samples', 'readwrite')
   await Promise.all([...samples.map((s) => tx.store.put({ ...s, rideId })), tx.done])

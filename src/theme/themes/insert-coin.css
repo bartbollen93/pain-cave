@@ -145,12 +145,14 @@
 
 /* Power panel secondary figures as a score row: pixel caps label, Jersey value */
 [data-theme="insert-coin"] [data-part="figures"] {
+  min-height: 56px;
+  align-content: flex-start;
   font-family: var(--face-label);
   font-size: 16px;
   text-transform: uppercase;
   align-items: baseline;
   flex-wrap: wrap;
-  column-gap: 32px;
+  column-gap: 12px;
   row-gap: 10px;
 }
 /* A figure never breaks between its value and unit; on a narrow panel whole figures wrap instead. */
@@ -160,7 +162,7 @@
 [data-theme="insert-coin"] [data-part="figures"] strong {
   font-family: var(--face-numeric);
   font-weight: 400;
-  font-size: 44px;
+  font-size: 34px;
   line-height: 0.8;
   margin-left: 6px;
   letter-spacing: 0.02em;
@@ -204,16 +206,14 @@
   font-family: var(--face-label);
   font-size: 14px;
   letter-spacing: 0.04em;
-  padding: 3px 8px;
-  margin-left: 12px;
+  padding: 3px 6px;
+  margin-left: 8px;
   vertical-align: 6px;
   background: var(--bezel);
 }
 [data-theme="insert-coin"] [data-part="intensity-feedback"] {
   font-family: var(--face-label);
   font-size: 14px;
-  margin-left: 12px;
-  vertical-align: 6px;
   text-shadow: 0 0 10px var(--accent);
 }
 [data-theme="insert-coin"] [data-changed] { color: var(--accent); }

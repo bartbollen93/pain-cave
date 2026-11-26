@@ -48,11 +48,12 @@ export function PowerPanel({ snapshot, settings }: Props) {
       {targetW !== null ? (
         <MarginBar watts={margin === null ? null : wattsAvg} targetW={targetW} marginPct={settings.marginPct} />
       ) : null}
-      <div data-part="figures" className="flex flex-wrap items-baseline gap-x-10 gap-y-2 text-lg text-muted">
+      <div data-part="figures" className="flex min-h-[4.25rem] flex-wrap content-start items-baseline gap-x-10 gap-y-2 text-lg text-muted">
         {targetW !== null ? (
-          <span className="whitespace-nowrap">
+          <span className="relative whitespace-nowrap">
             Target{' '}
             <strong
+              key={feedback.label?.seq ?? 0}
               data-part="target-value"
               data-changed={feedback.flash ?? undefined}
               className={feedback.flash ? 'font-bold text-fg intensity-flash' : 'font-bold text-fg'}
@@ -60,7 +61,7 @@ export function PowerPanel({ snapshot, settings }: Props) {
               {targetW} W
             </strong>
             {feedbackText ? (
-              <span data-part="intensity-feedback" role="status" className="ml-2 text-base font-semibold text-accent">
+              <span data-part="intensity-feedback" className="absolute bottom-full left-0 pb-1 text-base font-semibold text-accent">
                 {feedbackText}
               </span>
             ) : null}
