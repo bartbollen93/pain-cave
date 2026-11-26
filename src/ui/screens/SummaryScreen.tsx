@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
 import { rideToFit } from '../../export/fit'
+import { distanceAndSpeed } from '../../metrics/distance'
 import { averagePower, normalizedPower } from '../../metrics/power'
 import { getSamples, type Ride, type RideSample } from '../../storage/rides'
 
@@ -21,13 +22,13 @@ function fileName(ride: Ride): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${ride.name}.fit`
 }
 
-function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
+function Stat({ label, value, unit, className = '' }: { label: string; value: string; unit?: string; className?: string }) {
   return (
-    <div className="theme-card rounded-2xl bg-panel p-5" aria-label={label}>
+    <div className={`theme-card rounded-2xl bg-panel p-5 ${className}`} aria-label={label}>
       <div className="text-sm text-muted">{label}</div>
       <div className="theme-big font-numeric text-5xl font-semibold text-fg">
         {value}
-        {unit && value !== '--' ? <span className="ml-1 text-xl text-muted">{unit}</span> : null}
+        {unit && value !== '--' ? <>{' '}<span className="text-xl text-muted">{unit}</span></> : null}
       </div>
     </div>
   )
@@ -48,8 +49,8 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
     const hr = samples.map((s) => s.hr).filter((h): h is number => h != null)
     const mean = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null)
     const np = normalizedPower(samples.map((s) => s.watts ?? 0))
-    return { avgPower: averagePower(samples.map((s) => s.watts)), np: np == null ? null : Math.round(np), avgHr: mean(hr) }
-  }, [samples])
+    return { avgPower: averagePower(samples.map((s) => s.watts)), np: np == null ? null : Math.round(np), avgHr: mean(hr), ...distanceAndSpeed(samples, ride.durationSec) }
+  }, [samples, ride.durationSec])
 
   function download() {
     if (!samples) return
@@ -81,10 +82,12 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
         <div className="text-sm text-muted">Time</div>
         <div className="theme-big font-numeric text-6xl font-semibold">{formatTime(ride.durationSec)}</div>
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Stat label="Average power" value={show(stats?.avgPower)} unit="W" />
-        <Stat label="Normalised power" value={show(stats?.np)} unit="W" />
-        <Stat label="Average heart rate" value={show(stats?.avgHr)} unit="bpm" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-6">
+        <Stat className="sm:col-span-2" label="Average power" value={show(stats?.avgPower)} unit="W" />
+        <Stat className="sm:col-span-2" label="Normalised power" value={show(stats?.np)} unit="W" />
+        <Stat className="sm:col-span-2" label="Average heart rate" value={show(stats?.avgHr)} unit="bpm" />
+        <Stat className="sm:col-span-3" label="Distance" value={stats ? stats.distanceKm.toFixed(1) : '--'} unit="km" />
+        <Stat className="sm:col-span-3" label="Avg speed" value={stats?.avgSpeedKmh == null ? '--' : stats.avgSpeedKmh.toFixed(1)} unit="km/h" />
       </div>
       <div className="flex gap-3">
         <button type="button" onClick={download} disabled={!samples} className={`${BUTTON_PRIMARY} rounded-2xl px-6 py-3 font-semibold`}>Download .fit</button>

@@ -18,6 +18,19 @@ describe('SummaryScreen', () => {
     expect(screen.getByLabelText('Average heart rate')).toHaveTextContent('140')
   })
 
+  it('shows total distance and average speed from the samples and the shown ride time', () => {
+    const fast = Array.from({ length: 600 }, (_, t) => ({ ...samples[0], t, distanceM: (t + 1) * 8 }))
+    render(<SummaryScreen ride={{ ...ride, durationSec: 600 }} samples={fast} onDone={() => {}} />)
+    expect(screen.getByLabelText('Distance')).toHaveTextContent('4.8 km')
+    expect(screen.getByLabelText('Avg speed')).toHaveTextContent('28.8 km/h')
+  })
+
+  it('shows 0.0 km and a dash without samples', () => {
+    render(<SummaryScreen ride={{ ...ride, durationSec: 0 }} samples={[]} onDone={() => {}} />)
+    expect(screen.getByLabelText('Distance')).toHaveTextContent('0.0 km')
+    expect(screen.getByLabelText('Avg speed')).toHaveTextContent('--')
+  })
+
   it('downloads a .fit file named after the date and workout', async () => {
     const create = vi.fn(() => 'blob:x')
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() })
