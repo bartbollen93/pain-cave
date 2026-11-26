@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-raised: var(--panel-raised);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-in-range: var(--in-range);
+  --color-near: var(--near);
+  --color-out: var(--out);
+  --color-zone-1: var(--zone-1);
+  --color-zone-2: var(--zone-2);
+  --color-zone-3: var(--zone-3);
+  --color-zone-4: var(--zone-4);
+  --color-zone-5: var(--zone-5);
+  --color-on-zone: var(--on-zone);
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-numeric: "Space Grotesk", "Inter", system-ui, sans-serif;
+}
+
+[data-theme="dark"] {
+  --bg: #0e1113;
+  --panel: #161b1e;
+  --panel-raised: #1a1f22;
+  --fg: #f2f4f5;
+  --muted: #9aa4ab;
+  --accent: #c8f169;
+  --border: #2d3438;
+  --in-range: #c8f169;
+  --near: #e5b83c;
+  --out: #ff6b5a;
+  --zone-1: #8a949b;
+  --zone-2: #5b9bd5;
+  --zone-3: #4cbf7a;
+  --zone-4: #e5b83c;
+  --zone-5: #ff7a59;
+  --on-zone: #0e1113;
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
