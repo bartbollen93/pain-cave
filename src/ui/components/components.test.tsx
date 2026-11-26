@@ -1,4 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { GEARS } from '../../gears/gears'
 import { DEFAULT_SETTINGS, type Action } from '../../storage/settings'
 import { bindingLabel } from '../../keys/shortcuts'
@@ -16,7 +18,7 @@ const base: RideSnapshot = {
   session: null, mode: 'erg', paused: false, connection: 'connected',
   wattsAvg: 194, wattsNow: 194, targetW: 192, margin: 'in-range',
   cadence: 90, hr: 148, hrZone: 3, speedKmh: 30, distanceKm: 1, position: 'hoods',
-  gear: GEARS[11], rideSec: 100, laps: [], loadReleaseFailed: false, finished: false,
+  gear: GEARS[11], rideSec: 100, laps: [], sessionAvgW: 176, intervalAvgW: 191, loadReleaseFailed: false, finished: false,
 }
 
 describe('PowerPanel', () => {
@@ -45,6 +47,31 @@ describe('PowerPanel', () => {
     expect(section).toHaveClass('pulse')
     expect(section.style.getPropertyValue('--pulse-color')).toBe('var(--color-zone-2)')
     expect(screen.getByText('Easy 139 W in 2')).toBeInTheDocument()
+  })
+
+  it('shows target, session average and interval average', () => {
+    const session = {
+      blockIndex: 0, block: { kind: 'steady', durationSec: 60, power: 1 }, blockLeftMs: 30_000, elapsedMs: 0,
+      targetW: 192, next: null, warning: null, finished: false,
+    } as const
+    const { container } = render(
+      <PowerPanel snapshot={{ ...base, session: { ...session } }} settings={DEFAULT_SETTINGS} />,
+    )
+    expect(container).toHaveTextContent('Target 192 W')
+    expect(container).toHaveTextContent('Session avg 176 W')
+    expect(container).toHaveTextContent('Interval avg 191 W')
+  })
+
+  it('hides the target and interval average in free mode', () => {
+    const { container } = render(
+      <PowerPanel
+        snapshot={{ ...base, mode: 'free', targetW: null, margin: null, intervalAvgW: null }}
+        settings={DEFAULT_SETTINGS}
+      />,
+    )
+    expect(container).toHaveTextContent('Session avg 176 W')
+    expect(container).not.toHaveTextContent('Target')
+    expect(container).not.toHaveTextContent('Interval avg')
   })
 
   it('warns when the load release failed', () => {
@@ -124,5 +151,29 @@ describe('ShortcutHelp', () => {
     for (const a of actions) {
       expect(within(dialog).getAllByText(bindingLabel(DEFAULT_SETTINGS.shortcuts[a])).length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('ShortcutHelp keyboard', () => {
+  function Harness() {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>Open help</button>
+        <ShortcutHelp bindings={DEFAULT_SETTINGS.shortcuts} open={open} onClose={() => setOpen(false)} />
+      </>
+    )
+  }
+
+  it('closes on Escape and returns focus to where it was', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    const opener = screen.getByRole('button', { name: 'Open help' })
+    await user.click(opener)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(opener).not.toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
   })
 })

@@ -1,0 +1,160 @@
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createSimulatedTrainer } from '../../devices/simulated'
+import { RideController } from '../../ride/controller'
+import { resetDb } from '../../storage/db'
+import { DEFAULT_SETTINGS, type Settings } from '../../storage/settings'
+import type { Workout } from '../../workout/types'
+import { RideScreen } from './RideScreen'
+
+let clock = 0
+const now = () => clock
+const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200 }
+
+// 100 W for 60 s, then 160 W for 60 s.
+const workout: Workout = {
+  id: 'w', name: 'Tempo test', description: '', totalSec: 120,
+  blocks: [
+    { kind: 'steady', durationSec: 60, power: 0.5 },
+    { kind: 'steady', durationSec: 60, power: 0.8 },
+  ],
+}
+
+const cleanup: (() => Promise<unknown>)[] = []
+beforeEach(async () => {
+  await resetDb()
+  clock = 0
+})
+afterEach(async () => {
+  for (const f of cleanup.splice(0)) await f()
+})
+
+async function setup(opts: { workout?: Workout | null; failDrop?: boolean } = {}) {
+  const sim = createSimulatedTrainer({ now })
+  if (opts.failDrop) vi.spyOn(sim, 'dropLoad').mockRejectedValue(new Error('not confirmed'))
+  const c = new RideController({ trainer: sim, settings, workout: opts.workout === undefined ? workout : opts.workout, now })
+  cleanup.push(() => c.dispose(), () => sim.disconnect())
+  await c.start()
+  await c.tick()
+  const onFinish = vi.fn()
+  const onReconnect = vi.fn(async () => {})
+  const user = userEvent.setup()
+  render(<RideScreen controller={c} settings={settings} onFinish={onFinish} onReconnect={onReconnect} />)
+  return { c, sim, user, onFinish, onReconnect }
+}
+
+describe('RideScreen in ERG', () => {
+  it('shows the workout, the block line and the next block', async () => {
+    await setup()
+    expect(screen.getByRole('heading', { name: 'Tempo test' })).toBeInTheDocument()
+    expect(screen.getByText('Block 1 of 2 at 100 W')).toBeInTheDocument()
+    expect(screen.getByText('ERG 100 W')).toBeInTheDocument()
+    expect(screen.getByText('Simulated trainer')).toBeInTheDocument()
+    expect(screen.getByText('Interval left')).toBeInTheDocument()
+    expect(screen.getByText('1:00')).toBeInTheDocument()
+    expect(screen.getByText('Next: 1 min hard at 160 W')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Workout profile' })).toBeInTheDocument()
+  })
+
+  it('raises the shown target by 5 on ArrowUp', async () => {
+    const { user } = await setup()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByText('ERG 105 W')).toBeInTheDocument()
+  })
+
+  it('switches to the gear card on e', async () => {
+    const { user } = await setup()
+    await user.keyboard('e')
+    expect(screen.queryByText('Interval left')).not.toBeInTheDocument()
+    expect(screen.getByText('of 24')).toBeInTheDocument()
+    expect(screen.getByText('ERG off')).toBeInTheDocument()
+  })
+
+  it('changes the speed badge from Hoods to Drops on a', async () => {
+    const { user } = await setup()
+    expect(screen.getByText('Hoods')).toBeInTheDocument()
+    await user.keyboard('a')
+    expect(screen.getByText('Drops')).toBeInTheDocument()
+    expect(screen.queryByText('Hoods')).not.toBeInTheDocument()
+  })
+
+  it('shows a paused state on Space', async () => {
+    const { user } = await setup()
+    await user.keyboard(' ')
+    expect(await screen.findByText('Paused')).toBeInTheDocument()
+  })
+
+  it('opens the shortcut list on ?', async () => {
+    const { user } = await setup()
+    await user.keyboard('?')
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('records a lap on l', async () => {
+    const { c, user } = await setup()
+    clock = 4000
+    await act(() => c.tick())
+    await user.keyboard('l')
+    expect(c.getSnapshot().laps).toEqual([4])
+  })
+})
+
+describe('RideScreen on disconnect and failures', () => {
+  it('shows a Reconnect trainer button that calls onReconnect', async () => {
+    const { sim, user, onReconnect } = await setup()
+    act(() => sim.failNow())
+    const button = await screen.findByRole('button', { name: 'Reconnect trainer' })
+    await user.click(button)
+    expect(onReconnect).toHaveBeenCalledOnce()
+  })
+
+  it('says so when reconnecting fails', async () => {
+    const { sim, user, onReconnect } = await setup()
+    onReconnect.mockRejectedValueOnce(new Error('No device chosen'))
+    act(() => sim.failNow())
+    await user.click(await screen.findByRole('button', { name: 'Reconnect trainer' }))
+    expect(await screen.findByText('Could not reconnect: No device chosen')).toBeInTheDocument()
+  })
+
+  it('shows a dismissible banner when the load release failed', async () => {
+    const { user } = await setup({ failDrop: true })
+    await user.keyboard(' ')
+    const banner = await screen.findByRole('alert')
+    expect(banner).toHaveTextContent('The trainer did not confirm the load release')
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('RideScreen finish', () => {
+  it('ends the ride from the paused state and hands over the finished ride', async () => {
+    const { user, onFinish } = await setup()
+    await user.keyboard(' ')
+    await user.click(await screen.findByRole('button', { name: 'End ride' }))
+    await vi.waitFor(() => expect(onFinish).toHaveBeenCalledOnce())
+    expect(onFinish.mock.calls[0][0]).toMatchObject({ status: 'done', name: 'Tempo test' })
+  })
+
+  it('hands over the ride when the workout ends by itself', async () => {
+    const { c, onFinish } = await setup()
+    clock = 121_000
+    await act(() => c.tick())
+    await vi.waitFor(() => expect(onFinish).toHaveBeenCalledOnce())
+  })
+})
+
+describe('RideScreen in free ride', () => {
+  it('shows Free ride with the gear card, and ArrowUp shifts a gear', async () => {
+    const { user } = await setup({ workout: null })
+    expect(screen.getByRole('heading', { name: 'Free ride' })).toBeInTheDocument()
+    expect(screen.getByText('Flat road, virtual gears')).toBeInTheDocument()
+    expect(screen.getByText('ERG off')).toBeInTheDocument()
+    expect(screen.getByText('12')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Workout profile' })).not.toBeInTheDocument()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByText('13')).toBeInTheDocument()
+  })
+})

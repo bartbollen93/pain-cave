@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { bindingLabel } from '../../keys/shortcuts'
 import type { Action, Binding } from '../../storage/settings'
 import { Kbd } from './ShortcutBar'
@@ -13,6 +14,29 @@ const ACTIONS: [Action, string][] = [
 ]
 
 export function ShortcutHelp({ bindings, open, onClose }: Props) {
+  const closeRef = useRef(onClose)
+  useLayoutEffect(() => {
+    closeRef.current = onClose
+  })
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
+  // Escape closes the list; focus goes back to where it was when the list opened.
+  useEffect(() => {
+    if (!open) return
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    buttonRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      closeRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      before?.focus()
+    }
+  }, [open])
+
   if (!open) return null
   return (
     <div className="fixed inset-0 flex items-center justify-center bg-bg/80" onClick={onClose}>
@@ -34,7 +58,7 @@ export function ShortcutHelp({ bindings, open, onClose }: Props) {
         </ul>
         <button
           type="button"
-          autoFocus
+          ref={buttonRef}
           onClick={onClose}
           className="mt-6 rounded-[10px] bg-panel-raised px-4 py-2 text-fg"
         >

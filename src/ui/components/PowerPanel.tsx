@@ -39,12 +39,18 @@ export function PowerPanel({ snapshot, settings }: Props) {
         <MarginBar watts={wattsAvg} targetW={targetW} marginPct={settings.marginPct} />
       ) : null}
       <div className="flex gap-10 text-lg text-muted">
-        {targetW !== null ? (
-          <span>
-            Target <strong className="font-bold text-fg">{targetW} W</strong>
-          </span>
-        ) : null}
+        {targetW !== null ? <Figure label="Target" watts={targetW} /> : null}
+        <Figure label="Session avg" watts={snapshot.sessionAvgW} />
+        {snapshot.mode === 'erg' && session ? <Figure label="Interval avg" watts={snapshot.intervalAvgW} /> : null}
       </div>
     </section>
+  )
+}
+
+function Figure({ label, watts }: { label: string; watts: number | null }) {
+  return (
+    <span>
+      {label} <strong className="font-bold text-fg">{watts === null ? '-' : `${watts} W`}</strong>
+    </span>
   )
 }

@@ -20,6 +20,9 @@ export async function getSamples(rideId: string): Promise<RideSample[]> {
     .sort((a, b) => a.t - b.t)
     .map(({ rideId: _r, ...s }) => { void _r; return s as RideSample })
 }
+export async function getRide(id: string): Promise<Ride | null> {
+  return (await (await getDb()).get('rides', id)) ?? null
+}
 export async function activeRide(): Promise<Ride | null> {
   const all = await listRides()
   return all.find((r) => r.status === 'active') ?? null

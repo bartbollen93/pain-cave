@@ -1,0 +1,79 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createSimulatedTrainer } from '../devices/simulated'
+import { resetDb } from '../storage/db'
+import { getSamples } from '../storage/rides'
+import { DEFAULT_SETTINGS, type Settings } from '../storage/settings'
+import type { Workout } from '../workout/types'
+import { RideController } from './controller'
+import { reconnectRide } from './reconnect'
+
+let clock = 0
+const now = () => clock
+const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200 }
+const workout: Workout = {
+  id: 'w', name: 'Two blocks', description: '', totalSec: 120,
+  blocks: [
+    { kind: 'steady', durationSec: 60, power: 0.5 },
+    { kind: 'steady', durationSec: 60, power: 0.8 },
+  ],
+}
+
+const cleanup: (() => Promise<unknown>)[] = []
+beforeEach(async () => {
+  await resetDb()
+  clock = 0
+})
+afterEach(async () => {
+  for (const f of cleanup.splice(0)) await f()
+})
+
+it('rebuilds the controller from the stored ride and stays paused until resumed', async () => {
+  const sim1 = createSimulatedTrainer({ now })
+  const old = new RideController({ trainer: sim1, settings, workout, now })
+  cleanup.push(() => old.dispose())
+  await old.start()
+  for (let s = 0; s <= 3; s++) {
+    clock = s * 1000
+    await old.tick()
+  }
+  sim1.failNow()
+  expect(old.getSnapshot().connection).toBe('disconnected')
+
+  const sim2 = createSimulatedTrainer({ now })
+  const connect = vi.fn(async () => sim2)
+  clock = 50_000
+  const { controller } = await reconnectRide({ old, connect, trainerId: 'remembered', settings, now })
+  cleanup.push(() => controller.dispose(), () => sim2.disconnect())
+
+  expect(connect).toHaveBeenCalledWith('remembered')
+  expect(controller.rideId).toBe(old.rideId)
+  expect(controller.name).toBe('Two blocks')
+  const snap = controller.getSnapshot()
+  expect(snap.paused).toBe(true)
+  expect(snap.connection).toBe('connected')
+  expect(snap.rideSec).toBe(3)
+  expect(snap.session?.elapsedMs).toBe(3000)
+  expect(await getSamples(old.rideId)).toHaveLength(3)
+
+  clock = 60_000
+  await controller.tick()
+  expect(controller.getSnapshot().rideSec).toBe(3)
+  await controller.togglePause()
+  clock = 62_000
+  await controller.tick()
+  expect(controller.getSnapshot().rideSec).toBe(5)
+})
+
+it('leaves the old controller alone when the trainer cannot be reached', async () => {
+  const sim1 = createSimulatedTrainer({ now })
+  const old = new RideController({ trainer: sim1, settings, workout, now })
+  cleanup.push(() => old.dispose())
+  await old.start()
+  sim1.failNow()
+  const dispose = vi.spyOn(old, 'dispose')
+  const connect = vi.fn(async () => {
+    throw new Error('No device chosen')
+  })
+  await expect(reconnectRide({ old, connect, settings, now })).rejects.toThrow('No device chosen')
+  expect(dispose).not.toHaveBeenCalled()
+})

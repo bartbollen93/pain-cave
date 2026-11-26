@@ -17,6 +17,8 @@ export type RideSnapshot = {
   cadence: number | null; hr: number | null; hrZone: ZoneNumber | null
   speedKmh: number; distanceKm: number; position: Position; gear: Gear
   rideSec: number; laps: number[]
+  // Average power over moving time, and over the current block (null in free mode or before its first second).
+  sessionAvgW: number | null; intervalAvgW: number | null
   // The last dropLoad on pause or finish was not confirmed: the trainer may still hold a load.
   loadReleaseFailed: boolean
   // True once finish() has completed, either called by the UI or because the workout ended.
@@ -50,6 +52,10 @@ function wakeLockApi(): WakeLockLike | null {
 
 export class RideController {
   readonly rideId: string
+  readonly name: string
+  readonly workout: Workout | null
+  readonly trainerName: string
+  readonly hrName: string | null
 
   private readonly trainer: TrainerDevice
   private readonly hrDevice?: HeartRateDevice
@@ -65,6 +71,7 @@ export class RideController {
   private pausing = false
   private finishing: Promise<Ride> | null = null
   private finished = false
+  private disposed = false
   private loadReleaseFailed = false
   private connection: ConnectionState = 'connecting'
 
@@ -76,6 +83,11 @@ export class RideController {
   private flushChain: Promise<void> = Promise.resolve()
 
   private power: Sample[] = []
+  private wattsSum = 0
+  private wattsCount = 0
+  private intervalIndex: number | null = null
+  private intervalSum = 0
+  private intervalCount = 0
   private lastDataAt = -Infinity
   private wattsNow: number | null = null
   private cadence: number | null = null
@@ -97,6 +109,7 @@ export class RideController {
   private gearInFlight: number | null = null
 
   private wakeLock: WakeLockSentinelLike | null = null
+  private wakeLockPending = false
   private listeners = new Set<(s: RideSnapshot) => void>()
   private unsubs: (() => void)[] = []
   private snapshot: RideSnapshot
@@ -131,6 +144,10 @@ export class RideController {
       this.laps = []
     }
     this.rideId = this.ride.id
+    this.name = this.ride.name
+    this.workout = this.session?.workout ?? null
+    this.trainerName = deps.trainer.name
+    this.hrName = deps.hr?.name ?? null
     this.movingMsBanked = this.recordedSec * 1000
     this.mode = this.session ? 'erg' : 'free'
     this.gearIndex = clampGear(deps.settings.startGear)
@@ -181,26 +198,30 @@ export class RideController {
     this.snapshot = this.computeSnapshot()
   }
 
-  async start(): Promise<void> {
-    if (this.started || this.finished) return
+  // Starts the clock, unless `paused` is set or the trainer is disconnected: then the rider resumes with Space.
+  async start(opts: { paused?: boolean } = {}): Promise<void> {
+    if (this.started || this.finished || this.disposed) return
     this.started = true
     if (this.resumeFrom) {
       try {
-        const last = (await getSamples(this.rideId)).at(-1)
+        const samples = await getSamples(this.rideId)
+        const last = samples.at(-1)
         if (last) this.distanceM = last.distanceM
+        for (const x of samples) this.wattsSum += x.watts ?? 0
+        this.wattsCount = samples.length
       } catch (e) {
         console.warn('Could not read the saved samples', e)
       }
     } else {
       await this.store(() => createRide(this.ride))
     }
-    this.resume()
+    if (!opts.paused && this.connection !== 'disconnected') this.resume()
     this.emit()
   }
 
   // Called every 250 ms by useRide; safe to call late, every value comes from now().
   async tick(): Promise<void> {
-    if (this.finished || this.finishing) return
+    if (this.finished || this.finishing || this.disposed) return
     const now = this.now()
     let flush: Promise<void> | null = null
     if (this.isRiding()) {
@@ -297,10 +318,16 @@ export class RideController {
     return this.snapshot
   }
 
-  // Removes device and window listeners without touching the trainer. finish() calls it too.
-  dispose(): void {
+  // Removes device and window listeners without touching the trainer, and saves what is buffered.
+  // Resolves once the samples and the ride record are written (best effort: a failed write is logged).
+  // finish() calls it too.
+  dispose(): Promise<void> {
+    if (this.disposed) return this.flushChain
+    if (this.isRiding()) this.recordUpTo(this.now())
+    this.disposed = true
     for (const off of this.unsubs.splice(0)) off()
     this.releaseWakeLock()
+    return this.started && !this.finished ? this.flush() : this.flushChain
   }
 
   private async doFinish(): Promise<Ride> {
@@ -319,7 +346,7 @@ export class RideController {
     this.ride = { ...this.ride, status: 'done' }
     await this.flush()
     this.finished = true
-    this.dispose()
+    await this.dispose()
     this.emit()
     return this.ride
   }
@@ -340,7 +367,7 @@ export class RideController {
   }
 
   private isRiding(): boolean {
-    return this.started && !this.paused && !this.pausing && !this.finished
+    return this.started && !this.paused && !this.pausing && !this.finished && !this.disposed
   }
 
   private resume(): void {
@@ -398,6 +425,9 @@ export class RideController {
     const hr = this.currentHr(now)
     for (let s = this.recordedSec; s < upTo; s++) {
       const p = watts1s ?? 0
+      this.wattsSum += p
+      this.wattsCount++
+      this.addToInterval(s, upTo, now, p)
       this.speedMs = this.mode === 'erg' && targetW !== null ? steadySpeed(p, rider) : stepSpeed(this.speedMs, p, 1, rider)
       this.distanceM += this.speedMs
       this.buffer.push({
@@ -411,6 +441,19 @@ export class RideController {
       })
     }
     this.recordedSec = upTo
+  }
+
+  // Counts second `s` towards the block it was ridden in, taken at the middle of that second.
+  private addToInterval(s: number, upTo: number, now: number, watts: number): void {
+    if (!this.session) return
+    const index = engine.view(this.session, now - (upTo - s - 0.5) * 1000).blockIndex
+    if (index !== this.intervalIndex) {
+      this.intervalIndex = index
+      this.intervalSum = 0
+      this.intervalCount = 0
+    }
+    this.intervalSum += watts
+    this.intervalCount++
   }
 
   private flush(): Promise<void> {
@@ -505,15 +548,19 @@ export class RideController {
     return this.hr !== null && now - this.lastHrAt <= HR_STALE_MS ? this.hr : null
   }
 
+  // One request at a time: a second one while the first is pending would leave a sentinel nobody releases.
   private async requestWakeLock(): Promise<void> {
     const api = wakeLockApi()
-    if (!api || this.wakeLock) return
+    if (!api || this.wakeLock || this.wakeLockPending) return
+    this.wakeLockPending = true
     try {
       const lock = await api.request('screen')
-      if (this.isRiding()) this.wakeLock = lock
+      if (this.isRiding() && !this.wakeLock) this.wakeLock = lock
       else lock.release().catch(() => {})
     } catch {
       // Denied or not visible: riding works without it.
+    } finally {
+      this.wakeLockPending = false
     }
   }
 
@@ -549,6 +596,11 @@ export class RideController {
       gear: GEARS[this.gearIndex - 1],
       rideSec: this.rideSec(now),
       laps: [...this.laps],
+      sessionAvgW: this.wattsCount > 0 ? Math.round(this.wattsSum / this.wattsCount) : null,
+      intervalAvgW:
+        this.mode === 'erg' && view && this.intervalCount > 0 && this.intervalIndex === view.blockIndex
+          ? Math.round(this.intervalSum / this.intervalCount)
+          : null,
       loadReleaseFailed: this.loadReleaseFailed,
       finished: this.finished,
     }

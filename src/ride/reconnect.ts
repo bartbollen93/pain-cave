@@ -1,0 +1,34 @@
+import type { HeartRateDevice, TrainerDevice } from '../devices/types'
+import { getRide } from '../storage/rides'
+import type { Settings } from '../storage/settings'
+import { RideController } from './controller'
+
+export type ReconnectDeps = {
+  old: RideController
+  connect: (rememberedId?: string) => Promise<TrainerDevice>
+  trainerId?: string
+  settings: Settings
+  hr?: HeartRateDevice
+  now?: () => number
+}
+
+// Call from a click: Chrome only lets a user gesture open the Bluetooth connection, so connect comes first.
+// Then the old controller saves what it buffered, and a new one resumes the stored ride, paused
+// until the rider presses Space.
+export async function reconnectRide(d: ReconnectDeps): Promise<{ controller: RideController; trainer: TrainerDevice }> {
+  const trainer = await d.connect(d.trainerId)
+  try {
+    await d.old.dispose()
+    const ride = await getRide(d.old.rideId)
+    if (!ride) throw new Error('The ride is not in storage')
+    const controller = new RideController({
+      trainer, hr: d.hr, settings: d.settings, workout: null, resume: ride, now: d.now,
+    })
+    await controller.start({ paused: true })
+    return { controller, trainer }
+  } catch (e) {
+    // Never awaited: a disconnect can take seconds.
+    trainer.disconnect().catch(() => {})
+    throw e
+  }
+}

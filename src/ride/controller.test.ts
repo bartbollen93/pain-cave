@@ -92,8 +92,8 @@ beforeEach(async () => {
   at(0)
 })
 
-afterEach(() => {
-  for (const c of controllers.splice(0)) c.dispose()
+afterEach(async () => {
+  await Promise.all(controllers.splice(0).map(c => c.dispose()))
   vi.unstubAllGlobals()
 })
 
@@ -461,7 +461,7 @@ describe('resume', () => {
       f.emit(150)
       await c.tick()
     }
-    c.dispose() // the tab reloads: no pause, the last flush was at 70 s
+    // The tab reloads: no pause and no dispose, the last flush was at 70 s.
     const [saved] = await listRides()
     expect(saved.durationSec).toBe(70)
     const distanceBefore = (await getSamples(saved.id)).at(-1)!.distanceM
@@ -488,6 +488,119 @@ describe('resume', () => {
     expect(new Set(ts).size).toBe(75)
     const [after] = await listRides()
     expect(after.startedAt).toBe(T0)
+  })
+})
+
+describe('start guard and dispose', () => {
+  it('does not start the clock while the trainer is disconnected', async () => {
+    const f = fakeTrainer()
+    f.setState('disconnected')
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    expect(c.getSnapshot().paused).toBe(true)
+    at(5000)
+    await c.tick()
+    expect(c.getSnapshot().rideSec).toBe(0)
+    expect(c.getSnapshot().session?.elapsedMs).toBe(0)
+    f.setState('connected')
+    await c.togglePause()
+    expect(c.getSnapshot().paused).toBe(false)
+    at(7000)
+    await c.tick()
+    expect(c.getSnapshot().rideSec).toBe(2)
+  })
+
+  it('can start paused, and Space resumes', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start({ paused: true })
+    expect(c.getSnapshot().paused).toBe(true)
+    at(3000)
+    await c.togglePause()
+    at(4000)
+    await c.tick()
+    expect(c.getSnapshot().rideSec).toBe(1)
+  })
+
+  it('dispose resolves once the buffered samples and the ride record are saved', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await rideSeconds(c, 0, 3)
+    expect(await getSamples(c.rideId)).toHaveLength(0)
+    await c.dispose()
+    expect(await getSamples(c.rideId)).toHaveLength(3)
+    const [stored] = await listRides()
+    expect(stored.durationSec).toBe(3)
+    expect(stored.session?.elapsedMs).toBe(3000)
+  })
+
+  it('dispose records the seconds ridden since the last tick', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    await rideSeconds(c, 0, 3)
+    at(5000)
+    await c.dispose()
+    expect(await getSamples(c.rideId)).toHaveLength(5)
+    at(9000)
+    await c.tick()
+    expect(await getSamples(c.rideId)).toHaveLength(5)
+  })
+})
+
+describe('averages', () => {
+  it('reports the session average over moving time', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: null })
+    await c.start()
+    expect(c.getSnapshot().sessionAvgW).toBeNull()
+    expect(c.getSnapshot().intervalAvgW).toBeNull()
+    for (let s = 0; s <= 4; s++) {
+      at(s * 1000)
+      f.emit(s < 3 ? 100 : 200)
+      await c.tick()
+    }
+    // seconds 0..3 recorded: 100, 100, 200, 200
+    expect(c.getSnapshot().sessionAvgW).toBe(150)
+    await c.togglePause()
+    at(60_000)
+    await c.tick()
+    expect(c.getSnapshot().sessionAvgW).toBe(150)
+    expect(c.getSnapshot().intervalAvgW).toBeNull()
+  })
+
+  it('reports the interval average for the current block only', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    for (let s = 0; s <= 62; s++) {
+      at(s * 1000)
+      f.emit(s <= 60 ? 100 : 160)
+      await c.tick()
+    }
+    const snap = c.getSnapshot()
+    expect(snap.session?.blockIndex).toBe(1)
+    expect(snap.intervalAvgW).toBe(160)
+    expect(snap.sessionAvgW).toBe(Math.round((60 * 100 + 2 * 160) / 62))
+    c.toggleErg()
+    expect(c.getSnapshot().intervalAvgW).toBeNull()
+  })
+
+  it('restores the session average on resume', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    for (let s = 0; s <= 5; s++) {
+      at(s * 1000)
+      f.emit(120)
+      await c.tick()
+    }
+    await c.togglePause()
+    const [saved] = await listRides()
+    const c2 = make({ trainer: fakeTrainer().trainer, resume: saved })
+    await c2.start({ paused: true })
+    expect(c2.getSnapshot().sessionAvgW).toBe(120)
   })
 })
 
@@ -557,6 +670,30 @@ describe('position, wake lock and unload', () => {
     expect(request).toHaveBeenCalledTimes(2)
     await c.finish()
     expect(release).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves no unreleased sentinel when two requests overlap', async () => {
+    const sentinels: { release: ReturnType<typeof vi.fn> }[] = []
+    const pending: (() => void)[] = []
+    const request = vi.fn(
+      () =>
+        new Promise<{ release: () => Promise<void> }>(resolve => {
+          const s = { release: vi.fn(async () => {}) }
+          sentinels.push(s)
+          pending.push(() => resolve(s))
+        }),
+    )
+    vi.stubGlobal('navigator', { ...navigator, wakeLock: { request } })
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    document.dispatchEvent(new Event('visibilitychange'))
+    for (const r of pending) r()
+    await new Promise(r => setTimeout(r, 0))
+    await c.finish()
+    await new Promise(r => setTimeout(r, 0))
+    expect(sentinels.length).toBeGreaterThan(0)
+    for (const s of sentinels) expect(s.release).toHaveBeenCalledOnce()
   })
 
   it('re-requests the wake lock when the page becomes visible while riding', async () => {
