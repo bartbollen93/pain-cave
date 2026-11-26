@@ -192,7 +192,7 @@ export function SettingsScreen({ onBack }: Props) {
             <NumberField label="FTP" value={s.ftp} min={50} max={600} unit="W" onCommit={(n) => update({ ftp: n })} />
             <NumberField label="Weight" value={s.riderKg} min={30} max={200} step={0.1} unit="kg" onCommit={(n) => update({ riderKg: n })} />
             {s.riderKg == null ? <p className="text-sm text-muted">Add your weight for a better speed</p> : null}
-            <NumberField label="Max heart rate" value={s.maxHr} min={100} max={230} unit="bpm" onCommit={(n) => update({ maxHr: n })} />
+            <NumberField label="Max heart rate" value={s.maxHr} min={100} max={230} unit="bpm" onCommit={(n) => update(s.hrZones.kind === 'max' ? { maxHr: n, hrZones: { kind: 'max', maxHr: n } } : { maxHr: n })} />
           </Section>
 
           <Section title="Bike">

@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { hrZoneUppers } from '../../metrics/zones'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../storage/settings'
 import { resetDb } from '../../storage/db'
 import { SettingsScreen } from './SettingsScreen'
@@ -51,6 +52,18 @@ describe('SettingsScreen', () => {
     for (const t of ['under 115', '115 to 134', '135 to 153', '154 to 172', '173 and up']) {
       expect(screen.getByText(t)).toBeInTheDocument()
     }
+  })
+
+  it('moves the heart rate ranges when max heart rate changes', async () => {
+    await open()
+    const el = screen.getByLabelText('Max heart rate')
+    await userEvent.clear(el)
+    await userEvent.type(el, '180')
+    const u = hrZoneUppers({ kind: 'max', maxHr: 180 })
+    for (const t of [`under ${u[0] + 1}`, `${u[0] + 1} to ${u[1]}`, `${u[1] + 1} to ${u[2]}`, `${u[2] + 1} to ${u[3]}`, `${u[3] + 1} and up`]) {
+      expect(screen.getByText(t)).toBeInTheDocument()
+    }
+    await waitFor(async () => expect((await loadSettings()).hrZones).toEqual({ kind: 'max', maxHr: 180 }))
   })
 
   it('accepts four custom boundaries and rejects a lower one after a higher one', async () => {
