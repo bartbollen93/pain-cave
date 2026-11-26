@@ -12,6 +12,9 @@ export interface TrainerDevice {
   onState(cb: (s: ConnectionState) => void): () => void
   setTargetPower(watts: number): Promise<void>
   send(cmd: TrainerCommand): Promise<void>
+  // Releases the load ahead of any queued power or simulation command, which it discards.
+  // Retries up to 3 attempts about 300 ms apart. A rejection means the release was not
+  // confirmed: the last target may still be applied.
   dropLoad(): Promise<void>
   disconnect(): Promise<void>
 }

@@ -1,6 +1,6 @@
 import type { TrainerCommand } from '../gears/gears'
 import { connectGatt, createEmitter, createStateHolder } from './common'
-import { DROP_LOAD } from './config'
+import { DROP_LOAD, type DropLoadMethod } from './config'
 import {
   OP,
   RESULT_SUCCESS,
@@ -19,11 +19,16 @@ export const INDOOR_BIKE_DATA = 0x2ad2
 export const CONTROL_POINT = 0x2ad9
 export const WRITE_TIMEOUT_MS = 1000
 export const INDICATION_TIMEOUT_MS = 1000
+export const RELEASE_ATTEMPTS = 3
+export const RELEASE_RETRY_DELAY_MS = 300
 
 type Job = {
   // Built when the job runs, so it sees the latest trainer state.
   build: () => Uint8Array[]
   droppable: boolean
+  attempts: number
+  // Runs synchronously when the job fails, before the next job is built.
+  onFail?: () => void
   resolve: () => void
   reject: (e: Error) => void
 }
@@ -45,10 +50,21 @@ class ControlPointQueue {
 
   // droppable: a load command (power or simulation); a newer one supersedes queued ones.
   // urgent: goes to the front of the queue and drops queued load commands (load release).
-  enqueue(build: () => Uint8Array[], opts: { droppable?: boolean; urgent?: boolean } = {}): Promise<void> {
+  // attempts: how often a failed job is tried again, RELEASE_RETRY_DELAY_MS apart.
+  enqueue(
+    build: () => Uint8Array[],
+    opts: { droppable?: boolean; urgent?: boolean; attempts?: number; onFail?: () => void } = {},
+  ): Promise<void> {
     if (this.closedWith) return Promise.reject(this.closedWith)
     return new Promise<void>((resolve, reject) => {
-      const job: Job = { build, droppable: !!opts.droppable, resolve, reject }
+      const job: Job = {
+        build,
+        droppable: !!opts.droppable,
+        attempts: opts.attempts ?? 1,
+        onFail: opts.onFail,
+        resolve,
+        reject,
+      }
       if (opts.droppable || opts.urgent) {
         this.queue = this.queue.filter(j => {
           if (!j.droppable) return true
@@ -81,11 +97,21 @@ class ControlPointQueue {
     this.busy = true
     while (this.queue.length > 0 && !this.closedWith) {
       const job = this.queue.shift()!
-      try {
-        for (const bytes of job.build()) await this.write(bytes)
-        job.resolve()
-      } catch (e) {
-        job.reject(e instanceof Error ? e : new Error(String(e)))
+      for (let attempt = 1; ; attempt++) {
+        try {
+          for (const bytes of job.build()) await this.write(bytes)
+          job.resolve()
+          break
+        } catch (e) {
+          job.onFail?.()
+          // A timed-out GATT write can still be pending in the browser; give it time to clear.
+          if (attempt < job.attempts && !this.closedWith) {
+            await new Promise(r => setTimeout(r, RELEASE_RETRY_DELAY_MS))
+            if (!this.closedWith) continue
+          }
+          job.reject(this.closedWith ?? (e instanceof Error ? e : new Error(String(e))))
+          break
+        }
       }
     }
     this.busy = false
@@ -133,16 +159,13 @@ function hex(n: number): string {
   return n.toString(16).padStart(2, '0')
 }
 
-function releaseBytes(): Uint8Array {
-  return DROP_LOAD === 'pause' ? encodePause() : encodeResistance(0)
-}
-
 export async function createFtmsTrainer(
   device: BluetoothDevice,
   server: BluetoothRemoteGATTServer,
-  opts: { now?: () => number } = {},
+  opts: { now?: () => number; dropLoadMethod?: DropLoadMethod } = {},
 ): Promise<TrainerDevice> {
   const now = opts.now ?? Date.now
+  const dropLoadMethod = opts.dropLoadMethod ?? DROP_LOAD
   const data = createEmitter<[TrainerData]>()
   const state = createStateHolder('connected')
 
@@ -182,17 +205,36 @@ export async function createFtmsTrainer(
     throw e
   }
 
-  const load = (bytes: Uint8Array) =>
-    queue
-      .enqueue(() => (needsStart ? [encodeStart(), bytes] : [bytes]), { droppable: true })
-      .then(() => {
+  // The flag changes only when a job is built or fails, never in a .then(): the queue
+  // builds the next job in the same tick as it resolves the previous one.
+  const load = (bytes: Uint8Array) => {
+    let sentStart = false
+    return queue.enqueue(
+      () => {
+        sentStart = needsStart
         needsStart = false
-      })
+        return sentStart ? [encodeStart(), bytes] : [bytes]
+      },
+      {
+        droppable: true,
+        onFail: () => {
+          if (sentStart) needsStart = true
+        },
+      },
+    )
+  }
 
   const dropLoad = () =>
-    queue.enqueue(() => [releaseBytes()], { urgent: true }).then(() => {
-      if (DROP_LOAD === 'pause') needsStart = true
-    })
+    queue.enqueue(
+      () => {
+        if (dropLoadMethod === 'pause') {
+          needsStart = true
+          return [encodePause()]
+        }
+        return [encodeResistance(0)]
+      },
+      { urgent: true, attempts: RELEASE_ATTEMPTS },
+    )
 
   return {
     id: device.id,

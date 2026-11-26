@@ -178,6 +178,7 @@ class FakeChar extends EventTarget {
   writes: number[][] = []
   autoRespond = true
   hangWrites = false
+  failWrites = 0
   resultCode = 0x01
   startNotifications = vi.fn(async () => this)
   private readonly onWrite?: (c: FakeChar, bytes: number[]) => void
@@ -189,6 +190,10 @@ class FakeChar extends EventTarget {
     const bytes = Array.from(v)
     this.writes.push(bytes)
     if (this.hangWrites) return new Promise(() => {})
+    if (this.failWrites > 0) {
+      this.failWrites--
+      return Promise.reject(new Error('GATT operation already in progress.'))
+    }
     this.onWrite?.(this, bytes)
     return Promise.resolve()
   }
@@ -405,6 +410,101 @@ describe('createFtmsTrainer', () => {
     expect(cp.writes).toEqual([DROP_LOAD === 'pause' ? [0x08, 0x02] : [0x04, 0x00]])
     expect(server.disconnect).toHaveBeenCalledTimes(1)
     expect(states).toEqual(['connected', 'disconnected'])
+  })
+})
+
+describe('createFtmsTrainer load release', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  async function connected(dropLoadMethod: 'pause' | 'resistance0') {
+    const f = fakeTrainer()
+    const trainer = await createFtmsTrainer(f.device, f.gattServer, { dropLoadMethod })
+    f.cp.writes = []
+    return { ...f, trainer }
+  }
+
+  it('pause mode: a power queued behind the release sends Start first', async () => {
+    const { trainer, cp } = await connected('pause')
+    const drop = trainer.dropLoad()
+    const power = trainer.setTargetPower(150)
+    await drop
+    await power
+    expect(cp.writes).toEqual([[0x08, 0x02], [0x07], [0x05, 150, 0]])
+  })
+
+  it('pause mode: a superseded load does not clear the Start flag', async () => {
+    const { trainer, cp } = await connected('pause')
+    await trainer.dropLoad()
+    cp.autoRespond = false
+    cp.writes = []
+    const drop = trainer.dropLoad()
+    const superseded = trainer.setTargetPower(100)
+    const power = trainer.setTargetPower(200)
+    await superseded
+    await flush()
+    cp.autoRespond = true
+    cp.respond(0x08)
+    await drop
+    await power
+    expect(cp.writes).toEqual([[0x08, 0x02], [0x07], [0x05, 200, 0]])
+  })
+
+  it('resistance mode never sends Start after a release', async () => {
+    const { trainer, cp } = await connected('resistance0')
+    await trainer.dropLoad()
+    await trainer.setTargetPower(150)
+    expect(cp.writes).toEqual([[0x04, 0x00], [0x05, 150, 0]])
+  })
+
+  it('retries the release and succeeds on the second attempt after a timeout', async () => {
+    const { trainer, cp } = await connected('resistance0')
+    cp.autoRespond = false
+    let done = false
+    const drop = trainer.dropLoad().then(() => {
+      done = true
+    })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(cp.writes).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(cp.writes).toHaveLength(2)
+    expect(done).toBe(false)
+    cp.respond(0x04)
+    await drop
+    expect(cp.writes).toEqual([
+      [0x04, 0x00],
+      [0x04, 0x00],
+    ])
+  })
+
+  it('retries after a GATT operation in progress error', async () => {
+    const { trainer, cp } = await connected('resistance0')
+    cp.failWrites = 1
+    const drop = trainer.dropLoad()
+    await vi.advanceTimersByTimeAsync(300)
+    await drop
+    expect(cp.writes).toHaveLength(2)
+  })
+
+  it('rejects the release after 3 failed attempts', async () => {
+    const { trainer, cp } = await connected('resistance0')
+    cp.resultCode = 0x04
+    const drop = trainer.dropLoad().catch((e: Error) => e)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await drop).toBeInstanceOf(Error)
+    expect(cp.writes).toEqual([
+      [0x04, 0x00],
+      [0x04, 0x00],
+      [0x04, 0x00],
+    ])
+  })
+
+  it('does not retry load commands', async () => {
+    const { trainer, cp } = await connected('resistance0')
+    cp.resultCode = 0x04
+    await expect(trainer.setTargetPower(100)).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(cp.writes).toHaveLength(1)
   })
 })
 
