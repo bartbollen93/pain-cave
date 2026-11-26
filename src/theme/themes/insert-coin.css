@@ -102,8 +102,7 @@
 
 /* Buttons (.btn) light up like arcade buttons on hover. The glow is a static shadow, so it
    needs no reduced-motion override; only its fade-in is switched off. */
-[data-theme="insert-coin"] .btn:not(.theme-card) { border-radius: 8px; }
-[data-theme="insert-coin"] .btn:not(.theme-card):hover:not(:disabled) {
+[data-theme="insert-coin"] .btn:not(.theme-card):not(.btn-danger):hover:not(:disabled) {
   border-color: var(--accent);
   box-shadow:
     0 0 0 1px var(--accent),

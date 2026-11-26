@@ -37,3 +37,11 @@ export const BUTTON_DANGER = [
   'hover:bg-out hover:text-bg hover:shadow-[0_0_0_3px_color-mix(in_oklab,var(--out)_30%,transparent)]',
   'disabled:hover:bg-panel-raised disabled:hover:text-out disabled:hover:shadow-none',
 ].join(' ')
+
+// The final confirm step (Yes, delete / Yes, discard): solid out fill, text-bg on it.
+export const BUTTON_DANGER_SOLID = [
+  BASE,
+  'btn-danger btn-danger-solid border-out bg-out text-bg',
+  'hover:brightness-110 hover:shadow-[0_0_0_3px_color-mix(in_oklab,var(--out)_35%,transparent)]',
+  'disabled:hover:brightness-100 disabled:hover:shadow-none',
+].join(' ')

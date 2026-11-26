@@ -6,6 +6,7 @@ import { RideController } from '../../ride/controller'
 import { resetDb } from '../../storage/db'
 import { DEFAULT_SETTINGS, type Settings } from '../../storage/settings'
 import type { Workout } from '../../workout/types'
+import { BUTTON } from '../components/buttons'
 import { RideScreen } from './RideScreen'
 
 let clock = 0
@@ -138,6 +139,29 @@ describe('RideScreen on disconnect and failures', () => {
     expect(banner).toHaveTextContent('The trainer did not confirm the load release')
     await user.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('RideScreen buttons use the shared kinds', () => {
+  const allShared = () => {
+    const buttons = [...document.querySelectorAll('button')]
+    expect(buttons.length).toBeGreaterThan(0)
+    for (const b of buttons) expect(b.classList.contains(BUTTON), b.textContent ?? '').toBe(true)
+  }
+
+  it('when disconnected (Reconnect trainer, End ride)', async () => {
+    const { sim } = await setup()
+    act(() => sim.failNow())
+    await screen.findByRole('button', { name: 'Reconnect trainer' })
+    expect(screen.getByRole('button', { name: 'End ride' })).toBeInTheDocument()
+    allShared()
+  })
+
+  it('when the load release failed (Dismiss, End ride)', async () => {
+    const { user } = await setup({ failDrop: true })
+    await user.keyboard(' ')
+    await screen.findByRole('button', { name: 'Dismiss' })
+    allShared()
   })
 })
 

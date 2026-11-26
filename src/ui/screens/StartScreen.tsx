@@ -1,5 +1,5 @@
-import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { BUTTON_DANGER_SOLID, BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
 import { connectTrainer as connectFtms } from '../../devices/ftms'
 import { connectHeartRate as connectHrm } from '../../devices/heartRate'
 import { createSimulatedTrainer } from '../../devices/simulated'
@@ -30,7 +30,7 @@ const simulated: ConnectTrainer = async () => createSimulatedTrainer()
 
 const LABEL = 'text-sm font-semibold uppercase tracking-[0.08em] text-muted'
 const SECONDARY = `${BUTTON_SECONDARY} rounded-[10px] px-4 py-2.5 text-sm font-semibold`
-const DANGER = `${BUTTON_DANGER} rounded-[10px] px-4 py-2.5 text-sm font-semibold`
+const DANGER = `${BUTTON_DANGER_SOLID} rounded-[10px] px-4 py-2.5 text-sm font-semibold`
 const PRIMARY = `${BUTTON_PRIMARY} rounded-[10px] px-4 py-2.5 text-sm font-semibold`
 const RIDE = `${BUTTON_PRIMARY} rounded-xl px-7 py-3.5 font-semibold`
 

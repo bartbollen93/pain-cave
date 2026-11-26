@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, saveSettings } from '../../storage/settings'
 import { resetDb } from '../../storage/db'
@@ -8,10 +9,14 @@ import fixture from '../../workout/fixtures/tempo-3x8.zwo?raw'
 import { SettingsScreen } from '../screens/SettingsScreen'
 import { StartScreen } from '../screens/StartScreen'
 import { SummaryScreen } from '../screens/SummaryScreen'
-import { BUTTON, BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY } from './buttons'
+import { BUTTON, BUTTON_DANGER, BUTTON_DANGER_SOLID, BUTTON_PRIMARY, BUTTON_SECONDARY } from './buttons'
 import { ShortcutHelp } from './ShortcutHelp'
 
-const KINDS = { BUTTON_PRIMARY, BUTTON_SECONDARY, BUTTON_DANGER }
+const themeCss = (name: string) => readFileSync(`${process.cwd()}/src/theme/themes/${name}.css`, 'utf8')
+const insertCoinCss = themeCss('insert-coin')
+const cryoCss = themeCss('cryo')
+
+const KINDS = { BUTTON_PRIMARY, BUTTON_SECONDARY, BUTTON_DANGER, BUTTON_DANGER_SOLID }
 
 describe('shared button kinds', () => {
   for (const [name, kind] of Object.entries(KINDS)) {
@@ -30,7 +35,7 @@ describe('shared button kinds', () => {
 function everyButtonIsShared(container: HTMLElement) {
   const buttons = container.querySelectorAll('button')
   expect(buttons.length).toBeGreaterThan(0)
-  for (const b of buttons) expect(b.className, b.textContent ?? '').toContain(BUTTON)
+  for (const b of buttons) expect(b.classList.contains(BUTTON), b.textContent ?? '').toBe(true)
 }
 
 const ride: Ride = { id: 'r1', workoutId: 'w1', name: 'x', startedAt: 0, status: 'done', session: null, laps: [], durationSec: 10 }
@@ -67,8 +72,21 @@ describe('every button uses a shared kind', () => {
   })
 
   it('in the shortcut help', () => {
-    const { container } = render(<ShortcutHelp bindings={DEFAULT_SETTINGS.shortcuts} open onClose={() => {}} />)
+    render(<ShortcutHelp bindings={DEFAULT_SETTINGS.shortcuts} open onClose={() => {}} />)
     everyButtonIsShared(document.body)
-    expect(container).toBeDefined()
   })
+})
+
+describe('theme hover rules', () => {
+  for (const [theme, css] of [['insert-coin', insertCoinCss], ['cryo', cryoCss]] as const) {
+    it(`${theme}: the generic button hover excludes danger, which has its own rule`, () => {
+      const generic = css.match(/\.btn:not\(\.theme-card\)[^{]*:hover[^{]*\{/g) ?? []
+      expect(generic.length).toBeGreaterThan(0)
+      for (const sel of generic) expect(sel, sel).toContain(':not(.btn-danger)')
+      expect(css).toMatch(/\.btn-danger:not\(:disabled\):hover/)
+    })
+    it(`${theme}: does not restyle button radius`, () => {
+      expect(css).not.toMatch(/\.btn[^{]*\{[^}]*border-radius/)
+    })
+  }
 })

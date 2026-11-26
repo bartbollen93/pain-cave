@@ -1,5 +1,5 @@
-import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
 import { useEffect, useMemo, useState } from 'react'
+import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
 import { rideToFit } from '../../export/fit'
 import { averagePower, normalizedPower } from '../../metrics/power'
 import { getSamples, type Ride, type RideSample } from '../../storage/rides'

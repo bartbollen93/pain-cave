@@ -110,7 +110,7 @@
 }
 
 /* Buttons (.btn): a thin cyan edge glow on hover. Not applied to .theme-card. */
-[data-theme="cryo"] .btn:not(.theme-card):hover:not(:disabled) {
+[data-theme="cryo"] .btn:not(.theme-card):not(.btn-danger):hover:not(:disabled) {
   border-color: var(--accent);
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),

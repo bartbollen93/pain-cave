@@ -1,5 +1,5 @@
-import { BUTTON_SECONDARY } from './buttons'
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { BUTTON_SECONDARY } from './buttons'
 import { bindingLabel } from '../../keys/shortcuts'
 import type { Action, Binding } from '../../storage/settings'
 import { Kbd } from './ShortcutBar'
