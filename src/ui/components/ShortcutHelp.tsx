@@ -10,7 +10,7 @@ const ACTIONS: [Action, string][] = [
   ['bigUp', 'Session up, or three gears up'], ['bigDown', 'Session down, or three gears down'],
   ['nextBlock', 'Next block'], ['prevBlock', 'Previous block'], ['toggleErg', 'Toggle ERG'],
   ['cyclePosition', 'Cycle riding position'], ['lap', 'Lap'], ['fullscreen', 'Fullscreen'],
-  ['help', 'Show shortcuts'],
+  ['help', 'Show shortcuts'], ['cycleTheme', 'Switch theme'],
 ]
 
 export function ShortcutHelp({ bindings, open, onClose }: Props) {

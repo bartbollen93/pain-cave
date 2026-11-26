@@ -17,6 +17,11 @@ function isTyping(t: EventTarget | null): boolean {
   return t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)
 }
 
+// True for key presses that no global shortcut may act on: modifiers, typing, and Space or Enter on a button or dialog.
+export function shouldIgnoreKey(e: KeyboardEvent): boolean {
+  return e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || activatesTarget(e)
+}
+
 export function useShortcuts(
   bindings: Record<Action, Binding>,
   handlers: Partial<Record<Action, () => void>>,
@@ -25,7 +30,7 @@ export function useShortcuts(
   ref.current = { bindings, handlers }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || activatesTarget(e)) return
+      if (shouldIgnoreKey(e)) return
       const action = matchAction(e, ref.current.bindings)
       const handler = action && ref.current.handlers[action]
       if (!handler) return

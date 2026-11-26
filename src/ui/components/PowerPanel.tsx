@@ -18,7 +18,7 @@ export function PowerPanel({ snapshot, settings }: Props) {
   return (
     <section
       className={`flex flex-col justify-between gap-6 rounded-[20px] bg-panel px-10 py-8 ${warning ? 'pulse' : ''}`}
-      style={warning ? ({ '--pulse-color': `var(--color-zone-${nextZone})` } as React.CSSProperties) : undefined}
+      style={warning ? ({ '--pulse-color': `var(--zone-${nextZone})` } as React.CSSProperties) : undefined}
     >
       <div className="flex items-center justify-between gap-4">
         <span className={`text-base ${LABEL}`}>Power, {settings.powerWindowSec} s average</span>

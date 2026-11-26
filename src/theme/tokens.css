@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./themes/insert-coin.css";
+@import "./themes/cryo.css";
 
 @theme inline {
   --color-bg: var(--bg);
@@ -17,8 +19,8 @@
   --color-zone-4: var(--zone-4);
   --color-zone-5: var(--zone-5);
   --color-on-zone: var(--on-zone);
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-numeric: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-sans: var(--face-sans);
+  --font-numeric: var(--face-numeric);
 }
 
 [data-theme="dark"] {
@@ -38,13 +40,15 @@
   --zone-4: #e5b83c;
   --zone-5: #ff7a59;
   --on-zone: #0e1113;
+  --face-sans: "Inter", system-ui, sans-serif;
+  --face-numeric: "Space Grotesk", "Inter", system-ui, sans-serif;
   color-scheme: dark;
 }
 
 body {
   background-color: var(--bg);
   color: var(--fg);
-  font-family: var(--font-sans);
+  font-family: var(--face-sans);
   font-variant-numeric: tabular-nums;
 }
 
@@ -67,7 +71,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pulse {
+  /* html[data-theme] outranks the theme panel rules, which also set box-shadow. */
+  html[data-theme] .pulse {
     animation: none;
     box-shadow:
       inset 0 0 0 2000px color-mix(in oklab, var(--pulse-color) 30%, transparent),

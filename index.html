@@ -5,6 +5,13 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Trainer</title>
+    <script>
+      // Set the saved theme before the first paint. IndexedDB settings stay the source of truth and correct this once the app loads.
+      try {
+        var t = localStorage.getItem('trainer-theme')
+        if (t === 'dark' || t === 'insert-coin' || t === 'cryo') document.documentElement.dataset.theme = t
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

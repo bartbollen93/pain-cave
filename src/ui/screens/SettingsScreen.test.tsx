@@ -127,3 +127,20 @@ describe('SettingsScreen', () => {
     await waitFor(() => expect(screen.getByText('All rides deleted')).toBeInTheDocument())
   })
 })
+
+describe('SettingsScreen theme', () => {
+  it('applies the chosen theme at once and saves it', async () => {
+    await open()
+    expect(screen.getByRole('heading', { name: 'Look' })).toBeInTheDocument()
+    const select = screen.getByLabelText('Theme')
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Dark', 'Insert Coin', 'Cryo'])
+    await userEvent.selectOptions(select, 'cryo')
+    expect(document.documentElement.dataset.theme).toBe('cryo')
+    await waitFor(async () => expect((await loadSettings()).theme).toBe('cryo'))
+  })
+
+  it('lists the Switch theme shortcut with T', async () => {
+    await open()
+    expect(screen.getByRole('button', { name: 'Rebind Switch theme' })).toHaveTextContent('T')
+  })
+})

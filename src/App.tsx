@@ -8,6 +8,7 @@ import type { Workout } from './workout/types'
 import { RideScreen } from './ui/screens/RideScreen'
 import { SettingsScreen } from './ui/screens/SettingsScreen'
 import { StartScreen, type RideDevices } from './ui/screens/StartScreen'
+import { ThemeShortcut } from './theme/ThemeShortcut'
 import { SummaryScreen } from './ui/screens/SummaryScreen'
 
 type Route =
@@ -22,7 +23,7 @@ function release(d: { trainer: TrainerDevice; hr?: HeartRateDevice }) {
   d.hr?.disconnect().catch(() => {})
 }
 
-export default function App() {
+function Screens() {
   const [route, setRoute] = useState<Route>({ name: 'start' })
   const toStart = () => setRoute({ name: 'start' })
 
@@ -73,4 +74,13 @@ export default function App() {
     })
   }
   return <StartScreen onRide={onRide} onSettings={() => setRoute({ name: 'settings' })} />
+}
+
+export default function App() {
+  return (
+    <>
+      <ThemeShortcut />
+      <Screens />
+    </>
+  )
 }

@@ -1,0 +1,102 @@
+/* Theme: Insert Coin (arcade)
+   Fonts load from src/theme/themes.ts the first time the theme is used.
+   Hook classes are the Tailwind utilities generated from the tokens
+   (bg-panel, bg-panel-raised, bg-zone-1..5, font-numeric). */
+
+[data-theme="insert-coin"] {
+  --bg: #07050F;
+  --panel: #110C24;
+  --panel-raised: #1A1433;
+  --fg: #FFF8E7;
+  --muted: #B3A6E0;
+  --accent: #FF3DD8;
+  --border: #3D2C7A;
+  --in-range: #3DFF7A;
+  --near: #FFB020;
+  --out: #FF3355;
+  --zone-1: #837AAE;
+  --zone-2: #45BCFF;
+  --zone-3: #2EE86A;
+  --zone-4: #FFF04D;
+  --zone-5: #FF6666;
+  --on-zone: #07050F;
+
+  --face-numeric: "Jersey 10", "Space Mono", monospace;
+  --face-sans: "Space Mono", ui-monospace, monospace;
+
+  /* Scanlines sit behind text, never over it, so they cost no contrast. */
+  --scanlines: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.035) 0 1px,
+    transparent 1px 3px
+  );
+}
+
+/* Screen: deep black with a faint CRT vignette and scanlines */
+[data-theme="insert-coin"] body {
+  background-color: var(--bg);
+  background-image:
+    var(--scanlines),
+    radial-gradient(ellipse at center, rgba(61, 44, 122, 0.22) 0%, transparent 70%);
+}
+
+/* Panels: square cabinet frame, outer neon line, scanlines behind content */
+[data-theme="insert-coin"] .bg-panel,
+[data-theme="insert-coin"] .bg-panel-raised {
+  border-radius: 6px;
+  background-image: var(--scanlines);
+  box-shadow:
+    inset 0 0 0 2px var(--border),
+    0 0 0 3px var(--bg),
+    0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent),
+    0 0 28px -8px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+[data-theme="insert-coin"] .bg-panel-raised {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* Phosphor glow on the big numbers, kept tight so digits stay sharp */
+[data-theme="insert-coin"] .font-numeric {
+  font-synthesis-weight: none; /* Jersey 10 has one weight, no faux bold */
+  text-shadow:
+    0 0 1px currentColor,
+    0 0 14px color-mix(in srgb, currentColor 45%, transparent);
+}
+
+/* Zone blocks glow in their own colour; dark text on them gets no glow */
+[data-theme="insert-coin"] .bg-zone-1 { box-shadow: 0 0 26px -6px var(--zone-1); }
+[data-theme="insert-coin"] .bg-zone-2 { box-shadow: 0 0 26px -6px var(--zone-2); }
+[data-theme="insert-coin"] .bg-zone-3 { box-shadow: 0 0 26px -6px var(--zone-3); }
+[data-theme="insert-coin"] .bg-zone-4 { box-shadow: 0 0 26px -6px var(--zone-4); }
+[data-theme="insert-coin"] .bg-zone-5 { box-shadow: 0 0 26px -6px var(--zone-5); }
+[data-theme="insert-coin"] [class*="bg-zone-"] { border-radius: 6px; }
+[data-theme="insert-coin"] [class*="bg-zone-"] .font-numeric { text-shadow: none; }
+
+/* Keycaps in the shortcut bar look like cabinet buttons */
+[data-theme="insert-coin"] kbd {
+  font-family: var(--face-sans);
+  border-radius: 4px;
+  box-shadow: 0 2px 0 var(--border);
+}
+
+/* A slow refresh band rolls down the screen once every 9 s.
+   It sits behind content and is switched off for reduced motion. */
+@keyframes arcade-refresh {
+  from { transform: translateY(-20vh); }
+  to   { transform: translateY(120vh); }
+}
+[data-theme="insert-coin"] body::before {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 18vh;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, rgba(180, 166, 224, 0.05), transparent);
+  animation: arcade-refresh 9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="insert-coin"] body::before { animation: none; display: none; }
+}

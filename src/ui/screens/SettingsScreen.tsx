@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { BIKE_PRESETS, type BikeType, type Position } from '../../physics/bikes'
 import { hrZoneUppers, type HrZoneBasis } from '../../metrics/zones'
 import { bindingLabel, findConflict } from '../../keys/shortcuts'
+import { applyTheme, normalizeTheme, THEME_EVENT, THEME_LABELS, THEMES, type ThemeName } from '../../theme/themes'
 import { exportBackup, importBackup } from '../../storage/backup'
 import { deleteAllRides } from '../../storage/rides'
 import { cdaForBike, DEFAULT_SETTINGS, loadSettings, saveSettings, type Action, type Settings } from '../../storage/settings'
@@ -11,7 +12,7 @@ type Props = { onBack: () => void }
 const ACTION_LABELS: Record<Action, string> = {
   togglePause: 'Pause or resume', up: 'Target up', down: 'Target down', bigUp: 'Target up, large', bigDown: 'Target down, large',
   nextBlock: 'Next block', prevBlock: 'Previous block', toggleErg: 'ERG', cyclePosition: 'Position', lap: 'Lap',
-  fullscreen: 'Full screen', help: 'Help',
+  fullscreen: 'Full screen', help: 'Help', cycleTheme: 'Switch theme',
 }
 const BIKE_LABELS: Record<BikeType, string> = { road: 'Road', 'road-clipons': 'Road with clip-ons', gravel: 'Gravel', tt: 'Time trial' }
 const POSITIONS: Position[] = ['hoods', 'drops', 'aero']
@@ -95,6 +96,16 @@ export function SettingsScreen({ onBack }: Props) {
     let live = true
     void loadSettings().then((loaded) => { if (live) setS(loaded) })
     return () => { live = false }
+  }, [])
+
+  // The theme key works here too; keep the select in step with it.
+  useEffect(() => {
+    const onTheme = (e: Event) => {
+      const theme = normalizeTheme((e as CustomEvent).detail)
+      setS((prev) => (prev && prev.theme !== theme ? { ...prev, theme } : prev))
+    }
+    window.addEventListener(THEME_EVENT, onTheme)
+    return () => window.removeEventListener(THEME_EVENT, onTheme)
   }, [])
 
   const update = useCallback((patch: Partial<Settings>) => {
@@ -188,6 +199,15 @@ export function SettingsScreen({ onBack }: Props) {
 
       <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
         <div className="flex flex-col gap-6">
+          <Section title="Look">
+            <Row label="Theme">
+              <select aria-label="Theme" className={field} value={s.theme}
+                onChange={(e) => { const theme = e.target.value as ThemeName; applyTheme(theme); update({ theme }) }}>
+                {THEMES.map((t) => <option key={t} value={t}>{THEME_LABELS[t]}</option>)}
+              </select>
+            </Row>
+          </Section>
+
           <Section title="Rider">
             <NumberField label="FTP" value={s.ftp} min={50} max={600} unit="W" onCommit={(n) => update({ ftp: n })} />
             <NumberField label="Weight" value={s.riderKg} min={30} max={200} step={0.1} unit="kg" onCommit={(n) => update({ riderKg: n })} />

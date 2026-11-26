@@ -1,16 +1,17 @@
 import { BIKE_PRESETS, type BikeType, type Position } from '../physics/bikes'
 import type { HrZoneBasis } from '../metrics/zones'
 import { getDb } from './db'
+import { normalizeTheme, type ThemeName } from '../theme/themes'
 
 export type Binding = { key: string; shift?: boolean }
 export type Action = 'togglePause' | 'up' | 'down' | 'bigUp' | 'bigDown' | 'nextBlock' | 'prevBlock'
-  | 'toggleErg' | 'cyclePosition' | 'lap' | 'fullscreen' | 'help'
+  | 'toggleErg' | 'cyclePosition' | 'lap' | 'fullscreen' | 'help' | 'cycleTheme'
 export type Settings = {
   ftp: number; riderKg: number | null; maxHr: number
   bikeType: BikeType; bikeKg: number; cda: Record<Position, number | null>
   powerWindowSec: 1 | 3 | 10; marginPct: number; targetStepW: number; sessionStepPct: number
   keepAwake: boolean; hrZones: HrZoneBasis; startGear: number
-  shortcuts: Record<Action, Binding>; theme: 'dark'
+  shortcuts: Record<Action, Binding>; theme: ThemeName
   devices: { trainerId?: string; hrId?: string }
 }
 
@@ -46,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
     lap: { key: 'l' },
     fullscreen: { key: 'f' },
     help: { key: '?' },
+    cycleTheme: { key: 't' },
   },
   theme: 'dark',
   devices: {},
@@ -57,6 +59,7 @@ export function mergeSettings(saved: Partial<Settings> | undefined): Settings {
   return {
     ...d,
     ...s,
+    theme: normalizeTheme(s.theme),
     cda: { ...d.cda, ...s.cda },
     shortcuts: { ...d.shortcuts, ...s.shortcuts },
     devices: { ...d.devices, ...s.devices },

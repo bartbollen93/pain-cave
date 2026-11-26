@@ -45,7 +45,7 @@ describe('PowerPanel', () => {
     )
     const section = container.querySelector('section') as HTMLElement
     expect(section).toHaveClass('pulse')
-    expect(section.style.getPropertyValue('--pulse-color')).toBe('var(--color-zone-2)')
+    expect(section.style.getPropertyValue('--pulse-color')).toBe('var(--zone-2)')
     expect(screen.getByText('Easy 139 W in 2')).toBeInTheDocument()
   })
 
