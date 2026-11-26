@@ -87,6 +87,7 @@ function readyInfo(
 function Pill({ children, strong }: { children: ReactNode; strong?: boolean }) {
   return (
     <span
+      data-part="chip"
       className={`flex items-center gap-2 rounded-full bg-panel-raised px-3.5 py-2 text-sm ${strong ? 'font-semibold text-fg' : 'text-muted'}`}
     >
       {children}
@@ -95,7 +96,7 @@ function Pill({ children, strong }: { children: ReactNode; strong?: boolean }) {
 }
 
 function Dot({ on }: { on: boolean }) {
-  return <span aria-hidden="true" className={`size-2 rounded-full ${on ? 'bg-accent' : 'border-2 border-muted'}`} />
+  return <span aria-hidden="true" data-part="chip-dot" className={`size-2 rounded-full ${on ? 'bg-accent' : 'border-2 border-muted'}`} />
 }
 
 function Banner({ tone, role, children }: { tone: 'warn' | 'info'; role?: 'alert'; children: ReactNode }) {
@@ -198,7 +199,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
 
       <header className="flex items-center justify-between gap-6">
         <div className="flex flex-col gap-1">
-          <h1 className="font-numeric text-[26px] font-semibold">{workout ? controller.name : 'Free ride'}</h1>
+          <h1 data-part="ride-title" className="font-numeric text-[26px] font-semibold">{workout ? controller.name : 'Free ride'}</h1>
           <span className="text-[15px] text-muted">
             {view && workout ? blockLine(view, workout, settings.ftp) : 'Flat road, virtual gears'}
           </span>
@@ -211,6 +212,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
           <Pill>
             <span
               aria-hidden="true"
+              data-part="chip-dot"
               className={`size-2 rounded-full ${disconnected ? 'bg-out' : snap.connection === 'connected' ? 'bg-in-range' : 'bg-near'}`}
             />
             {controller.trainerName}
@@ -232,8 +234,8 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
             </div>
           ) : (
             <div className="theme-card flex grow flex-col justify-between rounded-[20px] bg-panel px-7 py-6">
-              <span className={LABEL}>Interval left</span>
-              <span className="theme-big font-numeric text-[88px] font-bold leading-none">
+              <span data-part="label" className={LABEL}>Interval left</span>
+              <span data-readout="interval" className="theme-big font-numeric text-[88px] font-bold leading-none">
                 {clock(Math.ceil(view.blockLeftMs / 1000))}
               </span>
               <BlockProgress block={view.block} blockLeftMs={view.blockLeftMs} />
@@ -250,7 +252,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
       </main>
 
       <section className="flex flex-col gap-2.5">
-        <div className="flex justify-between text-[15px] text-muted">
+        <div data-part="ride-times" className="flex justify-between text-[15px] text-muted">
           {view && workout ? (
             <>
               <span>

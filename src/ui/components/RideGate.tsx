@@ -224,6 +224,7 @@ export function RideGate(props: Props) {
       <p data-testid="countdown" aria-live="assertive" aria-atomic="true" className="flex items-center justify-center">
         <span
           key={shown}
+          data-readout="countdown"
           className="theme-big inline-block font-numeric text-[144px] font-bold leading-none motion-safe:animate-[count-in_250ms_ease-out]"
         >
           {shown}
@@ -263,13 +264,13 @@ export function RideGate(props: Props) {
     body = (
       <dl className="flex gap-10">
         <div className="flex flex-col gap-1">
-          <dt className="text-sm text-muted">Elapsed</dt>
-          <dd className="font-numeric text-[40px] font-semibold leading-none">{props.elapsed}</dd>
+          <dt data-part="gate-figure-label" className="text-sm text-muted">Elapsed</dt>
+          <dd data-part="gate-figure" className="font-numeric text-[40px] font-semibold leading-none">{props.elapsed}</dd>
         </div>
         {props.left !== null ? (
           <div className="flex flex-col gap-1">
-            <dt className="text-sm text-muted">Left</dt>
-            <dd className="font-numeric text-[40px] font-semibold leading-none">{props.left}</dd>
+            <dt data-part="gate-figure-label" className="text-sm text-muted">Left</dt>
+            <dd data-part="gate-figure" className="font-numeric text-[40px] font-semibold leading-none">{props.left}</dd>
           </div>
         ) : null}
       </dl>
@@ -295,24 +296,25 @@ export function RideGate(props: Props) {
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
+          data-state={counting ? 'counting' : state}
           onKeyDownCapture={guardKeys}
           onKeyDown={trapTab}
           className="theme-card flex w-full max-w-lg flex-col gap-6 rounded-[20px] bg-panel p-6 text-fg sm:p-8"
         >
           {props.warning}
-          <h2 id={titleId} className="font-numeric text-[32px] font-semibold leading-tight">
+          <h2 id={titleId} data-part="gate-title" className="font-numeric text-[32px] font-semibold leading-tight">
             {title}
           </h2>
 
           {/* Ready and the countdown share one fixed body height (the 144 px number), so the popup keeps its size when
             Start is pressed. The Ready lines are centred in it and truncate rather than wrap. */}
-          <div data-testid="gate-body" className={`flex min-w-0 flex-col gap-4 ${state === 'ready' ? 'h-36 justify-center' : ''}`}>
+          <div data-testid="gate-body" data-part="gate-body" className={`flex min-w-0 flex-col gap-4 ${state === 'ready' ? 'h-36 justify-center' : ''}`}>
             {body}
           </div>
 
-          <div data-testid="gate-footer" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <span className="text-[15px] text-muted">{hint}</span>
-            <div data-testid="gate-actions" className="flex shrink-0 flex-col gap-3 sm:flex-row-reverse sm:items-center">
+          <div data-testid="gate-footer" data-part="gate-footer" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <span data-part="gate-hint" className="text-[15px] text-muted">{hint}</span>
+            <div data-testid="gate-actions" data-part="gate-actions" className="flex shrink-0 flex-col gap-3 sm:flex-row-reverse sm:items-center">
               {primary}
               {secondary}
             </div>

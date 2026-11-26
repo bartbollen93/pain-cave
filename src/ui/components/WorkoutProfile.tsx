@@ -16,7 +16,7 @@ export function WorkoutProfile({ workout, ftp, elapsedMs }: Props) {
   const centerPct = activeBlock && total > 0 ? ((starts[active as number] + activeBlock.durationSec / 2) / total) * 100 : 0
   return (
     <div className="relative">
-      <div role="list" aria-label="Workout profile" className="relative flex h-[120px] items-end overflow-hidden rounded-xl bg-panel">
+      <div role="list" aria-label="Workout profile" data-part="profile" className="relative flex h-[120px] items-end overflow-hidden rounded-xl bg-panel">
         {workout.blocks.map((b, i) => {
           const f = blockFraction(b)
           const zone = powerZone(f ?? 0)
@@ -26,6 +26,8 @@ export function WorkoutProfile({ workout, ftp, elapsedMs }: Props) {
             <div
               key={i}
               data-testid="profile-bar"
+              data-part="profile-bar"
+              data-done={(starts[i] + b.durationSec) * 1000 <= elapsedMs ? 'true' : undefined}
               role="listitem"
               tabIndex={0}
               aria-label={label}
@@ -40,6 +42,7 @@ export function WorkoutProfile({ workout, ftp, elapsedMs }: Props) {
         })}
         <div
           data-testid="profile-marker"
+          data-part="profile-marker"
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 w-[3px] bg-fg"
           style={{ left: `${progress}%` }}

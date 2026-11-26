@@ -15,12 +15,14 @@ export function BlockProgress({ block, blockLeftMs }: Props) {
     <div
       role="progressbar"
       aria-label="Block progress"
+      data-part="block-progress"
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct}
       className="h-1.5 w-full overflow-hidden rounded-full bg-bg"
     >
       <div
+        data-part="block-progress-fill"
         className={`h-full rounded-full transition-[width] duration-300 ease-linear motion-reduce:transition-none ${ZONE_BG[zone]}`}
         style={{ width: `${fill * 100}%` }}
       />

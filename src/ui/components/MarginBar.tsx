@@ -29,9 +29,10 @@ export function MarginBar({ watts, targetW, marginPct }: Props) {
 
   return (
     <div role="img" aria-label={label} className="flex flex-col gap-2">
-      <div className="relative h-[18px] rounded-[9px] bg-bg">
+      <div data-part="margin-track" className="relative h-[18px] rounded-[9px] bg-bg">
         <div
           data-testid="margin-band"
+          data-part="margin-band"
           className="absolute inset-y-0 box-border border-x-2 border-in-range bg-in-range/25"
           style={{ left: `${pos(lo)}%`, width: `${pos(hi) - pos(lo)}%` }}
         />
@@ -39,6 +40,7 @@ export function MarginBar({ watts, targetW, marginPct }: Props) {
         {watts !== null && state !== null ? (
           <div
             data-testid="margin-marker"
+            data-part="margin-marker"
             className={`absolute -top-[5px] h-7 w-3.5 rounded-[7px] ring-[3px] ring-panel ${MARKER[state]}`}
             style={{ left: `calc(${pos(watts)}% - 7px)` }}
           />

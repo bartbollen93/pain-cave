@@ -28,7 +28,7 @@ export function Kbd({ children }: { children: string }) {
 export function ShortcutBar({ bindings, mode, gears, hasWorkout }: Props) {
   const items = gears ? gearItems(mode, hasWorkout) : ERG
   return (
-    <footer className="flex flex-wrap gap-5 text-[13px] text-muted">
+    <footer data-part="shortcuts" className="flex flex-wrap gap-5 text-[13px] text-muted">
       {items.map(([actions, text]) => (
         <span key={text} className="flex items-center gap-1.5">
           {actions.map((a) => (
