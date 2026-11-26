@@ -109,7 +109,9 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
     void controller.finish().then(ride => onFinishRef.current(ride))
   }, [snap.finished, controller])
 
-  useShortcuts(settings.shortcuts, {
+  const toggleHelp = () => setHelpOpen(o => !o)
+  // While the shortcut list is open only its own key works; nothing reaches the trainer behind it.
+  useShortcuts(settings.shortcuts, helpOpen ? { help: toggleHelp } : {
     togglePause: () => void controller.togglePause(),
     up: () => controller.up(),
     down: () => controller.down(),
@@ -124,7 +126,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
       const p = document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.()
       p?.catch(() => {})
     },
-    help: () => setHelpOpen(o => !o),
+    help: toggleHelp,
   })
 
   function reconnect() {

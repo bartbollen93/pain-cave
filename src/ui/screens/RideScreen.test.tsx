@@ -93,6 +93,18 @@ describe('RideScreen in ERG', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('ignores ride shortcuts while the shortcut list is open', async () => {
+    const { c, user } = await setup()
+    const toggle = vi.spyOn(c, 'togglePause')
+    await user.keyboard('?')
+    await user.keyboard('{ArrowUp}')
+    await user.keyboard('e')
+    expect(screen.getByText('ERG 100 W')).toBeInTheDocument()
+    await user.keyboard(' ')
+    expect(toggle).not.toHaveBeenCalled()
+    expect(c.getSnapshot().paused).toBe(false)
+  })
+
   it('records a lap on l', async () => {
     const { c, user } = await setup()
     clock = 4000
@@ -136,6 +148,18 @@ describe('RideScreen finish', () => {
     await user.click(await screen.findByRole('button', { name: 'End ride' }))
     await vi.waitFor(() => expect(onFinish).toHaveBeenCalledOnce())
     expect(onFinish.mock.calls[0][0]).toMatchObject({ status: 'done', name: 'Tempo test' })
+  })
+
+  it('Space on a focused End ride button ends the ride and does not resume it', async () => {
+    const { c, user, onFinish } = await setup()
+    await user.keyboard(' ')
+    const end = await screen.findByRole('button', { name: 'End ride' })
+    const toggle = vi.spyOn(c, 'togglePause')
+    end.focus()
+    await user.keyboard(' ')
+    await vi.waitFor(() => expect(onFinish).toHaveBeenCalledOnce())
+    expect(toggle).not.toHaveBeenCalled()
+    expect(onFinish.mock.calls[0][0]).toMatchObject({ status: 'done' })
   })
 
   it('hands over the ride when the workout ends by itself', async () => {
