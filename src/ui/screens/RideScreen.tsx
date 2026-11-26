@@ -8,6 +8,7 @@ import { useRide } from '../../ride/useRide'
 import type { Ride } from '../../storage/rides'
 import type { Settings } from '../../storage/settings'
 import type { Workout } from '../../workout/types'
+import { BlockProgress } from '../components/BlockProgress'
 import { GearCard } from '../components/GearCard'
 import { HeartRateCard } from '../components/HeartRateCard'
 import { PowerPanel } from '../components/PowerPanel'
@@ -213,7 +214,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
         <section className="flex flex-col gap-5">
           {gears || !view ? (
             <div className="flex grow flex-col [&>div]:grow">
-              <GearCard gear={snap.gear} total={GEARS.length} />
+              <GearCard gear={snap.gear} total={GEARS.length} session={view} />
             </div>
           ) : (
             <div className="theme-card flex grow flex-col justify-between rounded-[20px] bg-panel px-7 py-6">
@@ -221,6 +222,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect }: Prop
               <span className="theme-big font-numeric text-[88px] font-bold leading-none">
                 {clock(Math.ceil(view.blockLeftMs / 1000))}
               </span>
+              <BlockProgress block={view.block} blockLeftMs={view.blockLeftMs} />
               <span className="text-[15px] text-muted">{nextLine(view)}</span>
             </div>
           )}

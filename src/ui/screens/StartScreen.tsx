@@ -4,7 +4,7 @@ import { connectHeartRate as connectHrm } from '../../devices/heartRate'
 import { createSimulatedTrainer } from '../../devices/simulated'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
 import { activeRide, finishRide, type Ride } from '../../storage/rides'
-import { loadSettings, saveSettings, type Settings } from '../../storage/settings'
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../../storage/settings'
 import { deleteWorkout, listWorkouts, saveWorkout } from '../../storage/workouts'
 import type { Workout } from '../../workout/types'
 import { parseZwo, ZwoError } from '../../workout/zwo'
@@ -339,7 +339,7 @@ export function StartScreen({ onRide, onSettings, connectTrainer = connectFtms, 
           <ul className="flex flex-col gap-2.5">
             {workouts.map(w => (
               <li key={w.id} className="flex flex-wrap items-center theme-card gap-5 rounded-2xl bg-panel px-5 py-4">
-                <MiniProfile workout={w} />
+                <MiniProfile workout={w} ftp={(settings ?? DEFAULT_SETTINGS).ftp} />
                 <div className="flex min-w-0 flex-grow flex-col gap-1">
                   <span className="text-lg font-semibold">{w.name}</span>
                   <span className="text-sm text-muted">{Math.round(w.totalSec / 60)} min</span>

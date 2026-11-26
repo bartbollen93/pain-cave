@@ -1,9 +1,13 @@
 import type { Gear } from '../../gears/gears'
+import type { SessionView } from '../../engine/session'
+import { BlockProgress } from './BlockProgress'
+import { clockText } from './profileBars'
 import { LABEL } from './zoneClasses'
 
-type Props = { gear: Gear; total: number }
+// session: the workout view, set when a free block replaces the time-left card.
+type Props = { gear: Gear; total: number; session?: SessionView | null }
 
-export function GearCard({ gear, total }: Props) {
+export function GearCard({ gear, total, session }: Props) {
   return (
     <div className="theme-card flex flex-col justify-between gap-4 rounded-[20px] bg-panel px-7 py-6">
       <span className={LABEL}>Gear</span>
@@ -21,6 +25,12 @@ export function GearCard({ gear, total }: Props) {
         ))}
       </div>
       <span className="text-[15px] text-muted">Virtual {gear.label}</span>
+      {session ? (
+        <div className="flex flex-col gap-2">
+          <BlockProgress block={session.block} blockLeftMs={session.blockLeftMs} />
+          <span className="text-[15px] text-muted">Block left {clockText(Math.ceil(session.blockLeftMs / 1000))}</span>
+        </div>
+      ) : null}
     </div>
   )
 }

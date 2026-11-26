@@ -12,7 +12,10 @@ import { MarginBar } from './MarginBar'
 import { PowerPanel } from './PowerPanel'
 import { ShortcutHelp } from './ShortcutHelp'
 import { StatCard } from './StatCard'
+import { BlockProgress } from './BlockProgress'
+import { MiniProfile } from './MiniProfile'
 import { WorkoutProfile } from './WorkoutProfile'
+import type { SessionView } from '../../engine/session'
 
 const base: RideSnapshot = {
   session: null, mode: 'erg', paused: false, connection: 'connected',
@@ -139,6 +142,96 @@ describe('WorkoutProfile', () => {
     expect(bars[1]).toHaveClass('bg-zone-3')
     expect(bars[2]).toHaveClass('bg-zone-5')
     expect(screen.getByTestId('profile-marker').style.left).toBe('25%')
+  })
+})
+
+describe('block hover label', () => {
+  const workout: Workout = {
+    id: 'w', name: 'Mixed', description: '', totalSec: 1200,
+    blocks: [
+      { kind: 'steady', durationSec: 480, power: 0.81 },
+      { kind: 'ramp', durationSec: 600, powerLow: 0.55, powerHigh: 0.7 },
+      { kind: 'free', durationSec: 120 },
+    ],
+  }
+  it('shows steady, ramp and free text on hover and hides it on leave', async () => {
+    const user = userEvent.setup()
+    render(<WorkoutProfile workout={workout} ftp={236} elapsedMs={0} />)
+    const bars = screen.getAllByTestId('profile-bar')
+    await user.hover(bars[0])
+    expect(screen.getByRole('tooltip')).toHaveTextContent('8:00 at 191 W (81%)')
+    await user.unhover(bars[0])
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    await user.hover(bars[1])
+    expect(screen.getByRole('tooltip')).toHaveTextContent('10:00, 130 to 165 W')
+    await user.hover(bars[2])
+    expect(screen.getByRole('tooltip')).toHaveTextContent('2:00 free ride')
+    expect(bars[0]).toHaveAttribute('aria-label', '8:00 at 191 W (81%)')
+  })
+  it('shows on keyboard focus and hides on blur', async () => {
+    const user = userEvent.setup()
+    render(<WorkoutProfile workout={workout} ftp={236} elapsedMs={0} />)
+    await user.tab()
+    expect(screen.getByRole('tooltip')).toHaveTextContent('8:00 at 191 W (81%)')
+    await user.tab()
+    expect(screen.getByRole('tooltip')).toHaveTextContent('10:00, 130 to 165 W')
+    await user.tab(); await user.tab()
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+  it('formats hours as h:mm:ss', async () => {
+    const user = userEvent.setup()
+    const long: Workout = { ...workout, totalSec: 3600, blocks: [{ kind: 'steady', durationSec: 3600, power: 0.5 }] }
+    render(<WorkoutProfile workout={long} ftp={200} elapsedMs={0} />)
+    await user.hover(screen.getByTestId('profile-bar'))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('1:00:00 at 100 W (50%)')
+  })
+  it('keeps the label inside the profile at both ends', async () => {
+    const user = userEvent.setup()
+    render(<WorkoutProfile workout={workout} ftp={236} elapsedMs={0} />)
+    const bars = screen.getAllByTestId('profile-bar')
+    await user.hover(bars[0])
+    expect(screen.getByRole('tooltip')).toHaveAttribute('data-align', 'start')
+    await user.hover(bars[2])
+    expect(screen.getByRole('tooltip')).toHaveAttribute('data-align', 'end')
+  })
+  it('works in MiniProfile on hover', async () => {
+    const user = userEvent.setup()
+    render(<MiniProfile workout={workout} ftp={236} />)
+    await user.hover(screen.getAllByTestId('mini-bar')[0])
+    expect(screen.getByRole('tooltip')).toHaveTextContent('8:00 at 191 W (81%)')
+    await user.unhover(screen.getAllByTestId('mini-bar')[0])
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+})
+
+describe('block progress bar', () => {
+  const sv = (block: SessionView['block'], blockLeftMs: number): SessionView => ({
+    blockIndex: 0, block, blockLeftMs, elapsedMs: 0, targetW: null, next: null, warning: null, finished: false,
+  })
+  const steady = { kind: 'steady', durationSec: 100, power: 0.8 } as const
+  it('fills with the block progress in the zone colour', () => {
+    const { rerender } = render(<BlockProgress block={steady} blockLeftMs={100_000} />)
+    const bar = screen.getByRole('progressbar', { name: 'Block progress' })
+    expect(bar).toHaveAttribute('aria-valuenow', '0')
+    expect(bar).toHaveAttribute('aria-valuemin', '0')
+    expect(bar).toHaveAttribute('aria-valuemax', '100')
+    expect(bar.firstElementChild).toHaveClass('bg-zone-3')
+    rerender(<BlockProgress block={steady} blockLeftMs={50_000} />)
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
+    rerender(<BlockProgress block={steady} blockLeftMs={0} />)
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
+    rerender(<BlockProgress block={{ kind: 'free', durationSec: 100 }} blockLeftMs={50_000} />)
+    expect(screen.getByRole('progressbar').firstElementChild).toHaveClass('bg-zone-1')
+  })
+  it('is on GearCard in a free block with the block time left', () => {
+    render(<GearCard gear={GEARS[11]} total={24} session={sv({ kind: 'free', durationSec: 300 }, 125_000)} />)
+    expect(screen.getByRole('progressbar', { name: 'Block progress' })).toHaveAttribute('aria-valuenow', '58')
+    expect(screen.getByText('Block left 2:05')).toBeInTheDocument()
+  })
+  it('is absent on GearCard in a pure free ride', () => {
+    render(<GearCard gear={GEARS[11]} total={24} />)
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Block left/)).not.toBeInTheDocument()
   })
 })
 
