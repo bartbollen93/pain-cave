@@ -12,7 +12,8 @@ import { ThemeShortcut } from './theme/ThemeShortcut'
 import { SummaryScreen } from './ui/screens/SummaryScreen'
 
 type Route =
-  | { name: 'start' }
+  // fresh: the first start screen after the page loaded, where remembered devices reconnect on their own.
+  | { name: 'start'; fresh?: boolean }
   | { name: 'settings' }
   | { name: 'activity'; ride: Ride }
   | { name: 'ride'; active: ActiveRide }
@@ -25,7 +26,7 @@ function release(d: { trainer: TrainerDevice; hr?: HeartRateDevice }) {
 }
 
 function Screens() {
-  const [route, setRoute] = useState<Route>({ name: 'start' })
+  const [route, setRoute] = useState<Route>({ name: 'start', fresh: true })
   const toStart = () => setRoute({ name: 'start' })
 
   if (route.name === 'settings') return <SettingsScreen onBack={toStart} />
@@ -82,7 +83,7 @@ function Screens() {
       },
     })
   }
-  return <StartScreen onRide={onRide} onSettings={() => setRoute({ name: 'settings' })} onOpenRide={(ride) => setRoute({ name: 'activity', ride })} />
+  return <StartScreen autoReconnect={route.fresh === true} onRide={onRide} onSettings={() => setRoute({ name: 'settings' })} onOpenRide={(ride) => setRoute({ name: 'activity', ride })} />
 }
 
 export default function App() {

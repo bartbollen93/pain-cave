@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
@@ -484,5 +484,60 @@ describe('StartScreen device cards: disconnect and icons', () => {
       await user.click(b)
     }
     expect(props.onRide).not.toHaveBeenCalled()
+  })
+})
+
+describe('StartScreen reconnect after a page load', () => {
+  it('reconnects the remembered trainer and strap without a click', async () => {
+    await saveSettings(mergeSettings({ devices: { trainerId: 'trainer-1', hrId: 'hr-1' } }))
+    const reconnectTrainer = vi.fn(async () => fakeTrainer())
+    const reconnectHeartRate = vi.fn(async () => fakeHr())
+    const { props } = setup({ autoReconnect: true, reconnectTrainer, reconnectHeartRate })
+    expect(await screen.findByText('Zwift Hub One, connected')).toBeInTheDocument()
+    expect(await screen.findByText('Polar H10, connected')).toBeInTheDocument()
+    expect(reconnectTrainer).toHaveBeenCalledWith('trainer-1')
+    expect(reconnectHeartRate).toHaveBeenCalledWith('hr-1')
+    expect(props.connectTrainer).not.toHaveBeenCalled()
+    expect(props.connectHeartRate).not.toHaveBeenCalled()
+  })
+
+  it('leaves the devices alone without autoReconnect or without remembered ids', async () => {
+    await saveSettings(mergeSettings({ devices: { trainerId: 'trainer-1' } }))
+    const reconnectTrainer = vi.fn(async () => fakeTrainer())
+    const reconnectHeartRate = vi.fn(async () => fakeHr())
+    setup({ reconnectTrainer, reconnectHeartRate })
+    await screen.findByText('236 W')
+    expect(reconnectTrainer).not.toHaveBeenCalled()
+    cleanup()
+    setup({ autoReconnect: true, reconnectTrainer, reconnectHeartRate })
+    await vi.waitFor(() => expect(reconnectTrainer).toHaveBeenCalledTimes(1))
+    expect(reconnectHeartRate).not.toHaveBeenCalled()
+  })
+
+  it('shows Connecting while it tries and goes back to Connect without an error when the device is away', async () => {
+    await saveSettings(mergeSettings({ devices: { trainerId: 'trainer-1' } }))
+    let answer: (d: TrainerDevice | null) => void = () => {}
+    const reconnectTrainer = vi.fn(() => new Promise<TrainerDevice | null>((r) => { answer = r }))
+    setup({ autoReconnect: true, reconnectTrainer })
+    const card = screen.getByRole('group', { name: 'Smart trainer' })
+    expect(await within(card).findByText('Connecting')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Connect' })).toBeDisabled()
+    await act(async () => answer(null))
+    expect(within(card).getByText('Not connected')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Connect' })).toBeEnabled()
+    expect(within(card).queryByRole('alert')).toBeNull()
+  })
+
+  it('lets a device go that connects after the screen went away', async () => {
+    await saveSettings(mergeSettings({ devices: { trainerId: 'trainer-1' } }))
+    let answer: (d: TrainerDevice | null) => void = () => {}
+    const reconnectTrainer = vi.fn(() => new Promise<TrainerDevice | null>((r) => { answer = r }))
+    const props = { onRide: vi.fn(), onSettings: vi.fn(), autoReconnect: true, reconnectTrainer }
+    const { unmount } = render(<StartScreen {...props} />)
+    await vi.waitFor(() => expect(reconnectTrainer).toHaveBeenCalled())
+    unmount()
+    const late = fakeTrainer()
+    await act(async () => answer(late))
+    expect(late.disconnect).toHaveBeenCalled()
   })
 })

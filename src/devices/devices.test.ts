@@ -12,7 +12,7 @@ import {
 } from './ftmsCodec'
 import { createFtmsTrainer } from './ftms'
 import { createHeartRateMonitor } from './heartRate'
-import { connectGatt } from './common'
+import { connectGatt, reconnectGatt } from './common'
 import { createSimulatedTrainer } from './simulated'
 import type { ConnectionState, TrainerData } from './types'
 
@@ -582,5 +582,49 @@ describe('connectGatt', () => {
   it('throws a clear error without Web Bluetooth', async () => {
     install(undefined as unknown as object)
     await expect(connectGatt(0x1826)).rejects.toThrow(/Web Bluetooth/)
+  })
+})
+
+describe('reconnectGatt', () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, 'bluetooth')
+  afterEach(() => {
+    vi.useRealTimers()
+    if (original) Object.defineProperty(navigator, 'bluetooth', original)
+    else delete (navigator as { bluetooth?: unknown }).bluetooth
+  })
+
+  function install(bt: object | undefined) {
+    Object.defineProperty(navigator, 'bluetooth', { value: bt, configurable: true })
+  }
+
+  it('connects the remembered device without the picker', async () => {
+    const server = { connected: true, connect: vi.fn(async () => server) }
+    const remembered = { id: 'abc', name: 'Hub', gatt: server }
+    const requestDevice = vi.fn()
+    install({ getDevices: async () => [remembered], requestDevice })
+    expect((await reconnectGatt('abc'))?.device).toBe(remembered)
+    expect(requestDevice).not.toHaveBeenCalled()
+  })
+
+  it('gives null and never opens the picker when the device cannot be reached', async () => {
+    const requestDevice = vi.fn()
+    install({ requestDevice })
+    expect(await reconnectGatt('abc')).toBeNull()
+    install({ getDevices: async () => [], requestDevice })
+    expect(await reconnectGatt('abc')).toBeNull()
+    install({ getDevices: async () => { throw new Error('denied') }, requestDevice })
+    expect(await reconnectGatt('abc')).toBeNull()
+    install(undefined)
+    expect(await reconnectGatt('abc')).toBeNull()
+    expect(requestDevice).not.toHaveBeenCalled()
+  })
+
+  it('gives null when the device does not answer in time', async () => {
+    vi.useFakeTimers()
+    const gatt = { connected: false, connect: () => new Promise(() => {}) }
+    install({ getDevices: async () => [{ id: 'abc', name: 'Hub', gatt }], requestDevice: vi.fn() })
+    const result = reconnectGatt('abc', 500)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(await result).toBeNull()
   })
 })

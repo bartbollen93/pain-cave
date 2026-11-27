@@ -1,5 +1,5 @@
 import type { TrainerCommand } from '../gears/gears'
-import { connectGatt, createEmitter, createStateHolder } from './common'
+import { AUTO_RECONNECT_MS, connectGatt, createEmitter, createStateHolder, reconnectGatt } from './common'
 import { DROP_LOAD, type DropLoadMethod } from './config'
 import {
   OP,
@@ -263,4 +263,10 @@ export async function createFtmsTrainer(
 export async function connectTrainer(rememberedId?: string): Promise<TrainerDevice> {
   const { device, server } = await connectGatt(FTMS_SERVICE, rememberedId)
   return createFtmsTrainer(device, server)
+}
+
+// The remembered trainer without the picker, for a reconnect that runs without a click. Null when it cannot be reached.
+export async function reconnectTrainer(rememberedId: string): Promise<TrainerDevice | null> {
+  const gatt = await reconnectGatt(rememberedId, AUTO_RECONNECT_MS)
+  return gatt ? createFtmsTrainer(gatt.device, gatt.server) : null
 }

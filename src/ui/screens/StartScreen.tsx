@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { CARD, DANGER, LABEL, LIST, PRIMARY, RIDE, SECONDARY, THEME_FIELD, TITLE_ROW } from './startStyles'
 import { ActivityOverview } from '../components/ActivityOverview'
-import { connectTrainer as connectFtms } from '../../devices/ftms'
-import { connectHeartRate as connectHrm } from '../../devices/heartRate'
+import { connectTrainer as connectFtms, reconnectTrainer as reconnectFtms } from '../../devices/ftms'
+import { connectHeartRate as connectHrm, reconnectHeartRate as reconnectHrm } from '../../devices/heartRate'
 import { createSimulatedTrainer } from '../../devices/simulated'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
 import { activeRide, finishRide, type Ride } from '../../storage/rides'
@@ -24,6 +24,8 @@ function withBuiltins(stored: Workout[]): Workout[] {
 
 export type ConnectTrainer = (rememberedId?: string) => Promise<TrainerDevice>
 export type ConnectHeartRate = (rememberedId?: string) => Promise<HeartRateDevice>
+// Reconnects a remembered device without the picker; null when it cannot be reached.
+export type Reconnect<T> = (rememberedId: string) => Promise<T | null>
 
 // The connected devices, handed to the ride. From then on the caller owns them and disconnects them.
 // rememberTrainer: the trainer came through the remembered-device flow (not the simulated one).
@@ -37,6 +39,10 @@ type Props = {
   onOpenRide?: (ride: Ride) => void
   connectTrainer?: ConnectTrainer
   connectHeartRate?: ConnectHeartRate
+  // True on the first start screen after the page loads: the remembered trainer and strap reconnect without a click.
+  autoReconnect?: boolean
+  reconnectTrainer?: Reconnect<TrainerDevice>
+  reconnectHeartRate?: Reconnect<HeartRateDevice>
 }
 
 const simulated: ConnectTrainer = async () => createSimulatedTrainer()
@@ -128,7 +134,10 @@ function useDeviceState(device: { onState(cb: (s: ConnectionState) => void): () 
   return device ? state : 'disconnected'
 }
 
-export function StartScreen({ onRide, onSettings, onOpenRide, connectTrainer = connectFtms, connectHeartRate = connectHrm }: Props) {
+export function StartScreen({
+  onRide, onSettings, onOpenRide, connectTrainer = connectFtms, connectHeartRate = connectHrm,
+  autoReconnect = false, reconnectTrainer = reconnectFtms, reconnectHeartRate = reconnectHrm,
+}: Props) {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [workouts, setWorkouts] = useState<Workout[]>([])
   const [resumable, setResumable] = useState<Ride | null>(null)
@@ -192,6 +201,45 @@ export function StartScreen({ onRide, onSettings, onOpenRide, connectTrainer = c
       live = false
     }
   }, [])
+
+  // After a page load the browser has dropped every Bluetooth connection. Devices this site already used can
+  // connect again without the picker, so no click is needed. It runs once, as soon as the settings are in.
+  // A device that cannot be reached leaves its card on Connect without an error: the rider did not ask for anything yet.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const autoTried = useRef(false)
+  useEffect(() => {
+    if (!autoReconnect || !settings || autoTried.current) return
+    autoTried.current = true
+    const attempt = <T extends { disconnect(): Promise<void> }>(
+      which: 'trainer' | 'hr', id: string | undefined, reconnect: Reconnect<T>, use: (device: T) => void,
+    ) => {
+      if (!id) return
+      setConnecting(c => ({ ...c, [which]: true }))
+      reconnect(id)
+        .then(device => {
+          if (!device) return
+          // The screen went away meanwhile, so nobody owns this connection: let it go.
+          if (!mounted.current) {
+            device.disconnect().catch(() => {})
+            return
+          }
+          use(device)
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (mounted.current) setConnecting(c => ({ ...c, [which]: false }))
+        })
+    }
+    // The Connect buttons stay disabled while an attempt runs, so no other device can be connected meanwhile.
+    attempt('trainer', settings.devices.trainerId, reconnectTrainer, device => setTrainer({ device, connect: connectTrainer, remember: true }))
+    attempt('hr', settings.devices.hrId, reconnectHeartRate, device => setHr(device))
+  }, [autoReconnect, settings, reconnectTrainer, reconnectHeartRate, connectTrainer])
 
   // Runs straight from the click: Chrome only opens Bluetooth inside a user gesture.
   function onConnectTrainer(connect: ConnectTrainer, rememberId: boolean) {
