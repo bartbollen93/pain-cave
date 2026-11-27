@@ -1,6 +1,7 @@
 import * as engine from '../engine/session'
 import type { SessionState, SessionView } from '../engine/session'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../devices/types'
+import { hasFtpTest, isTestBlock } from '../ftpTest/ftpTest'
 import { GEARS, gearCommand, type Gear } from '../gears/gears'
 import { marginState, type MarginState } from '../metrics/margin'
 import { blockRuns, blockScore, type BlockScore } from '../metrics/blockScore'
@@ -36,6 +37,8 @@ export type RideSnapshot = {
   adjust: Adjustment | null
   // The score of the block the ride last moved out of, for the ride screen and the spoken cues.
   lastBlock: BlockScore | null
+  // The FTP test so far: its average power and the seconds with power. Null outside the test block.
+  ftpTest: { avgW: number | null; seconds: number } | null
 }
 
 export type RideDeps = {
@@ -108,6 +111,8 @@ export class RideController {
   // The samples of the block being ridden, scored once the ride moves into another block.
   private blockRun: RideSample[] = []
   private lastBlock: BlockScore | null = null
+  // Power of the FTP test block, in both modes. Saved on the ride so a reload keeps it.
+  private ftpTestPower: PowerTotal
   // FTMS can split a reading over packets: each field keeps its last value until it is stale.
   private wattsNow: number | null = null
   private lastWattsAt = -Infinity
@@ -172,6 +177,7 @@ export class RideController {
     this.trainerName = deps.trainer.name
     this.hrName = deps.hr?.name ?? null
     this.restored = deps.resume !== undefined
+    this.ftpTestPower = r?.ftpTestPower ?? EMPTY_POWER
     this.recorded = this.restored
     this.movingMsBanked = this.recordedSec * 1000
     // A resumed ride keeps ERG off, the gear and the position it was saved with, when they are valid.
@@ -522,6 +528,8 @@ export class RideController {
       this.intervalPower = EMPTY_POWER
     }
     this.intervalPower = addPower(this.intervalPower, watts)
+    const block = this.session.workout.blocks[index]
+    if (block && isTestBlock(block)) this.ftpTestPower = addPower(this.ftpTestPower, watts)
     return index
   }
 
@@ -545,6 +553,7 @@ export class RideController {
       mode: this.mode,
       gearIndex: this.gearIndex,
       position: this.position,
+      ...(this.workout && hasFtpTest(this.workout) ? { ftpTestPower: this.ftpTestPower } : {}),
     }
     const record = this.ride
     this.flushChain = this.flushChain.then(async () => {
@@ -627,6 +636,9 @@ export class RideController {
   private skip(dir: 1 | -1): void {
     if (!this.session || this.mode !== 'erg' || this.finished) return
     this.session = engine.skip(this.session, this.now(), dir)
+    // Landing at or before the test block starts a new attempt: only the latest one counts.
+    const firstTest = this.session.workout.blocks.findIndex(isTestBlock)
+    if (firstTest >= 0 && engine.view(this.session, this.now()).blockIndex <= firstTest) this.ftpTestPower = EMPTY_POWER
     this.emit()
   }
 
@@ -698,6 +710,10 @@ export class RideController {
       sessionPercent: this.mode === 'erg' && this.session ? this.session.sessionPercent : null,
       adjust: this.lastAdjust,
       lastBlock: this.lastBlock,
+      ftpTest:
+        view && isTestBlock(view.block)
+          ? { avgW: powerTotalAverage(this.ftpTestPower), seconds: this.ftpTestPower.count }
+          : null,
     }
   }
 

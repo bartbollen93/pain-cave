@@ -53,6 +53,7 @@ function duration(sec: number): string {
 function blockLine(view: SessionView, workout: Workout, ftp: number): string {
   const where = `Block ${view.blockIndex + 1} of ${workout.blocks.length}`
   const b = view.block
+  if (b.kind === 'free' && b.ftpTest) return `${where}, FTP test, hold your best steady effort`
   if (b.kind === 'free') return `${where}, free riding`
   if (b.kind === 'ramp') return `${where}, ramp ${Math.round(b.powerLow * ftp)} to ${Math.round(b.powerHigh * ftp)} W`
   return `${where} at ${view.targetW} W`
@@ -234,7 +235,8 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
         <section className="flex flex-col gap-5">
           {gears || !view ? (
             <div className="flex grow flex-col [&>div]:grow">
-              <GearCard gear={snap.gear} total={GEARS.length} session={view} adjust={snap.adjust} />
+              <GearCard gear={snap.gear} total={GEARS.length} session={view} adjust={snap.adjust}
+                testAvgW={snap.ftpTest ? snap.ftpTest.avgW : undefined} />
             </div>
           ) : (
             <div className="theme-card flex grow flex-col justify-between rounded-[20px] bg-panel px-7 py-6">

@@ -1,5 +1,6 @@
 import type { SessionState } from '../engine/session'
 import type { Position } from '../physics/speed'
+import type { PowerTotal } from '../metrics/power'
 import { getDb } from './db'
 
 export type RideSample = { t: number; watts: number | null; cadence: number | null; hr: number | null; speedMs: number; distanceM: number; targetW: number | null
@@ -14,6 +15,8 @@ export type Ride = {
   avgPowerW?: number | null; avgHr?: number | null; distanceM?: number; powerPerMin?: number[]
   // Heart rate drift over the long steady blocks, in percent. Null when the ride had none with heart rate.
   hrDriftPct?: number | null
+  // Power of the FTP test block, on rides of a workout that has one. The summary reads the FTP from it.
+  ftpTestPower?: PowerTotal
 }
 
 export async function createRide(r: Ride): Promise<void> {

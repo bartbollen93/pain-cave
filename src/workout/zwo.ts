@@ -32,7 +32,9 @@ function parseElement(el: Element): Block[] {
       return [{ kind: 'steady', durationSec: req(el, 'Duration'), power }]
     }
     case 'FreeRide':
-      return [{ kind: 'free', durationSec: req(el, 'Duration') }]
+      return [num(el, 'ftptest') === 1
+        ? { kind: 'free', durationSec: req(el, 'Duration'), ftpTest: true }
+        : { kind: 'free', durationSec: req(el, 'Duration') }]
     case 'IntervalsT': {
       const repeat = req(el, 'Repeat')
       const on: Block = { kind: 'steady', durationSec: req(el, 'OnDuration'), power: req(el, 'OnPower') }
