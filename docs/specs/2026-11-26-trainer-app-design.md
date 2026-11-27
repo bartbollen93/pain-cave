@@ -79,7 +79,7 @@ Design proposals: https://claude.ai/artifact/1jxMuojS3TW43bvXhhjBdi (private unt
 - Block change warning (asked for by Bart): in the last 3 seconds of a block the power panel pulses once per second (three pulses in total) in the zone colour of the next block (blue when it gets easier, yellow or orange when it gets harder), and a label in the panel names the next block with a countdown ("Easy 140 W in 2"). With the system setting for reduced motion on, the panel shows the colour steadily instead of pulsing.
 - Free ride: the ride screen with ERG off, the same zone-coloured heart rate block, a gear indicator (gear 12 of 24, virtual 34 x 17) and virtual speed.
 - Settings (asked for by Bart; the contents are my proposal): rider (FTP, weight, max heart rate), bike (asked for by Bart: bike type, bike weight default 9 kg, and a CdA per riding position filled in from the type and editable; see Virtual speed), during a ride (power display averaged over 1, 3 or 10 seconds with 3 as the default, power margin plus or minus 5 percent, target step 5 W, session step 1 percent, metric units, keep screen awake), heart rate zones (five zones based on max heart rate, threshold heart rate or custom boundaries; with max 192 the defaults are Z1 under 115, Z2 115 to 134, Z3 135 to 153, Z4 154 to 172, Z5 173 and up), virtual gears (24 gears from 34 x 34 to 50 x 11, start gear 12), remembered devices with Forget, shortcuts that can be rebound with a reset to defaults, and data (export and import a backup file, delete all rides). Saved automatically in the browser.
-- After the ride: summary (time, average and normalised power, heart rate) with `.fit` export.
+- After the ride: summary (time, average and normalised power, heart rate) with `.fit` export, plus the FTP test result after an FTP test (see FTP test).
 
 ## Virtual speed
 
@@ -95,6 +95,16 @@ CdA presets per bike type, in m², rough estimates from typical values (the ride
 | Triathlon or time trial | 0.30 | none | 0.23 |
 
 The rider picks the position during a ride with A; the ride screen shows the current position next to the speed.
+
+## FTP test
+
+Added on 26 November 2026 at Bart's request. The app ships a built-in 45 minute FTP test, "FTP test (20 min)", modelled on the structure of the shorter Zwift FTP test. It sits at the top of the workout list on the start screen and cannot be deleted.
+
+The workout is a 5 minute ramp from 30 to 70 percent, openers of 20 seconds at 80, 100 and 120 percent, 3 minutes at 50 percent, 3 minutes at 110 percent, 2 minutes at 120 percent, 6 minutes at 50 percent, the 20 minute test as a free block, and a 5 minute ramp down from 50 to 30 percent. The test block always runs on virtual gears, whatever the ERG toggle says.
+
+During the test the ride screen shows the running average power of the test block. Only ridden seconds with power count, so a pause does not dilute the average, and the counted power survives a reload or a trainer reconnect. The measured FTP is 95 percent of the 20 minute average, rounded to whole watts. The test counts as complete when at least 1140 seconds (95 percent of the block) were counted, and only the latest attempt in a ride is measured.
+
+After the ride the summary opens a dialog with the measured FTP and an option to save it to Settings; a failed save leaves the dialog usable. An incomplete test gets a dialog that says so and offers no FTP, and a ride that ends before the test block starts gets no dialog. A past ride shows the result as a stat card instead of the dialog.
 
 ## Structure
 
