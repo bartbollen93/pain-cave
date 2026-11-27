@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { CARD, DANGER, LABEL, LIST, PRIMARY, RIDE, SECONDARY, TITLE_ROW } from './startStyles'
+import { CARD, DANGER, LABEL, LIST, PRIMARY, RIDE, SECONDARY, THEME_FIELD, TITLE_ROW } from './startStyles'
 import { ActivityOverview } from '../components/ActivityOverview'
 import { connectTrainer as connectFtms } from '../../devices/ftms'
 import { connectHeartRate as connectHrm } from '../../devices/heartRate'
 import { createSimulatedTrainer } from '../../devices/simulated'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
 import { activeRide, finishRide, type Ride } from '../../storage/rides'
+import { ThemeSelect } from '../../theme/ThemeSelect'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../../storage/settings'
 import { deleteWorkout, listWorkouts, saveWorkout } from '../../storage/workouts'
 import { BUILTIN_WORKOUTS, isBuiltin } from '../../workout/builtin'
@@ -302,13 +303,14 @@ export function StartScreen({ onRide, onSettings, onOpenRide, connectTrainer = c
   return (
     <main className="flex min-h-screen flex-col gap-8 bg-bg px-6 py-10 text-fg lg:px-14">
       <header className="flex items-center justify-between gap-4">
-        <h1 className="font-numeric text-[28px] font-bold">Trainer</h1>
+        <h1 data-part="app-title" className="font-numeric text-[28px] font-bold">Trainer</h1>
         <div className="flex items-center gap-4 text-[15px] text-muted">
           {settings ? (
             <span>
               FTP <strong className="text-fg">{settings.ftp} W</strong>
             </span>
           ) : null}
+          <ThemeSelect className={THEME_FIELD} />
           <button type="button" className={SECONDARY} onClick={onSettings}>
             Settings
           </button>

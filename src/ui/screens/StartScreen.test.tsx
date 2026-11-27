@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
@@ -99,6 +99,17 @@ describe('StartScreen', () => {
       screen.getByText('Works in Chrome or Edge. Rides are saved in this browser and can be exported as .fit for Strava.'),
     ).toBeInTheDocument()
     expect(screen.queryByText('Shifters')).not.toBeInTheDocument()
+  })
+
+  it('switches and saves the theme from the dropdown in the header', async () => {
+    document.documentElement.dataset.theme = 'dark'
+    const { user } = setup()
+    const select = within(screen.getByRole('banner')).getByRole('combobox', { name: 'Theme' })
+    expect(select).toHaveValue('dark')
+    await user.selectOptions(select, 'cryo')
+    expect(document.documentElement.dataset.theme).toBe('cryo')
+    await waitFor(async () => expect((await loadSettings()).theme).toBe('cryo'))
+    document.documentElement.dataset.theme = 'dark'
   })
 
   it('imports the tempo fixture and lists it with its length', async () => {

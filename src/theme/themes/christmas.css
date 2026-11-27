@@ -1,0 +1,230 @@
+/* Theme: Sleigh Ride (christmas)
+   Fonts load from src/theme/themes.ts the first time the theme is used.
+   Hook classes are the Tailwind utilities generated from the tokens
+   (theme-card, theme-big, bg-zone-1..5, font-numeric). Proposal: docs/themes/christmas.md */
+
+[data-theme="christmas"] {
+  --bg: #0B1418;
+  --panel: #12231D;
+  --panel-raised: #1A3028;
+  --fg: #FFF8EC;
+  --muted: #B9CBBE;
+  --accent: #F4C95D;
+  --border: #2E4A3E;
+  --in-range: #8CF0A8;
+  --near: #FFA94D;
+  --out: #FF5C5C;
+  --zone-1: #93A0A8;
+  --zone-2: #72BCEE;
+  --zone-3: #82EAAB;
+  --zone-4: #FFF08A;
+  --zone-5: #F0484D;
+  --on-zone: #0B1418;
+
+  --face-numeric: "Fraunces", Georgia, serif;
+  --face-sans: "Figtree", system-ui, sans-serif;
+
+  /* The four bulb colours on the light strand. Decoration only, never state. */
+  --bulb-red: #FF7A7A;
+  --bulb-gold: #FFD66B;
+  --bulb-green: #86E8A0;
+  --bulb-blue: #86CCFF;
+}
+
+/* Backdrop: a clear winter night, a little lighter towards the horizon,
+   with a faint snow drift along the bottom of the screen */
+[data-theme="christmas"] body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 70% 18% at 30% 104%, rgba(255, 255, 255, 0.07), transparent 70%),
+    radial-gradient(ellipse 60% 14% at 85% 106%, rgba(255, 255, 255, 0.06), transparent 70%),
+    linear-gradient(180deg, #0B1418 0%, #0E1B22 60%, #12222A 100%);
+  background-attachment: fixed;
+}
+
+/* Snowfall: two layers of small flakes on a tall sheet behind the content.
+   It moves with transform only, so the browser does not repaint the screen.
+   The sheet is 480 px taller than the screen and slides down exactly one
+   cycle (2 x 240 px tile, 3 x 160 px tile), so the loop has no seam. */
+[data-theme="christmas"] body::before {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: -480px;
+  height: calc(100vh + 480px);
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 30px 40px, rgba(255, 255, 255, 0.55) 1.6px, transparent 2.6px),
+    radial-gradient(circle at 150px 110px, rgba(255, 255, 255, 0.45) 1.4px, transparent 2.4px),
+    radial-gradient(circle at 200px 200px, rgba(255, 255, 255, 0.5) 1.8px, transparent 2.8px),
+    radial-gradient(circle at 90px 20px, rgba(255, 255, 255, 0.28) 1px, transparent 1.8px),
+    radial-gradient(circle at 40px 120px, rgba(255, 255, 255, 0.25) 1px, transparent 1.8px);
+  background-size: 240px 240px, 240px 240px, 240px 240px, 160px 160px, 160px 160px;
+  animation: christmas-snowfall 40s linear infinite;
+}
+/* Screens paint bg-bg on their full-height wrapper, which would hide the snow
+   and the night gradient. The body carries the same colour, so let it show. */
+[data-theme="christmas"] .min-h-screen.bg-bg { background-color: transparent; }
+
+@keyframes christmas-snowfall {
+  from { transform: translateY(0); }
+  to   { transform: translateY(480px); }
+}
+
+/* Cards (.theme-card, the large cards only): deep pine with a frosted rim and a
+   soft warm light from above, as if the string of lights shines onto them.
+   Nothing here clips, so tooltips and glows inside a card can overflow it. */
+[data-theme="christmas"] .theme-card {
+  position: relative;
+  background-image: radial-gradient(ellipse 90% 40% at 50% 0%, rgba(244, 201, 93, 0.06), transparent 70%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 18px 40px -20px rgba(0, 0, 0, 0.7);
+}
+
+/* The light strand hangs from the top edge of every card, just under the snow,
+   like lights under the eaves of a snowy roof: a dark wire on the edge with a
+   bulb about every 38 px in red, gold, green and blue. The bulbs reach 11 px into
+   the card, above the padding, so they never cover text. */
+[data-theme="christmas"] .theme-card::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 28px;
+  right: 28px;
+  height: 16px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse 4px 5.5px at 12.5% 9px, var(--bulb-red) 90%, transparent 100%),
+    radial-gradient(ellipse 4px 5.5px at 37.5% 9px, var(--bulb-gold) 90%, transparent 100%),
+    radial-gradient(ellipse 4px 5.5px at 62.5% 9px, var(--bulb-green) 90%, transparent 100%),
+    radial-gradient(ellipse 4px 5.5px at 87.5% 9px, var(--bulb-blue) 90%, transparent 100%),
+    linear-gradient(#08100C, #08100C);
+  background-size: 152px 16px, 152px 16px, 152px 16px, 152px 16px, 100% 1.5px;
+  background-position: 0 0, 0 0, 0 0, 0 0, 0 3.5px;
+  /* round: the bulb group stretches a little so the strand holds whole groups only,
+     evenly spaced, and no bulb is cut off at the end */
+  background-repeat: round no-repeat, round no-repeat, round no-repeat, round no-repeat, no-repeat;
+  filter:
+    drop-shadow(0 0 3px rgba(255, 220, 140, 0.55))
+    drop-shadow(0 0 10px rgba(255, 220, 140, 0.25));
+  animation: christmas-twinkle 6s ease-in-out infinite;
+}
+
+/* Snow on top of every card: a thin layer along the whole top edge that thins
+   out towards the rounded corners, with three soft drifts on it. The drifts sit
+   in different places on neighbouring cards, so a list of cards does not repeat.
+   The snow ends 1 px inside the card edge, so it never covers text. */
+[data-theme="christmas"] .theme-card::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 10px;
+  right: 10px;
+  height: 8px;
+  pointer-events: none;
+  --snow: radial-gradient(ellipse 50% 100% at 50% 100%, #EEF3F5 72%, transparent 100%);
+  --drifts: 72px 7px, 36px 5px, 112px 8px;
+  --at: 9% 100%, 42% 100%, 78% 100%;
+  background-image: var(--snow), var(--snow), var(--snow), var(--snow);
+  background-size: var(--drifts), 100% 4px;
+  background-position: var(--at), 0 100%;
+  background-repeat: no-repeat;
+  opacity: 0.9;
+}
+[data-theme="christmas"] .theme-card:nth-child(3n+2)::before {
+  --drifts: 124px 8px, 44px 5px, 66px 7px;
+  --at: 20% 100%, 60% 100%, 93% 100%;
+}
+[data-theme="christmas"] .theme-card:nth-child(3n)::before {
+  --drifts: 50px 6px, 98px 7px, 30px 5px;
+  --at: 3% 100%, 50% 100%, 84% 100%;
+}
+
+/* A snow bank along the bottom of the screen, behind all content. It is 18 px
+   high and every screen has at least 24 px of padding below its content. */
+[data-theme="christmas"] body::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 18px;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse 22% 90% at 10% 100%, #E4ECEF 97%, transparent 100%),
+    radial-gradient(ellipse 30% 75% at 42% 100%, #E4ECEF 97%, transparent 100%),
+    radial-gradient(ellipse 18% 100% at 70% 100%, #E4ECEF 97%, transparent 100%),
+    radial-gradient(ellipse 26% 70% at 94% 100%, #E4ECEF 97%, transparent 100%);
+  opacity: 0.85;
+}
+
+/* A Santa hat on the first letter of the app title on the home screen and of
+   the workout title on the ride screen */
+[data-theme="christmas"] [data-part="app-title"],
+[data-theme="christmas"] [data-part="ride-title"] {
+  position: relative;
+}
+[data-theme="christmas"] [data-part="app-title"]::before,
+[data-theme="christmas"] [data-part="ride-title"]::before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: -14px;
+  width: 30px;
+  height: 26px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 34'><path d='M4 26 Q8 9 23 5 Q33 2 36 13 Q31 9 27 12 Q31 18 33 26 Z' fill='%23D9343B'/><path d='M23 5 Q33 2 36 13 Q31 9 27 12 Q25 8 23 5 Z' fill='%23A8252B'/><rect x='1' y='22' width='35' height='8' rx='4' fill='%23F7F4EE'/><circle cx='36' cy='14' r='4' fill='%23F7F4EE'/></svg>") no-repeat center / contain;
+  transform: rotate(-16deg);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4));
+}
+
+/* Warm serif numerals. Fraunces picks a hairline display cut at large sizes;
+   a text cut keeps the thin strokes of 4 and 7 thick enough to read from the saddle. */
+[data-theme="christmas"] .font-numeric {
+  font-variant-numeric: lining-nums tabular-nums;
+  font-optical-sizing: none;
+  font-variation-settings: "opsz" 36;
+}
+
+/* Candlelight on the big numerals only (.theme-big): a warm, wide and faint halo */
+[data-theme="christmas"] .theme-big {
+  text-shadow: 0 0 28px color-mix(in srgb, currentColor 28%, transparent);
+}
+
+/* Zone blocks: solid colour with a snow white top rim and a halo in their own colour */
+[data-theme="christmas"] .bg-zone-1 { box-shadow: inset 0 2px 0 rgba(255,255,255,0.55), 0 0 22px -8px var(--zone-1); }
+[data-theme="christmas"] .bg-zone-2 { box-shadow: inset 0 2px 0 rgba(255,255,255,0.55), 0 0 26px -8px var(--zone-2); }
+[data-theme="christmas"] .bg-zone-3 { box-shadow: inset 0 2px 0 rgba(255,255,255,0.55), 0 0 30px -8px var(--zone-3); }
+[data-theme="christmas"] .bg-zone-4 { box-shadow: inset 0 2px 0 rgba(255,255,255,0.55), 0 0 34px -8px var(--zone-4); }
+[data-theme="christmas"] .bg-zone-5 { box-shadow: inset 0 2px 0 rgba(255,255,255,0.55), 0 0 38px -8px var(--zone-5); }
+[data-theme="christmas"] [class*="bg-zone-"] .theme-big { text-shadow: none; }
+
+[data-theme="christmas"] kbd {
+  font-family: var(--face-sans);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
+/* Buttons (.btn): a thin gold edge on hover, like ribbon. Not applied to .theme-card. */
+[data-theme="christmas"] .btn:not(.theme-card):not(.btn-danger):hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px -3px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+/* Twinkle: the strand brightens and dims a little every 6 s, never off. */
+@keyframes christmas-twinkle {
+  0%, 100% { opacity: 1; }
+  30%      { opacity: 0.72; }
+  55%      { opacity: 0.95; }
+  70%      { opacity: 0.8; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="christmas"] body::before { animation: none; }
+  [data-theme="christmas"] .theme-card::after { animation: none; opacity: 1; }
+  [data-theme="christmas"] .btn { transition: none; }
+}

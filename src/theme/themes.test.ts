@@ -11,10 +11,11 @@ beforeEach(async () => {
 })
 
 describe('theme keys', () => {
-  it('cycles dark, insert-coin, cryo and wraps around', () => {
+  it('cycles dark, insert-coin, cryo, christmas and wraps around', () => {
     expect(nextTheme('dark')).toBe('insert-coin')
     expect(nextTheme('insert-coin')).toBe('cryo')
-    expect(nextTheme('cryo')).toBe('dark')
+    expect(nextTheme('cryo')).toBe('christmas')
+    expect(nextTheme('christmas')).toBe('dark')
   })
 
   it('falls back to dark for an unknown value', () => {
@@ -23,6 +24,7 @@ describe('theme keys', () => {
     expect(normalizeTheme('cryo')).toBe('cryo')
     expect(mergeSettings({ theme: 'neon' } as unknown as Partial<Settings>).theme).toBe('dark')
     expect(mergeSettings({ theme: 'cryo' }).theme).toBe('cryo')
+    expect(normalizeTheme('christmas')).toBe('christmas')
   })
 })
 

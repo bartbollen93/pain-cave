@@ -151,7 +151,7 @@ describe('SettingsScreen theme', () => {
     await open()
     expect(screen.getByRole('heading', { name: 'Look' })).toBeInTheDocument()
     const select = screen.getByLabelText('Theme')
-    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Dark', 'Insert Coin', 'Cryo'])
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Dark', 'Insert Coin', 'Cryo', 'Sleigh Ride'])
     await userEvent.selectOptions(select, 'cryo')
     expect(document.documentElement.dataset.theme).toBe('cryo')
     await waitFor(async () => expect((await loadSettings()).theme).toBe('cryo'))

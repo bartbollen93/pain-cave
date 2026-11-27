@@ -40,6 +40,8 @@ describe('T on the ride screen', () => {
     await user.keyboard('t')
     await waitFor(() => expect(theme()).toBe('cryo'))
     await user.keyboard('t')
+    await waitFor(() => expect(theme()).toBe('christmas'))
+    await user.keyboard('t')
     await waitFor(() => expect(theme()).toBe('dark'))
     await act(async () => {})
     for (const m of methods) expect(m).not.toHaveBeenCalled()

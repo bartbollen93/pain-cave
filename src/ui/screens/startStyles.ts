@@ -11,3 +11,5 @@ export const RIDE = `${BUTTON_PRIMARY} ${SIZE} min-w-24`
 export const CARD = 'theme-card rounded-2xl bg-panel px-5 py-4 min-h-24'
 export const LIST = 'flex flex-col gap-3'
 export const TITLE_ROW = 'flex h-10 items-center justify-between gap-4'
+// The theme dropdown in the header: the same height and corners as the buttons next to it.
+export const THEME_FIELD = 'min-h-10 cursor-pointer rounded-[10px] border border-border bg-panel-raised px-3 text-sm font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
