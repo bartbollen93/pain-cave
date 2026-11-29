@@ -4,6 +4,7 @@ import { ActivityOverview } from '../components/ActivityOverview'
 import { connectTrainer as connectFtms, reconnectTrainer as reconnectFtms } from '../../devices/ftms'
 import { connectHeartRate as connectHrm, reconnectHeartRate as reconnectHrm } from '../../devices/heartRate'
 import { createSimulatedTrainer } from '../../devices/simulated'
+import { createSimulatedHeartRate, SIMULATED_HR_ID } from '../../devices/simulatedHeartRate'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
 import { activeRide, finishRide, type Ride, listRides } from '../../storage/rides'
 import { ThemeSelect } from '../../theme/ThemeSelect'
@@ -54,6 +55,11 @@ type Props = {
 
 const simulated: ConnectTrainer = async () => createSimulatedTrainer()
 
+// The simulated heart rate comes and goes with the simulated trainer and is never remembered.
+function isSimulatedHr(device: HeartRateDevice | null): device is HeartRateDevice {
+  return device?.id === SIMULATED_HR_ID
+}
+
 function message(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback
 }
@@ -76,6 +82,8 @@ function DeviceCard(props: {
   onConnect: () => void
   error: string | null
   extra?: ReactNode
+  // Keeps Connect next to Disconnect, so a real device can take over from a simulated one in one click.
+  replaceable?: boolean
 }) {
   const connected = props.device !== null && props.state === 'connected'
   const status = props.disconnecting
@@ -94,9 +102,16 @@ function DeviceCard(props: {
           </div>
         </div>
         {connected || props.disconnecting ? (
-          <button type="button" className={SECONDARY} disabled={props.disconnecting || props.locked} onClick={props.onDisconnect}>
-            Disconnect
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={SECONDARY} disabled={props.disconnecting || props.locked} onClick={props.onDisconnect}>
+              Disconnect
+            </button>
+            {props.replaceable && !props.disconnecting ? (
+              <button type="button" className={PRIMARY} disabled={!props.canConnect || props.locked} onClick={props.onConnect}>
+                Connect
+              </button>
+            ) : null}
+          </div>
         ) : (
           <div className="flex flex-wrap gap-2">
             {props.extra}
@@ -179,6 +194,11 @@ export function StartScreen({
   useEffect(() => {
     owned.current = { trainer: trainer?.device ?? null, hr }
   }, [trainer, hr])
+  // Read when a connection settles, after the render that started it.
+  const hrNow = useRef<{ state: ConnectionState; connecting: boolean }>({ state: 'disconnected', connecting: false })
+  useEffect(() => {
+    hrNow.current = { state: hrState, connecting: connecting.hr }
+  }, [hrState, connecting.hr])
   const handedOff = useRef(false)
   useEffect(() => () => {
     if (handedOff.current) return
@@ -197,6 +217,31 @@ export function StartScreen({
         setSettings(next)
       })
       .catch((e: unknown) => console.warn('Could not remember the device', e))
+  }
+
+  // Lets the current heart rate go unless it is the same strap: that one shares its GATT server with the new link.
+  const replaceHr = useCallback((device: HeartRateDevice) => {
+    const current = owned.current.hr
+    if (current && current !== device && (current.id !== device.id || isSimulatedHr(current))) current.disconnect().catch(() => {})
+    owned.current.hr = device
+    setHr(device)
+  }, [])
+
+  function dropSimulatedHr() {
+    const current = owned.current.hr
+    if (!isSimulatedHr(current)) return
+    current.disconnect().catch(() => {})
+    owned.current.hr = null
+    setHr(h => (h === current ? null : h))
+  }
+
+  // A connected or connecting real strap wins; otherwise the simulated trainer brings its own heart rate.
+  function startSimulatedHr(device: TrainerDevice) {
+    const current = owned.current.hr
+    if (hrNow.current.connecting) return
+    if (current && !isSimulatedHr(current) && hrNow.current.state === 'connected') return
+    const s = settings ?? DEFAULT_SETTINGS
+    replaceHr(createSimulatedHeartRate({ trainer: device, maxHr: s.maxHr, ftp: s.ftp }))
   }
 
   const reloadWorkouts = useCallback(async () => {
@@ -253,8 +298,8 @@ export function StartScreen({
     }
     // The Connect buttons stay disabled while an attempt runs, so no other device can be connected meanwhile.
     attempt('trainer', settings.devices.trainerId, reconnectTrainer, device => setTrainer({ device, connect: connectTrainer, remember: true }))
-    attempt('hr', settings.devices.hrId, reconnectHeartRate, device => setHr(device))
-  }, [autoReconnect, settings, reconnectTrainer, reconnectHeartRate, connectTrainer])
+    attempt('hr', settings.devices.hrId, reconnectHeartRate, replaceHr)
+  }, [autoReconnect, settings, reconnectTrainer, reconnectHeartRate, connectTrainer, replaceHr])
 
   // Runs straight from the click: Chrome only opens Bluetooth inside a user gesture.
   function onConnectTrainer(connect: ConnectTrainer, rememberId: boolean) {
@@ -266,6 +311,8 @@ export function StartScreen({
         if (trainer && trainer.device.id !== device.id) trainer.device.disconnect().catch(() => {})
         setTrainer({ device, connect, remember: rememberId })
         if (rememberId) remember({ trainerId: device.id })
+        if (connect === simulated) startSimulatedHr(device)
+        else dropSimulatedHr()
       })
       .catch((e: unknown) => {
         if (!cancelled(e)) setDeviceError(x => ({ ...x, trainer: message(e, 'Could not connect the trainer') }))
@@ -278,8 +325,7 @@ export function StartScreen({
     setDeviceError(e => ({ ...e, hr: null }))
     connectHeartRate(settings?.devices.hrId)
       .then(device => {
-        if (hr && hr.id !== device.id) hr.disconnect().catch(() => {})
-        setHr(device)
+        replaceHr(device)
         remember({ hrId: device.id })
       })
       .catch((e: unknown) => {
@@ -298,8 +344,10 @@ export function StartScreen({
       .disconnect()
       .catch((e: unknown) => console.warn('Could not disconnect cleanly', e))
       .finally(() => {
-        if (which === 'trainer') setTrainer(t => (t?.device === device ? null : t))
-        else setHr(h => (h === device ? null : h))
+        if (which === 'trainer') {
+          setTrainer(t => (t?.device === device ? null : t))
+          dropSimulatedHr()
+        } else setHr(h => (h === device ? null : h))
         setDisconnecting(d => ({ ...d, [which]: false }))
       })
   }
@@ -466,6 +514,7 @@ export function StartScreen({
               canConnect={hasBluetooth}
               onConnect={onConnectHr}
               error={deviceError.hr}
+              replaceable={isSimulatedHr(hr)}
             />
           </div>
           {/* Shifters (Zwift Click) get a card here once the spike ride shows they work. */}
