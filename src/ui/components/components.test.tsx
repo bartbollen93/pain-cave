@@ -261,6 +261,13 @@ describe('block progress bar', () => {
     expect(screen.getByRole('progressbar', { name: 'Block progress' })).toHaveAttribute('aria-valuenow', '58')
     expect(screen.getByText('Block left 2:05')).toBeInTheDocument()
   })
+  it('lists the next two blocks on GearCard in a free block of a workout', () => {
+    const next = { block: { kind: 'steady', durationSec: 60, power: 1.12 }, targetW: 265, endW: null } as const
+    render(<GearCard gear={GEARS[11]} total={24} session={{ ...sv({ kind: 'free', durationSec: 300 }, 125_000), upcoming: [next, next, next] }} />)
+    expect(within(screen.getByRole('list', { name: 'Up next' })).getAllByText('1 min @ 265 W')).toHaveLength(2)
+    expect(screen.getByText('+1 more')).toBeInTheDocument()
+    expect(screen.getByText('Block left 2:05')).toBeInTheDocument()
+  })
   it('is absent on GearCard in a pure free ride', () => {
     render(<GearCard gear={GEARS[11]} total={24} />)
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()

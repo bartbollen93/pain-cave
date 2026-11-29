@@ -2,6 +2,7 @@ import type { Gear } from '../../gears/gears'
 import type { Adjustment } from '../../ride/controller'
 import type { SessionView } from '../../engine/session'
 import { BlockProgress } from './BlockProgress'
+import { UpNextList } from './UpNextList'
 import { clockText } from './profileBars'
 import { useAdjustFeedback } from './useAdjustFeedback'
 import { LABEL } from './zoneClasses'
@@ -48,6 +49,7 @@ export function GearCard({ gear, total, session, adjust = null, testAvgW }: Prop
         <div className="flex flex-col gap-2">
           <BlockProgress block={session.block} blockLeftMs={session.blockLeftMs} />
           <span className="text-[15px] text-muted">Block left {clockText(Math.ceil(session.blockLeftMs / 1000))}</span>
+          <UpNextList upcoming={session.upcoming} max={2} />
         </div>
       ) : null}
     </div>
