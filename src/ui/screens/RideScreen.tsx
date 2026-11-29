@@ -228,7 +228,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
                 {clock(Math.ceil(view.blockLeftMs / 1000))}
               </span>
               <BlockProgress block={view.block} blockLeftMs={view.blockLeftMs} />
-              <UpNextList upcoming={view.upcoming} max={4} />
+              <UpNextList upcoming={view.upcoming} max={3} />
             </div>
           )}
           <div className="grid grid-cols-2 gap-5">
