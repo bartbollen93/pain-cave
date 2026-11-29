@@ -440,14 +440,6 @@ describe('StartScreen device cards: disconnect and icons', () => {
     expect(await within(card('Heart rate')).findByRole('button', { name: 'Connect' })).toBeInTheDocument()
   })
 
-  it('disconnects the simulated trainer and disables Ride', async () => {
-    const { user } = setup()
-    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
-    await user.click(await within(card('Smart trainer')).findByRole('button', { name: 'Disconnect' }))
-    expect(await within(card('Smart trainer')).findByRole('button', { name: 'Connect' })).toBeInTheDocument()
-    for (const b of rideButtons()) expect(b).toBeDisabled()
-  })
-
   it('returns to Connect when disconnect rejects, without an unhandled rejection', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const unhandled = vi.fn()
@@ -571,72 +563,76 @@ describe('StartScreen reconnect after a page load', () => {
   })
 })
 
-describe('StartScreen simulated heart rate', () => {
+describe('StartScreen simulated devices', () => {
   const card = (title: string) => screen.getByRole('group', { name: title })
+  const toggle = () => screen.getByRole('switch', { name: 'Simulated devices' })
 
-  it('connects a simulated heart rate with the simulated trainer, hands it to the ride and never remembers it', async () => {
+  it('has a switch in the header instead of a Use simulated trainer button', async () => {
+    setup()
+    expect(await screen.findByRole('switch', { name: 'Simulated devices' })).not.toBeChecked()
+    expect(screen.queryByRole('button', { name: 'Use simulated trainer' })).toBeNull()
+  })
+
+  it('connects both simulated devices, greys the cards out and hands both to the ride', async () => {
     const { user, props } = setup()
-    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
+    await user.click(await screen.findByRole('switch', { name: 'Simulated devices' }))
+    expect(toggle()).toBeChecked()
+    expect(await within(card('Smart trainer')).findByText('Simulated trainer, connected')).toBeInTheDocument()
     expect(await within(card('Heart rate')).findByText('Simulated heart rate, connected')).toBeInTheDocument()
+    for (const title of ['Smart trainer', 'Heart rate']) {
+      expect(card(title)).toHaveAttribute('data-simulated')
+      expect(within(card(title)).queryAllByRole('button')).toHaveLength(0)
+    }
     await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
-    expect(props.onRide).toHaveBeenCalledWith(
-      null,
-      undefined,
-      expect.objectContaining({ hr: expect.objectContaining({ id: 'simulated-hr' }) }),
-    )
-    expect((await loadSettings()).devices.hrId).toBeUndefined()
+    expect(props.onRide).toHaveBeenCalledWith(null, undefined, expect.objectContaining({
+      trainer: expect.objectContaining({ name: 'Simulated trainer' }),
+      hr: expect.objectContaining({ id: 'simulated-hr' }),
+    }))
+    const s = await loadSettings()
+    expect(s.simulateDevices).toBe(true)
+    expect(s.devices.trainerId).toBeUndefined()
+    expect(s.devices.hrId).toBeUndefined()
+    expect(props.connectTrainer).not.toHaveBeenCalled()
     expect(props.connectHeartRate).not.toHaveBeenCalled()
   })
 
-  it('keeps a connected real strap when the simulated trainer connects', async () => {
-    const { user } = setup()
+  it('lets connected real devices go when switched on', async () => {
+    const trainer = fakeTrainer()
+    const strap = fakeHr()
+    const { user } = setup({ connectTrainer: vi.fn(async () => trainer), connectHeartRate: vi.fn(async () => strap) })
+    await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Connect' }))
+    await within(card('Smart trainer')).findByText('Zwift Hub One, connected')
     await user.click(within(card('Heart rate')).getByRole('button', { name: 'Connect' }))
-    expect(await within(card('Heart rate')).findByText('Polar H10, connected')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
-    await within(card('Smart trainer')).findByText('Simulated trainer, connected')
-    expect(within(card('Heart rate')).getByText('Polar H10, connected')).toBeInTheDocument()
+    await within(card('Heart rate')).findByText('Polar H10, connected')
+    await user.click(toggle())
+    expect(await within(card('Smart trainer')).findByText('Simulated trainer, connected')).toBeInTheDocument()
+    expect(await within(card('Heart rate')).findByText('Simulated heart rate, connected')).toBeInTheDocument()
+    expect(trainer.disconnect).toHaveBeenCalled()
+    expect(strap.disconnect).toHaveBeenCalled()
   })
 
-  it('replaces the simulated heart rate with a real strap and remembers only the strap', async () => {
+  it('disconnects the simulated devices when switched off and offers Connect again', async () => {
     const { user } = setup()
-    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
+    await user.click(await screen.findByRole('switch', { name: 'Simulated devices' }))
     await within(card('Heart rate')).findByText('Simulated heart rate, connected')
-    // The simulated heart rate keeps Connect next to Disconnect, so a strap can take over in one click.
-    await user.click(within(card('Heart rate')).getByRole('button', { name: 'Connect' }))
-    expect(await within(card('Heart rate')).findByText('Polar H10, connected')).toBeInTheDocument()
-    await waitFor(async () => expect((await loadSettings()).devices.hrId).toBe('hr-1'))
-  })
-
-  it('drops the simulated heart rate when the simulated trainer disconnects', async () => {
-    const { user } = setup()
-    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
-    await within(card('Heart rate')).findByText('Simulated heart rate, connected')
-    await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Disconnect' }))
+    await user.click(toggle())
+    expect(toggle()).not.toBeChecked()
     expect(await within(card('Smart trainer')).findByRole('button', { name: 'Connect' })).toBeInTheDocument()
-    expect(await within(card('Heart rate')).findByText('Not connected, optional')).toBeInTheDocument()
-  })
-
-  it('drops the simulated heart rate when a real trainer replaces the simulated one', async () => {
-    const { user } = setup()
-    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
-    await within(card('Heart rate')).findByText('Simulated heart rate, connected')
-    await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Disconnect' }))
-    await user.click(await within(card('Smart trainer')).findByRole('button', { name: 'Connect' }))
-    expect(await within(card('Smart trainer')).findByText('Zwift Hub One, connected')).toBeInTheDocument()
     expect(within(card('Heart rate')).getByText('Not connected, optional')).toBeInTheDocument()
+    expect(card('Smart trainer')).not.toHaveAttribute('data-simulated')
+    for (const b of screen.getAllByRole('button', { name: /^Ride / })) expect(b).toBeDisabled()
+    await waitFor(async () => expect((await loadSettings()).simulateDevices).toBe(false))
   })
 
-  it('swaps in a remembered strap that reconnects after the simulated heart rate started', async () => {
-    await saveSettings(mergeSettings({ devices: { hrId: 'hr-1' } }))
-    let answer: (d: HeartRateDevice | null) => void = () => {}
-    const reconnectHeartRate = vi.fn(() => new Promise<HeartRateDevice | null>((r) => { answer = r }))
-    const { user } = setup({ autoReconnect: true, reconnectHeartRate })
-    await vi.waitFor(() => expect(reconnectHeartRate).toHaveBeenCalled())
-    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
-    await within(card('Smart trainer')).findByText('Simulated trainer, connected')
-    // A strap was already on its way, so no simulated heart rate starts.
-    expect(within(card('Heart rate')).queryByText('Simulated heart rate, connected')).toBeNull()
-    await act(async () => answer(fakeHr()))
-    expect(await within(card('Heart rate')).findByText('Polar H10, connected')).toBeInTheDocument()
+  it('comes back on after a reload without reconnecting remembered devices', async () => {
+    await saveSettings(mergeSettings({ simulateDevices: true, devices: { trainerId: 'trainer-1', hrId: 'hr-1' } }))
+    const reconnectTrainer = vi.fn(async () => fakeTrainer())
+    const reconnectHeartRate = vi.fn(async () => fakeHr())
+    setup({ autoReconnect: true, reconnectTrainer, reconnectHeartRate })
+    expect(await within(card('Smart trainer')).findByText('Simulated trainer, connected')).toBeInTheDocument()
+    expect(await within(card('Heart rate')).findByText('Simulated heart rate, connected')).toBeInTheDocument()
+    expect(toggle()).toBeChecked()
+    expect(reconnectTrainer).not.toHaveBeenCalled()
+    expect(reconnectHeartRate).not.toHaveBeenCalled()
   })
 })

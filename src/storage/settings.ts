@@ -19,6 +19,8 @@ export type Settings = {
   name: string; welcomed: boolean
   // Every FTP change, oldest first, at most one per day.
   ftpHistory: FtpEntry[]
+  // The simulated trainer and heart rate stand in for real devices (development builds only).
+  simulateDevices: boolean
 }
 
 export function cdaForBike(bike: BikeType): Record<Position, number | null> {
@@ -63,6 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   name: '',
   welcomed: false,
   ftpHistory: [],
+  simulateDevices: false,
 }
 
 export function mergeSettings(saved: Partial<Settings> | undefined): Settings {

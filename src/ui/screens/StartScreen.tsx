@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { DANGER, GHOST, LABEL, LIST_CARD, LIST_ROW, PRIMARY, RIDE, SECONDARY, THEME_FIELD, TITLE_ROW } from './startStyles'
 import { ActivityOverview } from '../components/ActivityOverview'
 import { connectTrainer as connectFtms, reconnectTrainer as reconnectFtms } from '../../devices/ftms'
@@ -60,6 +60,24 @@ function isSimulatedHr(device: HeartRateDevice | null): device is HeartRateDevic
   return device?.id === SIMULATED_HR_ID
 }
 
+// Only development builds offer simulated devices, so a flag saved there never takes over a real ride.
+function simulating(s: Settings): boolean {
+  return import.meta.env.DEV && s.simulateDevices
+}
+
+function SimulateSwitch({ on, disabled, onChange }: { on: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2.5 text-[15px] text-muted hover:text-fg has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+      <input type="checkbox" role="switch" className="peer sr-only" checked={on} disabled={disabled} onChange={e => onChange(e.target.checked)} />
+      <span aria-hidden="true"
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors motion-reduce:transition-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${on ? 'bg-accent' : 'bg-border'}`}>
+        <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-fg transition-transform motion-reduce:transition-none ${on ? 'translate-x-5' : ''}`} />
+      </span>
+      Simulated devices
+    </label>
+  )
+}
+
 function message(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback
 }
@@ -81,9 +99,8 @@ function DeviceCard(props: {
   canConnect: boolean
   onConnect: () => void
   error: string | null
-  extra?: ReactNode
-  // Keeps Connect next to Disconnect, so a real device can take over from a simulated one in one click.
-  replaceable?: boolean
+  // Stands in for the real device while simulated devices are on: greyed out, without buttons.
+  simulated?: boolean
 }) {
   const connected = props.device !== null && props.state === 'connected'
   const status = props.disconnecting
@@ -92,7 +109,8 @@ function DeviceCard(props: {
     ? `${props.device?.name}, connected`
     : props.state === 'connecting' ? 'Connecting' : props.idle
   return (
-    <div role="group" aria-label={props.title} className="flex min-h-24 flex-col justify-center gap-3 px-5 py-4">
+    <div role="group" aria-label={props.title} data-simulated={props.simulated || undefined}
+      className={`flex min-h-24 flex-col justify-center gap-3 px-5 py-4${props.simulated ? ' opacity-50' : ''}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex items-center gap-3">
           <DeviceIcon kind={props.icon} connected={connected} />
@@ -101,20 +119,12 @@ function DeviceCard(props: {
             <span className="text-sm text-muted">{status}</span>
           </div>
         </div>
-        {connected || props.disconnecting ? (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={SECONDARY} disabled={props.disconnecting || props.locked} onClick={props.onDisconnect}>
-              Disconnect
-            </button>
-            {props.replaceable && !props.disconnecting ? (
-              <button type="button" className={PRIMARY} disabled={!props.canConnect || props.locked} onClick={props.onConnect}>
-                Connect
-              </button>
-            ) : null}
-          </div>
+        {props.simulated ? null : connected || props.disconnecting ? (
+          <button type="button" className={SECONDARY} disabled={props.disconnecting || props.locked} onClick={props.onDisconnect}>
+            Disconnect
+          </button>
         ) : (
           <div className="flex flex-wrap gap-2">
-            {props.extra}
             <button type="button" className={PRIMARY} disabled={!props.canConnect || props.locked || props.state === 'connecting'} onClick={props.onConnect}>
               Connect
             </button>
@@ -194,11 +204,6 @@ export function StartScreen({
   useEffect(() => {
     owned.current = { trainer: trainer?.device ?? null, hr }
   }, [trainer, hr])
-  // Read when a connection settles, after the render that started it.
-  const hrNow = useRef<{ state: ConnectionState; connecting: boolean }>({ state: 'disconnected', connecting: false })
-  useEffect(() => {
-    hrNow.current = { state: hrState, connecting: connecting.hr }
-  }, [hrState, connecting.hr])
   const handedOff = useRef(false)
   useEffect(() => () => {
     if (handedOff.current) return
@@ -208,16 +213,17 @@ export function StartScreen({
 
   // Saves run one after the other, so the trainer and heart rate ids never overwrite each other.
   const saving = useRef<Promise<void>>(Promise.resolve())
-  const remember = (patch: Settings['devices']) => {
+  const saveSettingsPatch = (patch: (s: Settings) => Partial<Settings>) => {
     saving.current = saving.current
       .then(async () => {
         const s = await loadSettings()
-        const next = { ...s, devices: { ...s.devices, ...patch } }
+        const next = { ...s, ...patch(s) }
         await saveSettings(next)
         setSettings(next)
       })
-      .catch((e: unknown) => console.warn('Could not remember the device', e))
+      .catch((e: unknown) => console.warn('Could not save the settings', e))
   }
+  const remember = (patch: Settings['devices']) => saveSettingsPatch(s => ({ devices: { ...s.devices, ...patch } }))
 
   // Lets the current heart rate go unless it is the same strap: that one shares its GATT server with the new link.
   const replaceHr = useCallback((device: HeartRateDevice) => {
@@ -227,21 +233,33 @@ export function StartScreen({
     setHr(device)
   }, [])
 
-  function dropSimulatedHr() {
-    const current = owned.current.hr
-    if (!isSimulatedHr(current)) return
-    current.disconnect().catch(() => {})
-    owned.current.hr = null
-    setHr(h => (h === current ? null : h))
+  // Simulated devices replace whatever is connected: real devices are let go, not forgotten.
+  function startSimulation(s: Settings) {
+    const { trainer: oldTrainer, hr: oldHr } = owned.current
+    oldTrainer?.disconnect().catch(() => {})
+    oldHr?.disconnect().catch(() => {})
+    const device = createSimulatedTrainer()
+    const simHr = createSimulatedHeartRate({ trainer: device, maxHr: s.maxHr, ftp: s.ftp })
+    owned.current = { trainer: device, hr: simHr }
+    setTrainer({ device, connect: simulated, remember: false })
+    setHr(simHr)
+    setDeviceError({ trainer: null, hr: null })
   }
 
-  // A connected or connecting real strap wins; otherwise the simulated trainer brings its own heart rate.
-  function startSimulatedHr(device: TrainerDevice) {
-    const current = owned.current.hr
-    if (hrNow.current.connecting) return
-    if (current && !isSimulatedHr(current) && hrNow.current.state === 'connected') return
-    const s = settings ?? DEFAULT_SETTINGS
-    replaceHr(createSimulatedHeartRate({ trainer: device, maxHr: s.maxHr, ftp: s.ftp }))
+  function stopSimulation() {
+    const { trainer: simTrainer, hr: simHr } = owned.current
+    simTrainer?.disconnect().catch(() => {})
+    simHr?.disconnect().catch(() => {})
+    owned.current = { trainer: null, hr: null }
+    setTrainer(null)
+    setHr(null)
+  }
+
+  function onSimulate(on: boolean) {
+    setSettings(s => (s ? { ...s, simulateDevices: on } : s))
+    saveSettingsPatch(() => ({ simulateDevices: on }))
+    if (on) startSimulation(settings ?? DEFAULT_SETTINGS)
+    else stopSimulation()
   }
 
   const reloadWorkouts = useCallback(async () => {
@@ -254,6 +272,8 @@ export function StartScreen({
     void Promise.all([loadSettings(), listWorkouts(), activeRide()]).then(([s, all, ride]) => {
       if (!live) return
       setSettings(s)
+      // Simulated devices left on stay on, on every visit to this screen and after a reload.
+      if (simulating(s)) startSimulation(s)
       setWorkouts(withBuiltins(all))
       setResumable(ride)
     })
@@ -276,6 +296,7 @@ export function StartScreen({
   useEffect(() => {
     if (!autoReconnect || !settings || autoTried.current) return
     autoTried.current = true
+    if (simulating(settings)) return
     const attempt = <T extends { disconnect(): Promise<void> }>(
       which: 'trainer' | 'hr', id: string | undefined, reconnect: Reconnect<T>, use: (device: T) => void,
     ) => {
@@ -311,8 +332,6 @@ export function StartScreen({
         if (trainer && trainer.device.id !== device.id) trainer.device.disconnect().catch(() => {})
         setTrainer({ device, connect, remember: rememberId })
         if (rememberId) remember({ trainerId: device.id })
-        if (connect === simulated) startSimulatedHr(device)
-        else dropSimulatedHr()
       })
       .catch((e: unknown) => {
         if (!cancelled(e)) setDeviceError(x => ({ ...x, trainer: message(e, 'Could not connect the trainer') }))
@@ -346,7 +365,6 @@ export function StartScreen({
       .finally(() => {
         if (which === 'trainer') {
           setTrainer(t => (t?.device === device ? null : t))
-          dropSimulatedHr()
         } else setHr(h => (h === device ? null : h))
         setDisconnecting(d => ({ ...d, [which]: false }))
       })
@@ -410,6 +428,7 @@ export function StartScreen({
   }
 
   const rideDisabled = !trainerReady || starting || disconnecting.trainer
+  const simOn = settings !== null && simulating(settings)
 
   return (
     <main className="flex min-h-screen flex-col gap-8 bg-bg px-6 py-10 text-fg lg:px-14">
@@ -435,6 +454,9 @@ export function StartScreen({
             <span>
               FTP <strong className="text-fg">{settings.ftp} W</strong>
             </span>
+          ) : null}
+          {import.meta.env.DEV ? (
+            <SimulateSwitch on={simOn} disabled={!settings || starting} onChange={onSimulate} />
           ) : null}
           <ThemeSelect className={THEME_FIELD} />
           <button type="button" className={SECONDARY} onClick={onSettings}>
@@ -494,13 +516,7 @@ export function StartScreen({
               canConnect={hasBluetooth}
               onConnect={() => onConnectTrainer(connectTrainer, true)}
               error={deviceError.trainer}
-              extra={
-                import.meta.env.DEV ? (
-                  <button type="button" className={SECONDARY} disabled={connecting.trainer} onClick={() => onConnectTrainer(simulated, false)}>
-                    Use simulated trainer
-                  </button>
-                ) : null
-              }
+              simulated={simOn}
             />
             <DeviceCard
               title="Heart rate"
@@ -514,7 +530,7 @@ export function StartScreen({
               canConnect={hasBluetooth}
               onConnect={onConnectHr}
               error={deviceError.hr}
-              replaceable={isSimulatedHr(hr)}
+              simulated={simOn}
             />
           </div>
           {/* Shifters (Zwift Click) get a card here once the spike ride shows they work. */}
