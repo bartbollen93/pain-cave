@@ -570,3 +570,73 @@ describe('StartScreen reconnect after a page load', () => {
     expect(late.disconnect).toHaveBeenCalled()
   })
 })
+
+describe('StartScreen simulated heart rate', () => {
+  const card = (title: string) => screen.getByRole('group', { name: title })
+
+  it('connects a simulated heart rate with the simulated trainer, hands it to the ride and never remembers it', async () => {
+    const { user, props } = setup()
+    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
+    expect(await within(card('Heart rate')).findByText('Simulated heart rate, connected')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
+    expect(props.onRide).toHaveBeenCalledWith(
+      null,
+      undefined,
+      expect.objectContaining({ hr: expect.objectContaining({ id: 'simulated-hr' }) }),
+    )
+    expect((await loadSettings()).devices.hrId).toBeUndefined()
+    expect(props.connectHeartRate).not.toHaveBeenCalled()
+  })
+
+  it('keeps a connected real strap when the simulated trainer connects', async () => {
+    const { user } = setup()
+    await user.click(within(card('Heart rate')).getByRole('button', { name: 'Connect' }))
+    expect(await within(card('Heart rate')).findByText('Polar H10, connected')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
+    await within(card('Smart trainer')).findByText('Simulated trainer, connected')
+    expect(within(card('Heart rate')).getByText('Polar H10, connected')).toBeInTheDocument()
+  })
+
+  it('replaces the simulated heart rate with a real strap and remembers only the strap', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
+    await within(card('Heart rate')).findByText('Simulated heart rate, connected')
+    // The simulated heart rate keeps Connect next to Disconnect, so a strap can take over in one click.
+    await user.click(within(card('Heart rate')).getByRole('button', { name: 'Connect' }))
+    expect(await within(card('Heart rate')).findByText('Polar H10, connected')).toBeInTheDocument()
+    await waitFor(async () => expect((await loadSettings()).devices.hrId).toBe('hr-1'))
+  })
+
+  it('drops the simulated heart rate when the simulated trainer disconnects', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
+    await within(card('Heart rate')).findByText('Simulated heart rate, connected')
+    await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Disconnect' }))
+    expect(await within(card('Smart trainer')).findByRole('button', { name: 'Connect' })).toBeInTheDocument()
+    expect(await within(card('Heart rate')).findByText('Not connected, optional')).toBeInTheDocument()
+  })
+
+  it('drops the simulated heart rate when a real trainer replaces the simulated one', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
+    await within(card('Heart rate')).findByText('Simulated heart rate, connected')
+    await user.click(within(card('Smart trainer')).getByRole('button', { name: 'Disconnect' }))
+    await user.click(await within(card('Smart trainer')).findByRole('button', { name: 'Connect' }))
+    expect(await within(card('Smart trainer')).findByText('Zwift Hub One, connected')).toBeInTheDocument()
+    expect(within(card('Heart rate')).getByText('Not connected, optional')).toBeInTheDocument()
+  })
+
+  it('swaps in a remembered strap that reconnects after the simulated heart rate started', async () => {
+    await saveSettings(mergeSettings({ devices: { hrId: 'hr-1' } }))
+    let answer: (d: HeartRateDevice | null) => void = () => {}
+    const reconnectHeartRate = vi.fn(() => new Promise<HeartRateDevice | null>((r) => { answer = r }))
+    const { user } = setup({ autoReconnect: true, reconnectHeartRate })
+    await vi.waitFor(() => expect(reconnectHeartRate).toHaveBeenCalled())
+    await user.click(screen.getByRole('button', { name: 'Use simulated trainer' }))
+    await within(card('Smart trainer')).findByText('Simulated trainer, connected')
+    // A strap was already on its way, so no simulated heart rate starts.
+    expect(within(card('Heart rate')).queryByText('Simulated heart rate, connected')).toBeNull()
+    await act(async () => answer(fakeHr()))
+    expect(await within(card('Heart rate')).findByText('Polar H10, connected')).toBeInTheDocument()
+  })
+})
