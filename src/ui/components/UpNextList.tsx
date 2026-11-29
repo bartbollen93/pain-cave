@@ -18,7 +18,7 @@ export function UpNextList({ upcoming, max }: Props) {
         {upcoming.slice(0, max).map((item, i) => {
           const zone = upNextZone(item.block)
           return (
-            <li key={i} className="flex items-center gap-3 font-numeric text-[22px] font-semibold leading-7">
+            <li key={i} className="flex items-center gap-3 font-numeric text-[22px] font-semibold leading-[26px]">
               <span aria-hidden="true" data-part="zone-strip"
                 className={`h-6 w-2 shrink-0 rounded-full ${zone === null ? 'border border-border' : ZONE_BG[zone]}`} />
               {upNextLabel(item)}
