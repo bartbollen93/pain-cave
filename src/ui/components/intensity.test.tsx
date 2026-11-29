@@ -10,7 +10,7 @@ import { ShortcutBar } from './ShortcutBar'
 
 const session = {
   blockIndex: 0, block: { kind: 'steady', durationSec: 60, power: 1 }, blockLeftMs: 30_000, elapsedMs: 0,
-  targetW: 140, next: null, warning: null, finished: false,
+  targetW: 140, next: null, upcoming: [], warning: null, finished: false,
 } as const satisfies SessionView
 
 const base: RideSnapshot = {

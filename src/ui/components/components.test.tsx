@@ -44,7 +44,7 @@ describe('PowerPanel', () => {
       warning: { secondsLeft: 2, label: 'Easy 139 W in 2' }, finished: false,
     } as const
     const { container } = render(
-      <PowerPanel snapshot={{ ...base, session: { ...session } }} settings={DEFAULT_SETTINGS} />,
+      <PowerPanel snapshot={{ ...base, session: { ...session, upcoming: [] } }} settings={DEFAULT_SETTINGS} />,
     )
     const section = container.querySelector('section') as HTMLElement
     expect(section).toHaveClass('pulse')
@@ -58,9 +58,12 @@ describe('PowerPanel', () => {
       ...base,
       lastBlock,
       session: {
-        blockIndex: 1, block: { kind: 'steady', durationSec: 240, power: 0.6 }, blockLeftMs: leftMs, elapsedMs: 0,
-        targetW: 140, next: null, warning: null, finished: false,
-      } as const,
+        ...({
+          blockIndex: 1, block: { kind: 'steady', durationSec: 240, power: 0.6 }, blockLeftMs: leftMs, elapsedMs: 0,
+          targetW: 140, next: null, warning: null, finished: false,
+        } as const),
+        upcoming: [],
+      },
     })
     const { rerender, container } = render(<PowerPanel snapshot={at(235_000)} settings={DEFAULT_SETTINGS} />)
     expect(container.querySelector('[data-part="last-interval"]')).toHaveTextContent(
@@ -76,7 +79,7 @@ describe('PowerPanel', () => {
       targetW: 192, next: null, warning: null, finished: false,
     } as const
     const { container } = render(
-      <PowerPanel snapshot={{ ...base, session: { ...session } }} settings={DEFAULT_SETTINGS} />,
+      <PowerPanel snapshot={{ ...base, session: { ...session, upcoming: [] } }} settings={DEFAULT_SETTINGS} />,
     )
     expect(container).toHaveTextContent('Target 192 W')
     expect(container).toHaveTextContent('Session avg 176 W')
@@ -236,7 +239,7 @@ describe('block hover label', () => {
 
 describe('block progress bar', () => {
   const sv = (block: SessionView['block'], blockLeftMs: number): SessionView => ({
-    blockIndex: 0, block, blockLeftMs, elapsedMs: 0, targetW: null, next: null, warning: null, finished: false,
+    blockIndex: 0, block, blockLeftMs, elapsedMs: 0, targetW: null, next: null, upcoming: [], warning: null, finished: false,
   })
   const steady = { kind: 'steady', durationSec: 100, power: 0.8 } as const
   it('fills with the block progress in the zone colour', () => {

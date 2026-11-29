@@ -153,6 +153,24 @@ describe('session engine', () => {
     expect(v.next?.targetW).toBe(139)
   })
 
+  it('lists every block after the current one with its target', () => {
+    const v = view(fresh(), 900 * S)
+    expect(v.upcoming).toHaveLength(6)
+    expect(v.upcoming[0]).toEqual({ block: workout.blocks[2], targetW: 139, endW: null })
+    expect(v.upcoming[1].targetW).toBe(191)
+    expect(v.upcoming[5]).toMatchObject({ targetW: 142, endW: 106 })
+  })
+
+  it('applies the session step to the upcoming targets', () => {
+    const v = view(adjustSession(fresh(), 10), 900 * S)
+    expect(v.upcoming[0].targetW).toBe(153)
+  })
+
+  it('has no upcoming blocks in the last block or when finished', () => {
+    expect(view(fresh(), (3660 - 2) * S).upcoming).toEqual([])
+    expect(view(fresh(), 3660 * S).upcoming).toEqual([])
+  })
+
   it('finishes at totalSec', () => {
     const v = view(fresh(), 3660 * S)
     expect(v.finished).toBe(true)
