@@ -166,6 +166,18 @@ describe('session engine', () => {
     expect(v.upcoming[0].targetW).toBe(153)
   })
 
+  it('shows a block change only in the row of that block', () => {
+    let s = skip(fresh(), 900 * S, 1) // block 2
+    s = adjustBlock(s, 900 * S, 20)
+    s = skip(s, 900 * S, -1) // back to block 1
+    const before = view(s, 900 * S)
+    expect(before.blockIndex).toBe(1)
+    expect(before.upcoming[0].targetW).toBe(159)
+    expect(before.upcoming[1].targetW).toBe(191)
+    const after = view(adjustBlock(s, 900 * S, 15), 900 * S)
+    expect(after.upcoming).toEqual(before.upcoming)
+  })
+
   it('has no upcoming blocks in the last block or when finished', () => {
     expect(view(fresh(), (3660 - 2) * S).upcoming).toEqual([])
     expect(view(fresh(), 3660 * S).upcoming).toEqual([])
