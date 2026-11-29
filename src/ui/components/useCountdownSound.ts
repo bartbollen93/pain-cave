@@ -22,7 +22,8 @@ export function cueFor(prev: CountdownMark | null, cur: CountdownMark | null): C
 
 let ctx: AudioContext | null = null
 
-function play(cue: 'tick' | 'go') {
+// A short tick for a countdown second, a longer, higher go when the countdown ends.
+export function playCue(cue: 'tick' | 'go') {
   const AC = typeof window !== 'undefined' ? window.AudioContext : undefined
   if (!AC) return
   try {
@@ -55,6 +56,6 @@ export function useCountdownSound(session: SessionView | null, enabled: boolean)
     const cur = blockIndex === undefined ? null : { blockIndex, secondsLeft: secondsLeft ?? null }
     const cue = cueFor(prev.current, cur)
     prev.current = cur
-    if (cue && enabled) play(cue)
+    if (cue && enabled) playCue(cue)
   }, [blockIndex, secondsLeft, enabled])
 }

@@ -217,7 +217,7 @@ export function SettingsScreen({ onBack, onProfile }: Props) {
               <NumberField label="Session step" hint="Target up and down, large, change the whole workout by this" value={s.sessionStepPct} min={1} max={10} unit="%"
                 onCommit={(n) => update({ sessionStepPct: n })} />
               <Toggle label="Keep screen awake" hint="Stops the screen from dimming while you ride" checked={s.keepAwake} onChange={(on) => update({ keepAwake: on })} />
-              <Toggle label="Countdown beep" hint="3, 2, 1 beeps before each block change" checked={s.blockSound} onChange={(on) => update({ blockSound: on })} />
+              <Toggle label="Countdown beep" hint="3, 2, 1 beeps before the start and each block change" checked={s.blockSound} onChange={(on) => update({ blockSound: on })} />
             </Section>
 
             <Section id="virtual-gears" title="Virtual gears" description={`Free rides use ${GEAR_COUNT} virtual gears, from 34 x 34 to 50 x 11.`}>

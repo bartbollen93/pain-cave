@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from './buttons'
+import { playCue } from './useCountdownSound'
 
 // ready: before the first Start. paused: after Space. restored: a saved ride, loaded paused.
 // disconnected: the trainer is gone, so only Reconnect and End ride are offered.
@@ -26,6 +27,8 @@ type Props = {
   onCancel: () => void
   // The ride has not begun (no first Start yet), so End ride becomes Cancel.
   notBegun: boolean
+  // Beep on 3, 2 and 1 and play the go tone when the countdown ends, like the block countdown (the Countdown beep setting).
+  sound?: boolean
   onReconnect: () => void
   // Another dialog (the shortcut list) is on top: leave focus alone until it closes.
   suspended: boolean
@@ -91,9 +94,17 @@ export function RideGate(props: Props) {
   }, [state, suspended, counting])
 
   const onStartRef = useRef(props.onStart)
+  const soundRef = useRef(props.sound ?? false)
   useLayoutEffect(() => {
     onStartRef.current = props.onStart
+    soundRef.current = props.sound ?? false
   })
+
+  // One tick for every number the countdown shows.
+  const tickAt = counting ? shown : null
+  useEffect(() => {
+    if (tickAt !== null && soundRef.current) playCue('tick')
+  }, [tickAt])
 
   // Compares the clock until 3 s have passed, then starts the ride once. Unmounting or cancelling clears it,
   // so a countdown that did not finish never starts the ride.
@@ -106,6 +117,7 @@ export function RideGate(props: Props) {
         return
       }
       clearInterval(id)
+      if (soundRef.current) playCue('go')
       onStartRef.current()
       setCountFrom(null)
     }, COUNTDOWN_CHECK_MS)

@@ -279,6 +279,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
           notBegun={!snap.begun && !controller.restored}
           onReconnect={reconnect}
           suspended={helpOpen}
+          sound={settings.blockSound}
         />
       ) : null}
       <ShortcutHelp bindings={settings.shortcuts} open={helpOpen} onClose={() => setHelpOpen(false)} />

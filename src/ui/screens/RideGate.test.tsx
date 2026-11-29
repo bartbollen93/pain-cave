@@ -8,7 +8,13 @@ import { createRide, type Ride } from '../../storage/rides'
 import { DEFAULT_SETTINGS, type Settings } from '../../storage/settings'
 import { ThemeShortcut } from '../../theme/ThemeShortcut'
 import type { Workout } from '../../workout/types'
+import { playCue } from '../components/useCountdownSound'
 import { RideScreen } from './RideScreen'
+
+vi.mock('../components/useCountdownSound', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../components/useCountdownSound')>()),
+  playCue: vi.fn(),
+}))
 
 let clock = 0
 const now = () => clock
@@ -44,7 +50,7 @@ async function advance(ms: number) {
 }
 
 // Starts the controller paused, the way App does for every ride, and spies on every trainer command.
-async function setup(opts: { workout?: Workout | null; resume?: Ride } = {}) {
+async function setup(opts: { workout?: Workout | null; resume?: Ride; settings?: Settings } = {}) {
   const sim = createSimulatedTrainer({ now })
   const setTargetPower = vi.spyOn(sim, 'setTargetPower')
   const send = vi.spyOn(sim, 'send')
@@ -61,7 +67,7 @@ async function setup(opts: { workout?: Workout | null; resume?: Ride } = {}) {
   const view = render(
     <>
       <ThemeShortcut />
-      <RideScreen controller={c} settings={settings} onFinish={onFinish} onReconnect={onReconnect} onCancel={onCancel} />
+      <RideScreen controller={c} settings={opts.settings ?? settings} onFinish={onFinish} onReconnect={onReconnect} onCancel={onCancel} />
     </>,
   )
   return { c, sim, user, view, onFinish, onReconnect, onCancel, setTargetPower, send, dropLoad }
@@ -336,6 +342,36 @@ describe('Ride popup, held keys', () => {
 
 describe('Countdown before the ride starts', () => {
   const number = () => screen.getByTestId('countdown')
+  const cues = () => vi.mocked(playCue).mock.calls.map(([cue]) => cue)
+  beforeEach(() => vi.mocked(playCue).mockClear())
+
+  it('beeps on 3, 2 and 1 and plays the go tone as the ride starts', async () => {
+    const s = await setup()
+    await s.user.click(screen.getByRole('button', { name: 'Start' }))
+    expect(cues()).toEqual(['tick'])
+    await advance(1000)
+    expect(cues()).toEqual(['tick', 'tick'])
+    await advance(1000)
+    expect(cues()).toEqual(['tick', 'tick', 'tick'])
+    await advance(1000)
+    expect(cues()).toEqual(['tick', 'tick', 'tick', 'go'])
+  })
+
+  it('plays no go tone when the countdown is cancelled', async () => {
+    const s = await setup()
+    await s.user.click(screen.getByRole('button', { name: 'Start' }))
+    await advance(1000)
+    await s.user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await advance(3000)
+    expect(cues()).toEqual(['tick', 'tick'])
+  })
+
+  it('stays silent when the countdown beep is off', async () => {
+    const s = await setup({ settings: { ...settings, blockSound: false } })
+    await s.user.click(screen.getByRole('button', { name: 'Start' }))
+    await advance(3000)
+    expect(cues()).toEqual([])
+  })
 
   it('counts 3, 2, 1 and only then resumes, once', async () => {
     const s = await setup()
