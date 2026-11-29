@@ -18,10 +18,10 @@ export function UpNextList({ upcoming, max }: Props) {
         {upcoming.slice(0, max).map((item, i) => {
           const zone = upNextZone(item.block)
           return (
-            <li key={i} className="flex items-center gap-3 font-numeric text-[22px] font-semibold leading-[26px]">
+            <li key={i} className="flex items-center justify-end gap-3 font-numeric text-[22px] font-semibold leading-[26px] tabular-nums">
+              {upNextLabel(item)}
               <span aria-hidden="true" data-part="zone-strip"
                 className={`h-6 w-2 shrink-0 rounded-full ${zone === null ? 'border border-border' : ZONE_BG[zone]}`} />
-              {upNextLabel(item)}
             </li>
           )
         })}
