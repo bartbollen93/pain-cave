@@ -28,10 +28,17 @@ function validate(data: unknown): asserts data is {
   }
 }
 
+// A backup from before profiles has no name and no welcome: keep the rider's own, so the welcome does not come back.
+function keepRider(imported: Record<string, unknown>, current: Record<string, unknown> | undefined): Record<string, unknown> {
+  if ('welcomed' in imported) return imported
+  return { ...imported, welcomed: true, name: typeof current?.name === 'string' ? current.name : '' }
+}
+
 export async function importBackup(json: string): Promise<void> {
   const data = JSON.parse(json)
   validate(data)
   const db = await getDb()
+  const settings = data.settings ? keepRider(data.settings as Record<string, unknown>, await db.get('settings', 'settings')) : null
   const tx = db.transaction(['settings', 'workouts', 'rides', 'samples'], 'readwrite')
   const ops: Promise<unknown>[] = []
   try {
@@ -39,7 +46,7 @@ export async function importBackup(json: string): Promise<void> {
       ops.push(tx.objectStore(name).clear())
       for (const row of data[name] ?? []) ops.push(tx.objectStore(name).put(row))
     }
-    if (data.settings) ops.push(tx.objectStore('settings').put(data.settings, 'settings'))
+    if (settings) ops.push(tx.objectStore('settings').put(settings, 'settings'))
   } catch (e) {
     tx.abort()
     await Promise.allSettled([...ops, tx.done])

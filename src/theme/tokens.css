@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./themes/insert-coin.css";
 @import "./themes/cryo.css";
+@import "./themes/christmas.css";
 
 @theme inline {
   --color-bg: var(--bg);

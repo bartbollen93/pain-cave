@@ -1,5 +1,5 @@
 /* Theme: Insert Coin (arcade)
-   Fonts load from src/theme/themes.ts the first time the theme is used (Jersey 10, Silkscreen, Space Mono).
+   Fonts ship with the app (src/theme/fonts.ts): Jersey 10, Silkscreen, Space Mono.
 
    Hooks, and only these (src/theme/insertCoinCss.test.ts guards it):
    - classes the app keeps for themes: theme-card, theme-big, font-numeric, btn, btn-primary, btn-secondary,

@@ -698,6 +698,28 @@ describe('averages', () => {
     expect(c2.getSnapshot().sessionAvgW).toBe(100)
   })
 
+  it('scores a block once the ride moves into the next one, and keeps it across a resume', async () => {
+    const f = fakeTrainer()
+    const h = fakeHr()
+    const c = make({ trainer: f.trainer, hr: h.device })
+    await c.start()
+    for (let s = 0; s <= 62; s++) {
+      at(s * 1000)
+      f.emit(100)
+      h.emit(130)
+      await c.tick()
+    }
+    const score = c.getSnapshot().lastBlock
+    expect(score).toMatchObject({ block: 0, sec: 60, avgW: 100, targetW: 100, onTargetPct: 100, avgHr: 130 })
+    const samples = await (async () => { await c.togglePause(); return getSamples(c.rideId) })()
+    expect(samples[0].block).toBe(0)
+    expect(samples.at(-1)!.block).toBe(1)
+    const [saved] = await listRides()
+    const c2 = make({ trainer: fakeTrainer().trainer, resume: saved })
+    await c2.start({ paused: true })
+    expect(c2.getSnapshot().lastBlock).toMatchObject({ block: 0, sec: 60 })
+  })
+
   it('reports the interval average for the current block only', async () => {
     const f = fakeTrainer()
     const c = make({ trainer: f.trainer })

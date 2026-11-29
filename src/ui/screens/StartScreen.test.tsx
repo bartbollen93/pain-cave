@@ -1,10 +1,11 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
 import { resetDb } from '../../storage/db'
 import { activeRide, createRide, type Ride } from '../../storage/rides'
-import { loadSettings, mergeSettings, saveSettings } from '../../storage/settings'
+import { DEFAULT_SETTINGS, loadSettings, mergeSettings, saveSettings } from '../../storage/settings'
+import { greeting } from '../../profile/rider'
 import { listWorkouts } from '../../storage/workouts'
 import fixture from '../../workout/fixtures/tempo-3x8.zwo?raw'
 import { PROFILE_SIZE } from '../components/MiniProfile'
@@ -55,6 +56,7 @@ function setup(over: Partial<Parameters<typeof StartScreen>[0]> = {}) {
   const props = {
     onRide: vi.fn(),
     onSettings: vi.fn(),
+    onProfile: vi.fn(),
     connectTrainer: vi.fn(async () => fakeTrainer()),
     connectHeartRate: vi.fn(async () => fakeHr()),
     ...over,
@@ -89,6 +91,33 @@ describe('StartScreen', () => {
     expect(placeholder.className).toContain(profile.className.split(' ').filter(c => /^(h|w)-/.test(c)).join(' '))
   })
 
+  it('greets the rider by name and opens the profile from the badge', async () => {
+    await saveSettings({ ...DEFAULT_SETTINGS, name: 'Sam Bike', welcomed: true })
+    const { user, props } = setup()
+    expect(await screen.findByText(greeting('Sam Bike', new Date()))).toBeInTheDocument()
+    const badge = screen.getByRole('button', { name: 'Profile' })
+    expect(badge).toHaveTextContent('SB')
+    await user.click(badge)
+    expect(props.onProfile).toHaveBeenCalled()
+  })
+
+  it('sums up the rides of this week under the title', async () => {
+    const monday = new Date()
+    monday.setHours(0, 0, 1, 0)
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+    await createRide({ id: 'w1', workoutId: null, name: 'a', startedAt: monday.getTime(), status: 'done', session: null, laps: [], durationSec: 2700, distanceM: 18_240 })
+    setup()
+    expect(await screen.findByText('This week: 1 ride, 45 min, 18.2 km')).toBeInTheDocument()
+  })
+
+  it('greets without a name and shows a person on the badge', async () => {
+    setup()
+    expect(await screen.findByText(greeting('', new Date()))).toBeInTheDocument()
+    const badge = screen.getByRole('button', { name: 'Profile' })
+    expect(badge).toHaveTextContent('')
+    expect(badge.querySelector('svg')).not.toBeNull()
+  })
+
   it('shows the app name, FTP, Settings and the footer', async () => {
     const { user, props } = setup()
     expect(screen.getByText('Trainer')).toBeInTheDocument()
@@ -99,6 +128,17 @@ describe('StartScreen', () => {
       screen.getByText('Works in Chrome or Edge. Rides are saved in this browser and can be exported as .fit for Strava.'),
     ).toBeInTheDocument()
     expect(screen.queryByText('Shifters')).not.toBeInTheDocument()
+  })
+
+  it('switches and saves the theme from the dropdown in the header', async () => {
+    document.documentElement.dataset.theme = 'dark'
+    const { user } = setup()
+    const select = within(screen.getByRole('banner')).getByRole('combobox', { name: 'Theme' })
+    expect(select).toHaveValue('dark')
+    await user.selectOptions(select, 'cryo')
+    expect(document.documentElement.dataset.theme).toBe('cryo')
+    await waitFor(async () => expect((await loadSettings()).theme).toBe('cryo'))
+    document.documentElement.dataset.theme = 'dark'
   })
 
   it('imports the tempo fixture and lists it with its length', async () => {
@@ -197,6 +237,43 @@ describe('StartScreen', () => {
       undefined,
       expect.objectContaining({ hr: expect.objectContaining({ id: 'hr-1' }) }),
     )
+  })
+
+  it('offers the next session of the training plan and rides it', async () => {
+    const today = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const date = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+    const body = { ride: { planId: 'w7-thu-bike', date, workout: { id: 'plan-w7-thu-bike', name: 'Tempo 3 x 8', description: '', blocks: [{ kind: 'steady', durationSec: 3420, power: 0.8 }] } } }
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(body)))
+    vi.stubGlobal('fetch', fetchMock)
+    await saveSettings(mergeSettings({ planUrl: 'http://localhost:3000/api/training/ride' }))
+    const { user, props } = setup()
+    const card = await screen.findByRole('listitem', { name: 'From your plan' })
+    expect(card).toHaveTextContent('From your plan, Today')
+    expect(card).toHaveTextContent('57 min')
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/training/ride', expect.anything())
+    await user.click(within(screen.getByRole('group', { name: 'Smart trainer' })).getByRole('button', { name: 'Connect' }))
+    await user.click(within(card).getByRole('button', { name: 'Ride Tempo 3 x 8 from your plan' }))
+    expect(props.onRide).toHaveBeenCalledWith(expect.objectContaining({ id: 'plan-w7-thu-bike', totalSec: 3420 }), undefined, expect.anything())
+    vi.unstubAllGlobals()
+  })
+
+  it('asks the training plan nothing without an address', async () => {
+    const fetchMock = vi.fn(async () => { throw new TypeError('Failed to fetch') })
+    vi.stubGlobal('fetch', fetchMock)
+    setup()
+    await screen.findByRole('button', { name: 'Ride Free ride' })
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows a hint when the plan address does not answer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    await saveSettings(mergeSettings({ planUrl: 'http://localhost:3000/api/training/ride' }))
+    setup()
+    expect(await screen.findByText(/Could not reach the training plan/)).toBeInTheDocument()
+    expect(screen.queryByRole('listitem', { name: 'From your plan' })).toBeNull()
+    vi.unstubAllGlobals()
   })
 
   it('tries the remembered devices first and saves the connected ids', async () => {
@@ -436,5 +513,60 @@ describe('StartScreen device cards: disconnect and icons', () => {
       await user.click(b)
     }
     expect(props.onRide).not.toHaveBeenCalled()
+  })
+})
+
+describe('StartScreen reconnect after a page load', () => {
+  it('reconnects the remembered trainer and strap without a click', async () => {
+    await saveSettings(mergeSettings({ devices: { trainerId: 'trainer-1', hrId: 'hr-1' } }))
+    const reconnectTrainer = vi.fn(async () => fakeTrainer())
+    const reconnectHeartRate = vi.fn(async () => fakeHr())
+    const { props } = setup({ autoReconnect: true, reconnectTrainer, reconnectHeartRate })
+    expect(await screen.findByText('Zwift Hub One, connected')).toBeInTheDocument()
+    expect(await screen.findByText('Polar H10, connected')).toBeInTheDocument()
+    expect(reconnectTrainer).toHaveBeenCalledWith('trainer-1')
+    expect(reconnectHeartRate).toHaveBeenCalledWith('hr-1')
+    expect(props.connectTrainer).not.toHaveBeenCalled()
+    expect(props.connectHeartRate).not.toHaveBeenCalled()
+  })
+
+  it('leaves the devices alone without autoReconnect or without remembered ids', async () => {
+    await saveSettings(mergeSettings({ devices: { trainerId: 'trainer-1' } }))
+    const reconnectTrainer = vi.fn(async () => fakeTrainer())
+    const reconnectHeartRate = vi.fn(async () => fakeHr())
+    setup({ reconnectTrainer, reconnectHeartRate })
+    await screen.findByText('236 W')
+    expect(reconnectTrainer).not.toHaveBeenCalled()
+    cleanup()
+    setup({ autoReconnect: true, reconnectTrainer, reconnectHeartRate })
+    await vi.waitFor(() => expect(reconnectTrainer).toHaveBeenCalledTimes(1))
+    expect(reconnectHeartRate).not.toHaveBeenCalled()
+  })
+
+  it('shows Connecting while it tries and goes back to Connect without an error when the device is away', async () => {
+    await saveSettings(mergeSettings({ devices: { trainerId: 'trainer-1' } }))
+    let answer: (d: TrainerDevice | null) => void = () => {}
+    const reconnectTrainer = vi.fn(() => new Promise<TrainerDevice | null>((r) => { answer = r }))
+    setup({ autoReconnect: true, reconnectTrainer })
+    const card = screen.getByRole('group', { name: 'Smart trainer' })
+    expect(await within(card).findByText('Connecting')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Connect' })).toBeDisabled()
+    await act(async () => answer(null))
+    expect(within(card).getByText('Not connected')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Connect' })).toBeEnabled()
+    expect(within(card).queryByRole('alert')).toBeNull()
+  })
+
+  it('lets a device go that connects after the screen went away', async () => {
+    await saveSettings(mergeSettings({ devices: { trainerId: 'trainer-1' } }))
+    let answer: (d: TrainerDevice | null) => void = () => {}
+    const reconnectTrainer = vi.fn(() => new Promise<TrainerDevice | null>((r) => { answer = r }))
+    const props = { onRide: vi.fn(), onSettings: vi.fn(), autoReconnect: true, reconnectTrainer }
+    const { unmount } = render(<StartScreen {...props} />)
+    await vi.waitFor(() => expect(reconnectTrainer).toHaveBeenCalled())
+    unmount()
+    const late = fakeTrainer()
+    await act(async () => answer(late))
+    expect(late.disconnect).toHaveBeenCalled()
   })
 })

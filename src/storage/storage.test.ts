@@ -94,6 +94,19 @@ describe('backup', () => {
     expect((await listRides()).map((r) => r.id)).toEqual(['r1'])
     expect(await getSamples('r1')).toHaveLength(1)
   })
+  it('keeps the rider welcomed and named when the backup is from before profiles', async () => {
+    await saveSettings({ ...DEFAULT_SETTINGS, name: 'Sam', welcomed: true })
+    const { name: _n, welcomed: _w, ...old } = { ...DEFAULT_SETTINGS, ftp: 250 }
+    await importBackup(JSON.stringify({ version: 1, settings: old, workouts: [], rides: [], samples: [] }))
+    expect(await loadSettings()).toMatchObject({ ftp: 250, name: 'Sam', welcomed: true })
+  })
+
+  it('takes the name and welcome from a backup that has them', async () => {
+    await saveSettings({ ...DEFAULT_SETTINGS, name: 'Sam', welcomed: true })
+    await importBackup(JSON.stringify({ version: 1, settings: { ...DEFAULT_SETTINGS, name: 'Alex', welcomed: true }, workouts: [], rides: [], samples: [] }))
+    expect((await loadSettings()).name).toBe('Alex')
+  })
+
   it('throws on wrong version', async () => {
     await expect(importBackup('{"version":2}')).rejects.toThrow()
   })

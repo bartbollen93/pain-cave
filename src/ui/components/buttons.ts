@@ -45,3 +45,11 @@ export const BUTTON_DANGER_SOLID = [
   'hover:brightness-110 hover:shadow-[0_0_0_3px_color-mix(in_oklab,var(--out)_35%,transparent)]',
   'disabled:hover:brightness-100 disabled:hover:shadow-none',
 ].join(' ')
+
+// A quiet action next to the main one on a row (Delete next to Ride): muted text, no fill until hover.
+export const BUTTON_GHOST = [
+  BASE,
+  'btn-ghost border-transparent bg-transparent text-muted',
+  `${LIFT} hover:text-fg`,
+  'disabled:hover:bg-transparent disabled:hover:text-muted',
+].join(' ')

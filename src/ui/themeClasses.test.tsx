@@ -38,7 +38,7 @@ const snap: RideSnapshot = {
   session, mode: 'erg', paused: false, connection: 'connected',
   wattsAvg: 130, wattsNow: 130, targetW: 118, margin: 'near',
   cadence: 90, hr: 148, hrZone: 3, speedKmh: 30, distanceKm: 1, position: 'hoods',
-  gear: GEARS[11], rideSec: 30, laps: [], sessionAvgW: 120, intervalAvgW: 125, loadReleaseFailed: false, finished: false, begun: true, blockOffsetW: 0, sessionPercent: 0, adjust: null, ftpTest: null,
+  gear: GEARS[11], rideSec: 30, laps: [], sessionAvgW: 120, intervalAvgW: 125, loadReleaseFailed: false, finished: false, begun: true, blockOffsetW: 0, sessionPercent: 0, adjust: null, lastBlock: null, ftpTest: null,
 }
 
 function classes(el: Element): string[] {

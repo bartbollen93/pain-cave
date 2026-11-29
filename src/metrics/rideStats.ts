@@ -1,7 +1,8 @@
 import type { RideSample } from '../storage/rides'
+import { rideDrift } from './blockScore'
 import { averagePower } from './power'
 
-export type RideStats = { avgPowerW: number | null; avgHr: number | null; distanceM: number; powerPerMin: number[] }
+export type RideStats = { avgPowerW: number | null; avgHr: number | null; distanceM: number; powerPerMin: number[]; hrDriftPct: number | null }
 
 const mean = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null)
 
@@ -30,6 +31,7 @@ export function rideStats(samples: RideSample[]): RideStats {
     avgHr: mean(samples.map((s) => s.hr).filter((h): h is number => h != null)),
     distanceM: samples.length ? samples[samples.length - 1].distanceM : 0,
     powerPerMin: powerPerMinute(samples),
+    hrDriftPct: rideDrift(samples),
   }
 }
 

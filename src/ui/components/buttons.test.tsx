@@ -9,14 +9,14 @@ import fixture from '../../workout/fixtures/tempo-3x8.zwo?raw'
 import { SettingsScreen } from '../screens/SettingsScreen'
 import { StartScreen } from '../screens/StartScreen'
 import { SummaryScreen } from '../screens/SummaryScreen'
-import { BUTTON, BUTTON_DANGER, BUTTON_DANGER_SOLID, BUTTON_PRIMARY, BUTTON_SECONDARY } from './buttons'
+import { BUTTON, BUTTON_DANGER, BUTTON_DANGER_SOLID, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY } from './buttons'
 import { ShortcutHelp } from './ShortcutHelp'
 
 const themeCss = (name: string) => readFileSync(`${process.cwd()}/src/theme/themes/${name}.css`, 'utf8')
 const insertCoinCss = themeCss('insert-coin')
 const cryoCss = themeCss('cryo')
 
-const KINDS = { BUTTON_PRIMARY, BUTTON_SECONDARY, BUTTON_DANGER, BUTTON_DANGER_SOLID }
+const KINDS = { BUTTON_PRIMARY, BUTTON_SECONDARY, BUTTON_DANGER, BUTTON_DANGER_SOLID, BUTTON_GHOST }
 
 describe('shared button kinds', () => {
   for (const [name, kind] of Object.entries(KINDS)) {
@@ -59,8 +59,8 @@ describe('every button uses a shared kind', () => {
   it('on the settings screen, including the delete confirm', async () => {
     await resetDb()
     await saveSettings({ ...DEFAULT_SETTINGS })
-    const { container } = render(<SettingsScreen onBack={() => {}} />)
-    await screen.findByRole('heading', { name: 'Rider' })
+    const { container } = render(<SettingsScreen onBack={() => {}} onProfile={() => {}} />)
+    await screen.findByRole('heading', { name: 'Heart rate zones' })
     everyButtonIsShared(container)
     await userEvent.click(screen.getByRole('button', { name: 'Delete all rides' }))
     everyButtonIsShared(container)

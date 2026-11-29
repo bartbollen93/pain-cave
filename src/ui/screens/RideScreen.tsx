@@ -13,6 +13,7 @@ import { BlockProgress } from '../components/BlockProgress'
 import { GearCard } from '../components/GearCard'
 import { HeartRateCard } from '../components/HeartRateCard'
 import { PowerPanel } from '../components/PowerPanel'
+import { useCountdownSound } from '../components/useCountdownSound'
 import { RideGate, type GateState } from '../components/RideGate'
 import { ShortcutBar } from '../components/ShortcutBar'
 import { ShortcutHelp } from '../components/ShortcutHelp'
@@ -116,6 +117,7 @@ const bannerButton = `${BUTTON_SECONDARY} rounded-xl px-4 py-1.5 text-base font-
 export function RideScreen({ controller, settings, onFinish, onReconnect, onCancel }: Props) {
   const snap = useRide(controller)!
   const [helpOpen, setHelpOpen] = useState(false)
+  useCountdownSound(snap.session, settings.blockSound)
   const [releaseDismissed, setReleaseDismissed] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
   const [reconnectError, setReconnectError] = useState<string | null>(null)

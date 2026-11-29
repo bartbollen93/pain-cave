@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetDb } from '../../storage/db'
 import * as ridesModule from '../../storage/rides'
 import { appendSamples, createRide, deleteRide, getSamples, listRides, type Ride, type RideSample } from '../../storage/rides'
-import { ActivityOverview } from './ActivityOverview'
+import { ActivityList, ActivityOverview } from './ActivityOverview'
 
 vi.mock('../../storage/rides', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../storage/rides')>()
@@ -37,7 +37,7 @@ describe('ActivityOverview', () => {
   it('lists done rides newest first and hides active and empty ones', async () => {
     const t = new Date(2026, 10, 26, 21, 40).getTime()
     await seed(base({ id: 'old', name: 'Old one', startedAt: t - 86_400_000 }))
-    await seed(base({ id: 'new', name: 'Tempo 3 x 8', startedAt: t, durationSec: 3725, distanceM: 30_400, avgPowerW: 187, avgHr: 142, powerPerMin: [150, 220, 190] }))
+    await seed(base({ id: 'new', name: 'Tempo 3 x 8', startedAt: t, durationSec: 3725, distanceM: 30_400, avgPowerW: 187, avgHr: 142, powerPerMin: [150, 220, 190], hrDriftPct: 3.4 }))
     await seed(base({ id: 'act', name: 'Still riding', status: 'active' }))
     await seed(base({ id: 'zero', name: 'Zero', durationSec: 0 }))
     render(<ActivityOverview ftp={200} />)
@@ -49,6 +49,8 @@ describe('ActivityOverview', () => {
     expect(within(items[0]).getByText('30.4 km')).toBeInTheDocument()
     expect(within(items[0]).getByText('187 W')).toBeInTheDocument()
     expect(within(items[0]).getByText('142 bpm')).toBeInTheDocument()
+    expect(within(items[0]).getByText('3.4%')).toBeInTheDocument()
+    expect(within(items[1]).queryByText('HR drift')).toBeNull()
     expect(within(items[0]).getAllByTestId('spark')).toHaveLength(1)
     expect(within(items[1]).getByText('Old one')).toBeInTheDocument()
     expect(screen.queryByText('Still riding')).not.toBeInTheDocument()
@@ -71,21 +73,24 @@ describe('ActivityOverview', () => {
     expect(screen.getByRole('button', { name: 'Delete ride Tempo 3 x 8, Thu 26 Nov' })).toBeInTheDocument()
   })
 
-  it('shows ten rides and expands with Show all', async () => {
+  it('shows the five latest rides and opens the rest with All activities', async () => {
     const t = new Date(2026, 10, 26).getTime()
     for (let i = 0; i < 12; i++) await seed(base({ id: `r${i}`, name: `Ride ${i}`, startedAt: t + i * 1000, distanceM: 1, powerPerMin: [] }))
+    const onShowAll = vi.fn()
     const user = userEvent.setup()
-    render(<ActivityOverview ftp={200} />)
-    expect(await screen.findAllByRole('listitem')).toHaveLength(10)
-    await user.click(screen.getByRole('button', { name: 'Show all' }))
-    expect(screen.getAllByRole('listitem')).toHaveLength(12)
+    render(<ActivityOverview ftp={200} onShowAll={onShowAll} />)
+    const items = await screen.findAllByRole('listitem')
+    expect(items).toHaveLength(5)
+    expect(items[0]).toHaveTextContent('Ride 11')
+    await user.click(screen.getByRole('button', { name: 'All activities (12)' }))
+    expect(onShowAll).toHaveBeenCalled()
   })
 
-  it('has no Show all button for ten rides or fewer', async () => {
-    await seed(base({ id: 'a', distanceM: 1, powerPerMin: [] }))
-    render(<ActivityOverview ftp={200} />)
-    await screen.findAllByRole('listitem')
-    expect(screen.queryByRole('button', { name: 'Show all' })).not.toBeInTheDocument()
+  it('has no All activities button for five rides or fewer', async () => {
+    for (let i = 0; i < 5; i++) await seed(base({ id: `r${i}`, distanceM: 1, powerPerMin: [] }))
+    render(<ActivityOverview ftp={200} onShowAll={() => {}} />)
+    expect(await screen.findAllByRole('listitem')).toHaveLength(5)
+    expect(screen.queryByRole('button', { name: /^All activities/ })).not.toBeInTheDocument()
   })
 
   it('opens a ride when its row is clicked', async () => {
@@ -174,7 +179,7 @@ describe('ActivityOverview', () => {
       active--
       return real.getSamples(id)
     })
-    render(<ActivityOverview ftp={200} />)
+    render(<ActivityList ftp={200} />)
     await vi.waitFor(() => expect(screen.getAllByText('100 W')).toHaveLength(8), { timeout: 3000 })
     expect(peak).toBeLessThanOrEqual(3)
     expect(peak).toBeGreaterThan(1)
@@ -186,5 +191,42 @@ describe('ActivityOverview', () => {
     await deleteRide('gone')
     await ridesModule.patchRideIfExists('gone', { distanceM: 1, powerPerMin: [] })
     expect(await listRides()).toEqual([])
+  })
+})
+
+describe('ActivityList', () => {
+  it('lists every ride, grouped by month with the newest month first', async () => {
+    for (let i = 0; i < 7; i++) await seed(base({ id: `n${i}`, name: `November ${i}`, startedAt: new Date(2026, 10, 20 - i).getTime(), distanceM: 1, powerPerMin: [] }))
+    await seed(base({ id: 'o', name: 'October ride', startedAt: new Date(2026, 9, 3).getTime(), distanceM: 1, powerPerMin: [] }))
+    render(<ActivityList ftp={200} />)
+    const november = await screen.findByRole('region', { name: 'November 2026' })
+    const october = screen.getByRole('region', { name: 'October 2026' })
+    expect(within(november).getAllByRole('listitem')).toHaveLength(7)
+    expect(within(october).getAllByRole('listitem')).toHaveLength(1)
+    expect(november.compareDocumentPosition(october) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(november).getByRole('heading')).toHaveTextContent('November 2026 (7)')
+  })
+
+  it('shows the empty state', async () => {
+    render(<ActivityList ftp={200} />)
+    expect(await screen.findByText('No rides yet. Your finished rides show up here.')).toBeInTheDocument()
+  })
+
+  it('moves focus to the given element after a delete', async () => {
+    await seed(base({ id: 'a', name: 'Tempo', distanceM: 1, powerPerMin: [] }))
+    await seed(base({ id: 'b', name: 'Keep', startedAt: 1, distanceM: 1, powerPerMin: [] }))
+    const target = document.createElement('h1')
+    target.tabIndex = -1
+    document.body.appendChild(target)
+    const user = userEvent.setup()
+    render(<ActivityList ftp={200} focusAfterDelete={{ current: target }} />)
+    await user.click(await screen.findByRole('button', { name: /^Delete ride Tempo/ }))
+    await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+    // Focus moves when the list has reloaded; React may paint the shorter list a moment later.
+    await vi.waitFor(() => {
+      expect(target).toHaveFocus()
+      expect(screen.queryByText('Tempo')).not.toBeInTheDocument()
+    })
+    target.remove()
   })
 })

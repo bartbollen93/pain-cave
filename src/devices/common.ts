@@ -50,24 +50,34 @@ export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Prom
 }
 
 const REMEMBERED_CONNECT_MS = 3000
+// Without a rider waiting on the picker, a reconnect after a page load can give the device a little longer.
+export const AUTO_RECONNECT_MS = 6000
+
+type Gatt = { device: BluetoothDevice; server: BluetoothRemoteGATTServer }
+
+// Connects a device this site was already allowed to use, without the picker, so it needs no click.
+// Null when the browser has no getDevices(), the device is forgotten, out of range or does not answer in time.
+export async function reconnectGatt(rememberedId: string, timeoutMs = REMEMBERED_CONNECT_MS): Promise<Gatt | null> {
+  const bt = navigator.bluetooth
+  if (!bt || typeof bt.getDevices !== 'function') return null
+  try {
+    const device = (await bt.getDevices()).find(d => d.id === rememberedId)
+    if (!device?.gatt) return null
+    const server = await withTimeout(device.gatt.connect(), timeoutMs, 'Remembered device did not answer')
+    return { device, server }
+  } catch {
+    return null
+  }
+}
 
 // Reconnects a remembered device when the browser supports getDevices(), otherwise opens the picker.
-export async function connectGatt(
-  service: BluetoothServiceUUID,
-  rememberedId?: string,
-): Promise<{ device: BluetoothDevice; server: BluetoothRemoteGATTServer }> {
+export async function connectGatt(service: BluetoothServiceUUID, rememberedId?: string): Promise<Gatt> {
   const bt = navigator.bluetooth
   if (!bt) throw new Error('Web Bluetooth is not available in this browser')
-  if (rememberedId && typeof bt.getDevices === 'function') {
-    try {
-      const device = (await bt.getDevices()).find(d => d.id === rememberedId)
-      if (device?.gatt) {
-        const server = await withTimeout(device.gatt.connect(), REMEMBERED_CONNECT_MS, 'Remembered device did not answer')
-        return { device, server }
-      }
-    } catch {
-      // Out of range or forgotten: fall back to the picker.
-    }
+  if (rememberedId) {
+    // Out of range or forgotten: fall back to the picker.
+    const remembered = await reconnectGatt(rememberedId)
+    if (remembered) return remembered
   }
   const device = await bt.requestDevice({ filters: [{ services: [service] }] })
   if (!device.gatt) throw new Error('This device has no GATT server')

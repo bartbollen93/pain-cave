@@ -1,4 +1,4 @@
-import { connectGatt, createEmitter, createStateHolder } from './common'
+import { AUTO_RECONNECT_MS, connectGatt, createEmitter, createStateHolder, reconnectGatt } from './common'
 import { parseHeartRate } from './ftmsCodec'
 import type { HeartRateDevice } from './types'
 
@@ -50,4 +50,10 @@ export async function createHeartRateMonitor(
 export async function connectHeartRate(rememberedId?: string): Promise<HeartRateDevice> {
   const { device, server } = await connectGatt(HR_SERVICE, rememberedId)
   return createHeartRateMonitor(device, server)
+}
+
+// The remembered strap without the picker, for a reconnect that runs without a click. Null when it cannot be reached.
+export async function reconnectHeartRate(rememberedId: string): Promise<HeartRateDevice | null> {
+  const gatt = await reconnectGatt(rememberedId, AUTO_RECONNECT_MS)
+  return gatt ? createHeartRateMonitor(gatt.device, gatt.server) : null
 }

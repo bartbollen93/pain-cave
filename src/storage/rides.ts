@@ -1,9 +1,12 @@
 import type { SessionState } from '../engine/session'
 import type { Position } from '../physics/speed'
 import type { PowerTotal } from '../metrics/power'
+import type { BestPowers } from '../records/records'
 import { getDb } from './db'
 
-export type RideSample = { t: number; watts: number | null; cadence: number | null; hr: number | null; speedMs: number; distanceM: number; targetW: number | null }
+export type RideSample = { t: number; watts: number | null; cadence: number | null; hr: number | null; speedMs: number; distanceM: number; targetW: number | null
+  // The workout block this second was ridden in. Missing on free rides and on rides saved before it existed.
+  block?: number | null }
 // mode, gearIndex and position are optional: rides saved before they existed resume with the defaults.
 export type Ride = {
   id: string; workoutId: string | null; name: string; startedAt: number; status: 'active' | 'done'
@@ -11,8 +14,12 @@ export type Ride = {
   mode?: 'erg' | 'free'; gearIndex?: number; position?: Position
   // Written at finish so the activity overview needs no samples. Older rides lack them and are computed on demand.
   avgPowerW?: number | null; avgHr?: number | null; distanceM?: number; powerPerMin?: number[]
+  // Heart rate drift over the long steady blocks, in percent. Null when the ride had none with heart rate.
+  hrDriftPct?: number | null
   // Power of the FTP test block, on rides of a workout that has one. The summary reads the FTP from it.
   ftpTestPower?: PowerTotal
+  // Best average power over the record durations, written at finish. Older rides get it when the records are first read.
+  bestPowers?: BestPowers
 }
 
 export async function createRide(r: Ride): Promise<void> {

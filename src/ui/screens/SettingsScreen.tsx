@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { BUTTON_DANGER, BUTTON_DANGER_SOLID, BUTTON_SECONDARY } from '../components/buttons'
+import { useEffect, useState } from 'react'
+import {
+  button, danger, dangerSolid, FOCUS, NumberField, ReadOnly, Row, ROW, RowText, ScreenHeader, Section, Select, Toggle, UrlField,
+} from '../components/settingsFields'
+import { useEditableSettings } from '../../storage/useEditableSettings'
 import { BIKE_PRESETS, type BikeType, type Position } from '../../physics/bikes'
 import { hrZoneUppers, type HrZoneBasis } from '../../metrics/zones'
 import { bindingLabel, findConflict } from '../../keys/shortcuts'
-import { applyTheme, normalizeTheme, THEME_EVENT, THEME_LABELS, THEMES, type ThemeName } from '../../theme/themes'
+import { applyTheme, THEME_LABELS, THEMES, type ThemeName } from '../../theme/themes'
 import { exportBackup, importBackup } from '../../storage/backup'
 import { deleteAllRides } from '../../storage/rides'
-import { cdaForBike, DEFAULT_SETTINGS, loadSettings, saveSettings, type Action, type Settings } from '../../storage/settings'
+import { cdaForBike, DEFAULT_SETTINGS, loadSettings, type Action } from '../../storage/settings'
 
-type Props = { onBack: () => void }
+type Props = { onBack: () => void; onProfile: () => void }
 
 const ACTION_LABELS: Record<Action, string> = {
   togglePause: 'Pause or resume', up: 'Target up', down: 'Target down', bigUp: 'Target up, large', bigDown: 'Target down, large',
@@ -19,52 +22,18 @@ const BIKE_LABELS: Record<BikeType, string> = { road: 'Road', 'road-clipons': 'R
 const POSITIONS: Position[] = ['hoods', 'drops', 'aero']
 const GEAR_COUNT = 24
 
-const field = 'rounded-lg border border-border bg-panel-raised px-3 py-2 text-fg'
-const button = `${BUTTON_SECONDARY} rounded-xl px-4 py-2`
-const dangerSolid = `${BUTTON_DANGER_SOLID} rounded-xl px-4 py-2 font-semibold`
-const danger = `${BUTTON_DANGER} rounded-xl px-4 py-2 font-semibold`
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="theme-card flex flex-col gap-4 rounded-2xl bg-panel p-6">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
-      {children}
-    </section>
-  )
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="flex items-center justify-between gap-4 text-fg">
-      <span>{label}</span>
-      {children}
-    </label>
-  )
-}
-
-type NumProps = { label: string; value: number | null; min?: number; max?: number; step?: number; unit?: string; onCommit: (n: number) => void; }
-
-// Keeps what the user types as text and only saves a value that parses and is in range.
-function NumberField({ label, value, min, max, step, unit, onCommit }: NumProps) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const shown = draft ?? (value == null ? '' : String(value))
-  return (
-    <Row label={label}>
-      <span className="flex items-center gap-2">
-        <input
-          type="number" aria-label={label} className={`${field} w-24 text-right`} value={shown} min={min} max={max} step={step}
-          onChange={(e) => {
-            setDraft(e.target.value)
-            const n = e.target.valueAsNumber
-            if (Number.isFinite(n) && (min == null || n >= min) && (max == null || n <= max)) onCommit(n)
-          }}
-          onBlur={() => setDraft(null)}
-        />
-        {unit ? <span className="w-8 text-muted">{unit}</span> : null}
-      </span>
-    </Row>
-  )
-}
+type SectionDef = { id: string; title: string }
+const SECTIONS: SectionDef[] = [
+  { id: 'heart-rate-zones', title: 'Heart rate zones' },
+  { id: 'bike', title: 'Bike' },
+  { id: 'during-a-ride', title: 'During a ride' },
+  { id: 'virtual-gears', title: 'Virtual gears' },
+  { id: 'devices', title: 'Devices' },
+  { id: 'training-plan', title: 'Training plan' },
+  { id: 'appearance', title: 'Appearance' },
+  { id: 'shortcuts', title: 'Shortcuts' },
+  { id: 'data', title: 'Data' },
+]
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
@@ -87,38 +56,14 @@ function zoneRanges(u: [number, number, number, number]): string[] {
   return [`under ${u[0] + 1}`, `${u[0] + 1} to ${u[1]}`, `${u[1] + 1} to ${u[2]}`, `${u[2] + 1} to ${u[3]}`, `${u[3] + 1} and up`]
 }
 
-export function SettingsScreen({ onBack }: Props) {
-  const [s, setS] = useState<Settings | null>(null)
+export function SettingsScreen({ onBack, onProfile }: Props) {
+  const [s, update, setS] = useEditableSettings()
   const [capturing, setCapturing] = useState<Action | null>(null)
   const [shortcutError, setShortcutError] = useState<string | null>(null)
   const [zoneError, setZoneError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [dataMessage, setDataMessage] = useState<string | null>(null)
 
-  useEffect(() => {
-    let live = true
-    void loadSettings().then((loaded) => { if (live) setS(loaded) })
-    return () => { live = false }
-  }, [])
-
-  // The theme key works here too; keep the select in step with it.
-  useEffect(() => {
-    const onTheme = (e: Event) => {
-      const theme = normalizeTheme((e as CustomEvent).detail)
-      setS((prev) => (prev && prev.theme !== theme ? { ...prev, theme } : prev))
-    }
-    window.addEventListener(THEME_EVENT, onTheme)
-    return () => window.removeEventListener(THEME_EVENT, onTheme)
-  }, [])
-
-  const update = useCallback((patch: Partial<Settings>) => {
-    setS((prev) => {
-      if (!prev) return prev
-      const next = { ...prev, ...patch }
-      void saveSettings(next)
-      return next
-    })
-  }, [])
 
   useEffect(() => {
     if (!capturing || !s) return
@@ -194,148 +139,161 @@ export function SettingsScreen({ onBack }: Props) {
   ]
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-7xl flex-col gap-6 bg-bg p-6 text-fg">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Settings</h1>
-        <button type="button" onClick={onBack} className={button}>Back</button>
-      </header>
+    <main className="min-h-screen bg-bg text-fg">
+      <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8">
+        <ScreenHeader title="Settings" subtitle="Changes are saved as you make them." onBack={onBack} />
+        <p className="theme-card flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-panel px-6 py-4 text-muted">
+          Your name, FTP, weight and max heart rate are on your profile.
+          <button type="button" onClick={onProfile} className={button}>Profile</button>
+        </p>
 
-      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
-        <div className="flex flex-col gap-6">
-          <Section title="Look">
-            <Row label="Theme">
-              <select aria-label="Theme" className={field} value={s.theme}
-                onChange={(e) => { const theme = e.target.value as ThemeName; applyTheme(theme); update({ theme }) }}>
-                {THEMES.map((t) => <option key={t} value={t}>{THEME_LABELS[t]}</option>)}
-              </select>
-            </Row>
-          </Section>
-
-          <Section title="Rider">
-            <NumberField label="FTP" value={s.ftp} min={50} max={600} unit="W" onCommit={(n) => update({ ftp: n })} />
-            <NumberField label="Weight" value={s.riderKg} min={30} max={200} step={0.1} unit="kg" onCommit={(n) => update({ riderKg: n })} />
-            {s.riderKg == null ? <p className="text-sm text-muted">Add your weight for a better speed</p> : null}
-            <NumberField label="Max heart rate" value={s.maxHr} min={100} max={230} unit="bpm" onCommit={(n) => update(s.hrZones.kind === 'max' ? { maxHr: n, hrZones: { kind: 'max', maxHr: n } } : { maxHr: n })} />
-          </Section>
-
-          <Section title="Bike">
-            <Row label="Bike type">
-              <select aria-label="Bike type" className={field} value={s.bikeType}
-                onChange={(e) => { const bikeType = e.target.value as BikeType; update({ bikeType, cda: cdaForBike(bikeType) }) }}>
-                {(Object.keys(BIKE_LABELS) as BikeType[]).map((b) => <option key={b} value={b}>{BIKE_LABELS[b]}</option>)}
-              </select>
-            </Row>
-            <NumberField label="Bike weight" value={s.bikeKg} min={3} max={40} step={0.1} unit="kg" onCommit={(n) => update({ bikeKg: n })} />
-            {POSITIONS.filter((p) => preset[p] != null).map((p) => (
-              <NumberField key={p} label={`CdA ${p}`} value={s.cda[p]} min={0.1} max={0.8} step={0.01} unit="m2"
-                onCommit={(n) => update({ cda: { ...s.cda, [p]: n } })} />
-            ))}
-          </Section>
-        </div>
-
-        <div className="flex flex-col gap-6">
-          <Section title="During a ride">
-            <Row label="Power display">
-              <select aria-label="Power display" className={field} value={s.powerWindowSec}
-                onChange={(e) => update({ powerWindowSec: Number(e.target.value) as 1 | 3 | 10 })}>
-                <option value="1">1 s</option><option value="3">3 s</option><option value="10">10 s</option>
-              </select>
-            </Row>
-            <NumberField label="Power margin" value={s.marginPct} min={1} max={20} unit="%" onCommit={(n) => update({ marginPct: n })} />
-            <NumberField label="Target step" value={s.targetStepW} min={1} max={50} unit="W" onCommit={(n) => update({ targetStepW: n })} />
-            <NumberField label="Session step" value={s.sessionStepPct} min={1} max={10} unit="%" onCommit={(n) => update({ sessionStepPct: n })} />
-            <Row label="Units"><span className="text-muted">km/h, kg</span></Row>
-            <Row label="Keep screen awake">
-              <input type="checkbox" aria-label="Keep screen awake" checked={s.keepAwake} onChange={(e) => update({ keepAwake: e.target.checked })} />
-            </Row>
-          </Section>
-
-          <Section title="Virtual gears">
-            <Row label="Gears"><span className="text-muted">{GEAR_COUNT}, read-only</span></Row>
-            <Row label="Lightest"><span className="text-muted">34 x 34</span></Row>
-            <Row label="Heaviest"><span className="text-muted">50 x 11</span></Row>
-            <NumberField label="Start gear" value={s.startGear} min={1} max={GEAR_COUNT} onCommit={(n) => update({ startGear: n })} />
-          </Section>
-
-          <Section title="Devices">
-            {devices.map(({ key, label }) => (
-              <div key={key} className="flex items-center justify-between gap-4">
-                <div>
-                  <div>{label}</div>
-                  <div className="text-sm text-muted">{s.devices[key] ?? 'Not remembered'}</div>
-                </div>
-                {s.devices[key] ? (
-                  <button type="button" className={button} aria-label={`Forget ${label.toLowerCase()}`}
-                    onClick={() => update({ devices: { ...s.devices, [key]: undefined } })}>Forget</button>
-                ) : null}
-              </div>
-            ))}
-          </Section>
-        </div>
-
-        <div className="flex flex-col gap-6">
-          <Section title="Heart rate zones">
-            <Row label="Zone basis">
-              <select aria-label="Zone basis" className={field} value={s.hrZones.kind} onChange={(e) => setBasisKind(e.target.value as HrZoneBasis['kind'])}>
-                <option value="max">Max HR</option><option value="threshold">Threshold HR</option><option value="custom">Custom</option>
-              </select>
-            </Row>
-            {s.hrZones.kind === 'threshold' ? (
-              <NumberField label="Threshold heart rate" value={s.hrZones.lthr} min={80} max={220} unit="bpm" onCommit={(n) => setZones({ kind: 'threshold', lthr: n })} />
-            ) : null}
-            {s.hrZones.kind === 'custom'
-              ? s.hrZones.upper.map((v, i) => (
-                  <NumberField key={i} label={`Zone ${i + 1} upper`} value={v} min={30} max={250} unit="bpm" onCommit={(n) => setCustom(i, n)} />
-                ))
-              : null}
-            {zoneError ? <p role="alert" className="text-sm text-out">{zoneError}</p> : null}
+        <div className="grid gap-8 lg:grid-cols-[11rem_minmax(0,1fr)] lg:items-start">
+          <nav aria-label="Settings sections" className="hidden lg:sticky lg:top-8 lg:block">
             <ul className="flex flex-col gap-1">
-              {zoneRanges(uppers).map((r, i) => (
-                <li key={i} className="flex justify-between"><span className="text-muted">Zone {i + 1}</span><span>{r}</span></li>
-              ))}
-            </ul>
-          </Section>
-
-          <Section title="Shortcuts">
-            <ul className="flex flex-col gap-2">
-              {(Object.keys(s.shortcuts) as Action[]).map((a) => (
-                <li key={a} className="flex items-center justify-between gap-4">
-                  <span>{ACTION_LABELS[a]}</span>
-                  <button type="button" aria-label={`Rebind ${ACTION_LABELS[a]}`} className={`${button} min-w-24`}
-                    onClick={() => { setShortcutError(null); setCapturing(a) }}>
-                    {capturing === a ? 'Press a key' : bindingLabel(s.shortcuts[a])}
-                  </button>
+              {SECTIONS.map((sec) => (
+                <li key={sec.id}>
+                  <a href={`#${sec.id}`} className={`block rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-panel hover:text-fg ${FOCUS}`}
+                    onClick={(e) => { e.preventDefault(); document.getElementById(sec.id)?.scrollIntoView({ block: 'start' }) }}>
+                    {sec.title}
+                  </a>
                 </li>
               ))}
             </ul>
-            {shortcutError ? <p role="alert" className="text-sm text-out">{shortcutError}</p> : null}
-            <button type="button" className={button} onClick={() => { setCapturing(null); setShortcutError(null); update({ shortcuts: DEFAULT_SETTINGS.shortcuts }) }}>
-              Reset to defaults
-            </button>
-          </Section>
+          </nav>
 
-          <Section title="Data">
-            <div className="flex flex-wrap gap-3">
-              <button type="button" className={button} onClick={async () => download(backupName(), await exportBackup())}>Export backup</button>
-              <label className={`${button} cursor-pointer`}>
-                Import backup
-                <input type="file" accept="application/json,.json" className="sr-only" aria-label="Import backup"
-                  onChange={(e) => { void onImport(e.target.files?.[0]); e.target.value = '' }} />
-              </label>
-            </div>
-            {confirmDelete ? (
-              <div className="flex flex-col gap-3">
-                <p>Delete every ride? This cannot be undone.</p>
-                <div className="flex gap-3">
-                  <button type="button" className={dangerSolid} onClick={() => void onDeleteRides()}>Yes, delete</button>
-                  <button type="button" className={button} onClick={() => setConfirmDelete(false)}>Cancel</button>
+          <div className="flex min-w-0 max-w-3xl flex-col gap-6">
+            <Section id="heart-rate-zones" title="Heart rate zones" description="Colour the heart rate on the ride screen.">
+              <Row label="Zones from">
+                <Select label="Zone basis" value={s.hrZones.kind} onChange={(v) => setBasisKind(v as HrZoneBasis['kind'])}>
+                  <option value="max">Max heart rate</option><option value="threshold">Threshold heart rate</option><option value="custom">Custom</option>
+                </Select>
+              </Row>
+              {s.hrZones.kind === 'max' ? (
+                <ReadOnly label="Max heart rate" hint="Change it on your profile" value={`${s.maxHr} bpm`} />
+              ) : null}
+              {s.hrZones.kind === 'threshold' ? (
+                <NumberField label="Threshold heart rate" hint="Your heart rate at FTP effort" value={s.hrZones.lthr} min={80} max={220} unit="bpm"
+                  onCommit={(n) => setZones({ kind: 'threshold', lthr: n })} />
+              ) : null}
+              {s.hrZones.kind === 'custom'
+                ? s.hrZones.upper.map((v, i) => (
+                    <NumberField key={i} label={`Zone ${i + 1} upper`} value={v} min={30} max={250} unit="bpm" onCommit={(n) => setCustom(i, n)} />
+                  ))
+                : null}
+              {zoneError ? <p role="alert" className="text-sm text-out">{zoneError}</p> : null}
+              <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+                {zoneRanges(uppers).map((r, i) => (
+                  <li key={i} className={`${ROW} px-3 py-2`}>
+                    <span className="text-muted">Zone {i + 1}</span>
+                    <span className="text-right">{r}</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+
+            <Section id="bike" title="Bike" description="Used for virtual speed. CdA is your air drag: lower is faster. Picking a bike type fills in typical values.">
+              <Row label="Bike type">
+                <Select label="Bike type" value={s.bikeType} onChange={(v) => { const bikeType = v as BikeType; update({ bikeType, cda: cdaForBike(bikeType) }) }}>
+                  {(Object.keys(BIKE_LABELS) as BikeType[]).map((b) => <option key={b} value={b}>{BIKE_LABELS[b]}</option>)}
+                </Select>
+              </Row>
+              <NumberField label="Bike weight" value={s.bikeKg} min={3} max={40} step={0.1} unit="kg" onCommit={(n) => update({ bikeKg: n })} />
+              {POSITIONS.filter((p) => preset[p] != null).map((p) => (
+                <NumberField key={p} label={`CdA ${p}`} value={s.cda[p]} min={0.1} max={0.8} step={0.01} unit="m²"
+                  onCommit={(n) => update({ cda: { ...s.cda, [p]: n } })} />
+              ))}
+            </Section>
+
+            <Section id="during-a-ride" title="During a ride">
+              <Row label="Power display" hint="Average shown as the big power number">
+                <Select label="Power display" value={s.powerWindowSec} onChange={(v) => update({ powerWindowSec: Number(v) as 1 | 3 | 10 })}>
+                  <option value="1">1 second</option><option value="3">3 seconds</option><option value="10">10 seconds</option>
+                </Select>
+              </Row>
+              <NumberField label="Power margin" hint="How far off the target still counts as on target" value={s.marginPct} min={1} max={20} unit="%"
+                onCommit={(n) => update({ marginPct: n })} />
+              <NumberField label="Target step" hint="Target up and down change the current block by this" value={s.targetStepW} min={1} max={50} unit="W"
+                onCommit={(n) => update({ targetStepW: n })} />
+              <NumberField label="Session step" hint="Target up and down, large, change the whole workout by this" value={s.sessionStepPct} min={1} max={10} unit="%"
+                onCommit={(n) => update({ sessionStepPct: n })} />
+              <Toggle label="Keep screen awake" hint="Stops the screen from dimming while you ride" checked={s.keepAwake} onChange={(on) => update({ keepAwake: on })} />
+              <Toggle label="Countdown beep" hint="3, 2, 1 beeps before each block change" checked={s.blockSound} onChange={(on) => update({ blockSound: on })} />
+            </Section>
+
+            <Section id="virtual-gears" title="Virtual gears" description={`Free rides use ${GEAR_COUNT} virtual gears, from 34 x 34 to 50 x 11.`}>
+              <NumberField label="Start gear" hint={`1 is the lightest, ${GEAR_COUNT} the heaviest`} value={s.startGear} min={1} max={GEAR_COUNT}
+                onCommit={(n) => update({ startGear: n })} />
+            </Section>
+
+            <Section id="devices" title="Devices" description="Remembered devices reconnect on their own after a refresh. Forget one to pick another next time.">
+              {devices.map(({ key, label }) => (
+                <div key={key} className={ROW}>
+                  <RowText label={label} hint={s.devices[key] ? 'Remembered' : 'Not remembered'} />
+                  {s.devices[key] ? (
+                    <button type="button" className={`${button} w-full`} aria-label={`Forget ${label.toLowerCase()}`}
+                      onClick={() => update({ devices: { ...s.devices, [key]: undefined } })}>Forget</button>
+                  ) : <span />}
                 </div>
+              ))}
+            </Section>
+
+            <Section id="training-plan" title="Training plan">
+              <UrlField label="Plan address" hint="The start screen shows the next open trainer session from this address. Leave it empty to hide it."
+                value={s.planUrl} placeholder="http://localhost:3000/api/training/ride" onCommit={(v) => update({ planUrl: v })} />
+            </Section>
+
+            <Section id="appearance" title="Appearance">
+              <Row label="Theme">
+                <Select label="Theme" value={s.theme} onChange={(v) => { const theme = v as ThemeName; applyTheme(theme); update({ theme }) }}>
+                  {THEMES.map((t) => <option key={t} value={t}>{THEME_LABELS[t]}</option>)}
+                </Select>
+              </Row>
+              <ReadOnly label="Units" value="km/h, kg" />
+            </Section>
+
+            <Section id="shortcuts" title="Shortcuts" description="Click a key, then press the new key for it. Escape cancels.">
+              <ul className="flex flex-col gap-2">
+                {(Object.keys(s.shortcuts) as Action[]).map((a) => (
+                  <li key={a} className={ROW}>
+                    <span>{ACTION_LABELS[a]}</span>
+                    <button type="button" aria-label={`Rebind ${ACTION_LABELS[a]}`} className={`${button} w-full ${capturing === a ? 'border-accent text-accent' : ''}`}
+                      onClick={() => { setShortcutError(null); setCapturing(a) }}>
+                      {capturing === a ? 'Press a key' : bindingLabel(s.shortcuts[a])}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {shortcutError ? <p role="alert" className="text-sm text-out">{shortcutError}</p> : null}
+              <button type="button" className={`${button} self-start`} onClick={() => { setCapturing(null); setShortcutError(null); update({ shortcuts: DEFAULT_SETTINGS.shortcuts }) }}>
+                Reset to defaults
+              </button>
+            </Section>
+
+            <Section id="data" title="Data" description="Rides and settings live in this browser only. A backup moves them to another browser or computer.">
+              <div className="flex flex-wrap gap-3">
+                <button type="button" className={button} onClick={async () => download(backupName(), await exportBackup())}>Export backup</button>
+                <label className={`${button} cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}>
+                  Import backup
+                  <input type="file" accept="application/json,.json" className="sr-only" aria-label="Import backup"
+                    onChange={(e) => { void onImport(e.target.files?.[0]); e.target.value = '' }} />
+                </label>
               </div>
-            ) : (
-              <button type="button" className={`${danger} self-start`} onClick={() => setConfirmDelete(true)}>Delete all rides</button>
-            )}
-            {dataMessage ? <p role="status" className="text-sm text-muted">{dataMessage}</p> : null}
-          </Section>
+              <div className="flex flex-col gap-3 border-t border-border pt-5">
+                {confirmDelete ? (
+                  <>
+                    <p>Delete every ride? This cannot be undone.</p>
+                    <div className="flex gap-3">
+                      <button type="button" className={dangerSolid} onClick={() => void onDeleteRides()}>Yes, delete</button>
+                      <button type="button" className={button} onClick={() => setConfirmDelete(false)}>Cancel</button>
+                    </div>
+                  </>
+                ) : (
+                  <button type="button" className={`${danger} self-start`} onClick={() => setConfirmDelete(true)}>Delete all rides</button>
+                )}
+              </div>
+              {dataMessage ? <p role="status" className="text-sm text-muted">{dataMessage}</p> : null}
+            </Section>
+          </div>
         </div>
       </div>
     </main>

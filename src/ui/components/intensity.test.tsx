@@ -18,7 +18,7 @@ const base: RideSnapshot = {
   wattsAvg: 140, wattsNow: 140, targetW: 140, margin: 'in-range',
   cadence: 90, hr: 148, hrZone: 3, speedKmh: 30, distanceKm: 1, position: 'hoods',
   gear: GEARS[11], rideSec: 100, laps: [], sessionAvgW: 130, intervalAvgW: 135, loadReleaseFailed: false,
-  finished: false, begun: true, blockOffsetW: 0, sessionPercent: 0, adjust: null, ftpTest: null,
+  finished: false, begun: true, blockOffsetW: 0, sessionPercent: 0, adjust: null, lastBlock: null, ftpTest: null,
 }
 
 function mockMotion(reduce: boolean) {

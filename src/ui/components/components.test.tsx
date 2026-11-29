@@ -21,7 +21,7 @@ const base: RideSnapshot = {
   session: null, mode: 'erg', paused: false, connection: 'connected',
   wattsAvg: 194, wattsNow: 194, targetW: 192, margin: 'in-range',
   cadence: 90, hr: 148, hrZone: 3, speedKmh: 30, distanceKm: 1, position: 'hoods',
-  gear: GEARS[11], rideSec: 100, laps: [], sessionAvgW: 176, intervalAvgW: 191, loadReleaseFailed: false, finished: false, begun: true, blockOffsetW: 0, sessionPercent: 0, adjust: null, ftpTest: null,
+  gear: GEARS[11], rideSec: 100, laps: [], sessionAvgW: 176, intervalAvgW: 191, loadReleaseFailed: false, finished: false, begun: true, blockOffsetW: 0, sessionPercent: 0, adjust: null, lastBlock: null, ftpTest: null,
 }
 
 describe('PowerPanel', () => {
@@ -50,6 +50,24 @@ describe('PowerPanel', () => {
     expect(section).toHaveClass('pulse')
     expect(section.style.getPropertyValue('--pulse-color')).toBe('var(--zone-2)')
     expect(screen.getByText('Easy 139 W in 2')).toBeInTheDocument()
+  })
+
+  it('shows the last interval score for the first seconds of the next block', () => {
+    const lastBlock = { block: 0, sec: 480, avgW: 205, targetW: 210, onTargetPct: 92, avgHr: 148, driftPct: 3.1 }
+    const at = (leftMs: number) => ({
+      ...base,
+      lastBlock,
+      session: {
+        blockIndex: 1, block: { kind: 'steady', durationSec: 240, power: 0.6 }, blockLeftMs: leftMs, elapsedMs: 0,
+        targetW: 140, next: null, warning: null, finished: false,
+      } as const,
+    })
+    const { rerender, container } = render(<PowerPanel snapshot={at(235_000)} settings={DEFAULT_SETTINGS} />)
+    expect(container.querySelector('[data-part="last-interval"]')).toHaveTextContent(
+      'Last interval 205 W of 210, 92% on target, 148 bpm, HR drift 3.1%',
+    )
+    rerender(<PowerPanel snapshot={at(219_000)} settings={DEFAULT_SETTINGS} />)
+    expect(container.querySelector('[data-part="last-interval"]')).toBeNull()
   })
 
   it('shows target, session average and interval average', () => {

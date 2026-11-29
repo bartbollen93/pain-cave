@@ -7,14 +7,14 @@ beforeEach(async () => {
   await resetDb()
   localStorage.clear()
   document.documentElement.dataset.theme = 'dark'
-  document.head.querySelectorAll('link[data-theme-fonts]').forEach((l) => l.remove())
 })
 
 describe('theme keys', () => {
-  it('cycles dark, insert-coin, cryo and wraps around', () => {
+  it('cycles dark, insert-coin, cryo, christmas and wraps around', () => {
     expect(nextTheme('dark')).toBe('insert-coin')
     expect(nextTheme('insert-coin')).toBe('cryo')
-    expect(nextTheme('cryo')).toBe('dark')
+    expect(nextTheme('cryo')).toBe('christmas')
+    expect(nextTheme('christmas')).toBe('dark')
   })
 
   it('falls back to dark for an unknown value', () => {
@@ -23,6 +23,7 @@ describe('theme keys', () => {
     expect(normalizeTheme('cryo')).toBe('cryo')
     expect(mergeSettings({ theme: 'neon' } as unknown as Partial<Settings>).theme).toBe('dark')
     expect(mergeSettings({ theme: 'cryo' }).theme).toBe('cryo')
+    expect(normalizeTheme('christmas')).toBe('christmas')
   })
 })
 
@@ -31,19 +32,6 @@ describe('applyTheme', () => {
     applyTheme('cryo')
     expect(document.documentElement.dataset.theme).toBe('cryo')
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('cryo')
-  })
-
-  it('loads the fonts of a theme once and none for dark', () => {
-    applyTheme('dark')
-    expect(document.querySelectorAll('link[data-theme-fonts]')).toHaveLength(0)
-    applyTheme('insert-coin')
-    applyTheme('insert-coin')
-    applyTheme('cryo')
-    const links = [...document.querySelectorAll<HTMLLinkElement>('link[data-theme-fonts]')]
-    expect(links.map((l) => l.dataset.themeFonts)).toEqual(['insert-coin', 'cryo'])
-    expect(links[0].href).toContain('Jersey+10')
-    expect(links[0].href).toContain('family=Silkscreen')
-    expect(links[1].href).toContain('Oxanium')
   })
 
   it('still applies when localStorage throws', () => {

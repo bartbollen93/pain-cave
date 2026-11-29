@@ -4,6 +4,7 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import type { TrainerDevice } from './devices/types'
 import { resetDb } from './storage/db'
 import { activeRide, appendSamples, createRide, getRide, listRides } from './storage/rides'
+import { DEFAULT_SETTINGS, saveSettings } from './storage/settings'
 import App from './App'
 
 const created = vi.hoisted(() => [] as TrainerDevice[])
@@ -23,6 +24,7 @@ vi.mock('./devices/simulated', async (importOriginal) => {
 beforeEach(async () => {
   created.length = 0
   await resetDb()
+  await saveSettings({ ...DEFAULT_SETTINGS, welcomed: true })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -40,9 +42,16 @@ async function pressStartAndCountDown(user: ReturnType<typeof userEvent.setup>) 
   vi.useRealTimers()
 }
 
-it('renders the start screen title', () => {
+it('renders the start screen title', async () => {
   render(<App />)
-  expect(screen.getByText('Trainer')).toBeInTheDocument()
+  expect(await screen.findByText('Trainer')).toBeInTheDocument()
+})
+
+it('still opens home when the settings cannot be read', async () => {
+  const settings = await import('./storage/settings')
+  vi.spyOn(settings, 'loadSettings').mockRejectedValueOnce(new Error('blocked'))
+  render(<App />)
+  expect(await screen.findByText('Trainer')).toBeInTheDocument()
 })
 
 it('opens settings and comes back', async () => {
@@ -50,8 +59,37 @@ it('opens settings and comes back', async () => {
   render(<App />)
   await user.click(await screen.findByRole('button', { name: 'Settings' }))
   expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Back' }))
+  await user.click(screen.getByRole('button', { name: 'Home' }))
   expect(screen.getByText('Trainer')).toBeInTheDocument()
+})
+
+it('opens the profile from the badge and from settings, and comes back home', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await user.click(await screen.findByRole('button', { name: 'Profile' }))
+  expect(await screen.findByRole('heading', { name: 'Profile', level: 1 })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Home' }))
+  await user.click(await screen.findByRole('button', { name: 'Settings' }))
+  await user.click(await screen.findByRole('button', { name: 'Profile' }))
+  expect(await screen.findByRole('heading', { name: 'Profile', level: 1 })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Home' }))
+  expect(await screen.findByText('Trainer')).toBeInTheDocument()
+})
+
+it('opens every ride from the home screen and comes back the same way', async () => {
+  const day = new Date(2026, 10, 20).getTime()
+  for (let i = 0; i < 6; i++) {
+    await createRide({ id: `r${i}`, workoutId: null, name: `Ride ${i}`, startedAt: day + i * 1000, status: 'done', session: null, laps: [], durationSec: 60, distanceM: 1, powerPerMin: [] })
+  }
+  const user = userEvent.setup()
+  render(<App />)
+  await user.click(await screen.findByRole('button', { name: 'All activities (6)' }))
+  expect(await screen.findByRole('heading', { name: 'Activities', level: 1 })).toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: /^Open ride Ride 0/ }))
+  await user.click(await screen.findByRole('button', { name: 'Done' }))
+  expect(await screen.findByRole('heading', { name: 'Activities', level: 1 })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Home' }))
+  expect(await screen.findByText('Trainer')).toBeInTheDocument()
 })
 
 it('rides, ends the ride, shows the summary and goes back to start', async () => {

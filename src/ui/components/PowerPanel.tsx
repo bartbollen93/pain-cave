@@ -1,3 +1,4 @@
+import type { BlockScore } from '../../metrics/blockScore'
 import { powerZone } from '../../metrics/zones'
 import type { RideSnapshot } from '../../ride/controller'
 import type { Settings } from '../../storage/settings'
@@ -22,6 +23,7 @@ export function PowerPanel({ snapshot, settings }: Props) {
       ? `${feedback.label.dir === 'up' ? '+' : '-'}${settings.targetStepW} W`
       : `${feedback.label.dir === 'up' ? '+' : '-'}${settings.sessionStepPct}% session`
     : null
+  const lastShown = shownScore(snapshot)
   const zone = wattsAvg !== null ? powerZone(wattsAvg / settings.ftp) : undefined
 
   return (
@@ -71,6 +73,7 @@ export function PowerPanel({ snapshot, settings }: Props) {
         ) : null}
         <Figure label="Session avg" watts={snapshot.sessionAvgW} />
         {snapshot.mode === 'erg' && session ? <Figure label="Interval avg" watts={snapshot.intervalAvgW} /> : null}
+        {lastShown ? <LastInterval score={lastShown} /> : null}
       </div>
     </section>
   )
@@ -80,6 +83,34 @@ function Figure({ label, watts }: { label: string; watts: number | null }) {
   return (
     <span className="whitespace-nowrap">
       {label} <strong className="font-bold text-fg">{watts === null ? '-' : `${watts} W`}</strong>
+    </span>
+  )
+}
+
+// The score of the block just left, for the first seconds of the next one. Very short blocks are not scored.
+const SCORE_SHOWN_MS = 20_000
+const SCORE_MIN_SEC = 30
+function shownScore({ session, lastBlock }: RideSnapshot): BlockScore | null {
+  if (!session || !lastBlock || lastBlock.block === session.blockIndex || lastBlock.sec < SCORE_MIN_SEC) return null
+  const into = session.block.durationSec * 1000 - session.blockLeftMs
+  return into < SCORE_SHOWN_MS ? lastBlock : null
+}
+
+function scoreParts(s: BlockScore): string[] {
+  const parts: string[] = []
+  if (s.avgW !== null) parts.push(s.targetW !== null ? `${s.avgW} W of ${s.targetW}` : `${s.avgW} W`)
+  if (s.onTargetPct !== null) parts.push(`${s.onTargetPct}% on target`)
+  if (s.avgHr !== null) parts.push(`${s.avgHr} bpm`)
+  if (s.driftPct !== null) parts.push(`HR drift ${s.driftPct}%`)
+  return parts
+}
+
+function LastInterval({ score }: { score: BlockScore }) {
+  const parts = scoreParts(score)
+  if (parts.length === 0) return null
+  return (
+    <span data-part="last-interval" className="basis-full text-base">
+      Last interval <strong className="font-semibold text-fg">{parts.join(', ')}</strong>
     </span>
   )
 }

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetDb } from '../../storage/db'
 import { loadSettings } from '../../storage/settings'
 import * as settingsModule from '../../storage/settings'
-import type { Ride, RideSample } from '../../storage/rides'
+import { createRide, type Ride, type RideSample } from '../../storage/rides'
 import { SummaryScreen } from './SummaryScreen'
 
 const ride: Ride = { id: 'r1', workoutId: 'w1', name: 'Sweet Spot 2x20', startedAt: new Date(2026, 10, 26, 8, 0, 0).getTime(), status: 'done', session: null, laps: [], durationSec: 3725 }
@@ -32,6 +32,24 @@ describe('SummaryScreen', () => {
     render(<SummaryScreen ride={{ ...ride, durationSec: 0 }} samples={[]} onDone={() => {}} />)
     expect(screen.getByLabelText('Distance')).toHaveTextContent('0.0 km')
     expect(screen.getByLabelText('Avg speed')).toHaveTextContent('--')
+  })
+
+  it('lists the intervals with their score and the heart rate drift of the long blocks', () => {
+    // Block 0: 15 min at 200 W, heart rate 140 then 147 after the skipped first 2 minutes plus half of the rest.
+    const long = Array.from({ length: 900 }, (_, t) => ({ ...samples[0], t, block: 0, hr: t < 120 + 390 ? 140 : 147 }))
+    const easy = Array.from({ length: 240 }, (_, i) => ({ ...samples[0], t: 900 + i, block: 1, watts: 140, targetW: 140, hr: 130 }))
+    const blip = Array.from({ length: 20 }, (_, i) => ({ ...samples[0], t: 1140 + i, block: 2 }))
+    render(<SummaryScreen ride={ride} samples={[...long, ...easy, ...blip]} onDone={() => {}} />)
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('115:00200 W200 W100%1434.8%')
+    expect(rows[1]).toHaveTextContent('24:00140 W140 W100%130--')
+    expect(screen.getByText(/Heart rate drift on the long steady blocks/)).toHaveTextContent('4.8%')
+  })
+
+  it('shows no intervals for a free ride', () => {
+    render(<SummaryScreen ride={ride} samples={samples} onDone={() => {}} />)
+    expect(screen.queryByLabelText('Intervals')).toBeNull()
   })
 
   it('downloads a .fit file named after the date and workout', async () => {
@@ -76,11 +94,21 @@ describe('SummaryScreen FTP test', () => {
   beforeEach(async () => { await resetDb() })
   const testRide = (count: number): Ride => ({ ...ride, ftpTestPower: { sum: 265 * count, count } })
 
+  it('keeps settings saved elsewhere while the FTP result was open', async () => {
+    render(<SummaryScreen ride={testRide(1200)} samples={samples} showFtpResult onDone={() => {}} />)
+    const use = await screen.findByRole('button', { name: 'Use 252 W' })
+    await settingsModule.saveSettings({ ...(await loadSettings()), theme: 'cryo' })
+    await userEvent.click(use)
+    await waitFor(async () => expect((await loadSettings()).ftp).toBe(252))
+    expect((await loadSettings()).theme).toBe('cryo')
+  })
+
   it('saves the measured FTP to Settings', async () => {
     render(<SummaryScreen ride={testRide(1200)} samples={samples} showFtpResult onDone={() => {}} />)
     await userEvent.click(await screen.findByRole('button', { name: 'Use 252 W' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect((await loadSettings()).ftp).toBe(252)
+    expect((await loadSettings()).ftpHistory.at(-1)).toMatchObject({ ftpW: 252, source: 'test' })
   })
 
   it('keeps the dialog open with an alert when saving fails', async () => {
@@ -114,5 +142,29 @@ describe('SummaryScreen FTP test', () => {
     render(<SummaryScreen ride={testRide(1200)} samples={samples} onDone={() => {}} />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByLabelText('FTP test')).toHaveTextContent('252 W')
+  })
+})
+
+describe('SummaryScreen personal records', () => {
+  beforeEach(async () => { await resetDb() })
+
+  it('names the records this ride holds', async () => {
+    await createRide({ ...ride, id: 'older', startedAt: 1, bestPowers: { 5: 600, 60: 250 } })
+    const mine = { ...ride, bestPowers: { 5: 500, 60: 300, 300: 260 } }
+    await createRide(mine)
+    render(<SummaryScreen ride={mine} samples={samples} onDone={() => {}} />)
+    const box = await screen.findByRole('region', { name: 'Personal records' })
+    expect(box).toHaveTextContent('1 min300 W')
+    expect(box).toHaveTextContent('5 min260 W')
+    expect(box).not.toHaveTextContent('5 s')
+  })
+
+  it('shows nothing when the ride holds no record', async () => {
+    await createRide({ ...ride, id: 'older', startedAt: 1, bestPowers: { 5: 600 } })
+    const mine = { ...ride, bestPowers: { 5: 500 } }
+    await createRide(mine)
+    render(<SummaryScreen ride={mine} samples={samples} onDone={() => {}} />)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('region', { name: 'Personal records' })).not.toBeInTheDocument()
   })
 })
