@@ -44,7 +44,7 @@ describe('PowerPanel', () => {
       warning: { secondsLeft: 2, label: 'Easy 139 W in 2' }, finished: false,
     } as const
     const { container } = render(
-      <PowerPanel snapshot={{ ...base, session: { ...session } }} settings={DEFAULT_SETTINGS} />,
+      <PowerPanel snapshot={{ ...base, session: { ...session, upcoming: [] } }} settings={DEFAULT_SETTINGS} />,
     )
     const section = container.querySelector('section') as HTMLElement
     expect(section).toHaveClass('pulse')
@@ -58,9 +58,12 @@ describe('PowerPanel', () => {
       ...base,
       lastBlock,
       session: {
-        blockIndex: 1, block: { kind: 'steady', durationSec: 240, power: 0.6 }, blockLeftMs: leftMs, elapsedMs: 0,
-        targetW: 140, next: null, warning: null, finished: false,
-      } as const,
+        ...({
+          blockIndex: 1, block: { kind: 'steady', durationSec: 240, power: 0.6 }, blockLeftMs: leftMs, elapsedMs: 0,
+          targetW: 140, next: null, warning: null, finished: false,
+        } as const),
+        upcoming: [],
+      },
     })
     const { rerender, container } = render(<PowerPanel snapshot={at(235_000)} settings={DEFAULT_SETTINGS} />)
     expect(container.querySelector('[data-part="last-interval"]')).toHaveTextContent(
@@ -76,7 +79,7 @@ describe('PowerPanel', () => {
       targetW: 192, next: null, warning: null, finished: false,
     } as const
     const { container } = render(
-      <PowerPanel snapshot={{ ...base, session: { ...session } }} settings={DEFAULT_SETTINGS} />,
+      <PowerPanel snapshot={{ ...base, session: { ...session, upcoming: [] } }} settings={DEFAULT_SETTINGS} />,
     )
     expect(container).toHaveTextContent('Target 192 W')
     expect(container).toHaveTextContent('Session avg 176 W')
@@ -236,7 +239,7 @@ describe('block hover label', () => {
 
 describe('block progress bar', () => {
   const sv = (block: SessionView['block'], blockLeftMs: number): SessionView => ({
-    blockIndex: 0, block, blockLeftMs, elapsedMs: 0, targetW: null, next: null, warning: null, finished: false,
+    blockIndex: 0, block, blockLeftMs, elapsedMs: 0, targetW: null, next: null, upcoming: [], warning: null, finished: false,
   })
   const steady = { kind: 'steady', durationSec: 100, power: 0.8 } as const
   it('fills with the block progress in the zone colour', () => {
@@ -256,6 +259,13 @@ describe('block progress bar', () => {
   it('is on GearCard in a free block with the block time left', () => {
     render(<GearCard gear={GEARS[11]} total={24} session={sv({ kind: 'free', durationSec: 300 }, 125_000)} />)
     expect(screen.getByRole('progressbar', { name: 'Block progress' })).toHaveAttribute('aria-valuenow', '58')
+    expect(screen.getByText('Block left 2:05')).toBeInTheDocument()
+  })
+  it('lists the next two blocks on GearCard in a free block of a workout', () => {
+    const next = { block: { kind: 'steady', durationSec: 60, power: 1.12 }, targetW: 265, endW: null } as const
+    render(<GearCard gear={GEARS[11]} total={24} session={{ ...sv({ kind: 'free', durationSec: 300 }, 125_000), upcoming: [next, next, next] }} />)
+    expect(within(screen.getByRole('list', { name: 'Up next' })).getAllByText('1 min @ 265 W')).toHaveLength(2)
+    expect(screen.getByText('+1 more')).toBeInTheDocument()
     expect(screen.getByText('Block left 2:05')).toBeInTheDocument()
   })
   it('is absent on GearCard in a pure free ride', () => {

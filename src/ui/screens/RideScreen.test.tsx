@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSimulatedTrainer } from '../../devices/simulated'
@@ -60,8 +60,16 @@ describe('RideScreen in ERG', () => {
     expect(screen.getByText('Simulated trainer')).toBeInTheDocument()
     expect(screen.getByText('Interval left')).toBeInTheDocument()
     expect(screen.getByText('1:00')).toBeInTheDocument()
-    expect(screen.getByText('Next: 1 min hard at 160 W')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Up next' })).getByText('1 min @ 160 W')).toBeInTheDocument()
+    expect(screen.queryByText(/^Next:/)).not.toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Workout profile' })).toBeInTheDocument()
+  })
+
+  it('says Last block once the ride is in the last block', async () => {
+    const { user } = await setup()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByText('Last block')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Up next' })).not.toBeInTheDocument()
   })
 
   it('raises the shown target by 5 on ArrowUp', async () => {

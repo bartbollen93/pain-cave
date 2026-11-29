@@ -31,7 +31,7 @@ const workout: Workout = {
 }
 const session = {
   blockIndex: 0, block: workout.blocks[0], blockLeftMs: 30_000, elapsedMs: 30_000, targetW: 118,
-  next: { block: workout.blocks[1], targetW: 189 }, warning: null, finished: false,
+  next: { block: workout.blocks[1], targetW: 189 }, upcoming: [], warning: null, finished: false,
 } as SessionView
 const snap: RideSnapshot = {
   session, mode: 'erg', paused: false, connection: 'connected',

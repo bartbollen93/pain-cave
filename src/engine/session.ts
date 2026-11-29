@@ -9,6 +9,9 @@ export type SessionState = {
   blockOffsetW: Record<number, number>
 }
 
+// A block after the current one. targetW is the target at its start (null for free), endW the end of a ramp.
+export type UpcomingBlock = { block: Block; targetW: number | null; endW: number | null }
+
 export type SessionView = {
   blockIndex: number
   block: Block
@@ -16,6 +19,7 @@ export type SessionView = {
   elapsedMs: number
   targetW: number | null // null for free blocks
   next: { block: Block; targetW: number | null } | null
+  upcoming: UpcomingBlock[] // every block after the current one, empty when finished
   warning: { secondsLeft: 1 | 2 | 3; label: string } | null
   finished: boolean
 }
@@ -89,6 +93,11 @@ export function view(s: SessionState, now: number): SessionView {
     ? { block: nextBlock, targetW: targetFor(s, blockIndex + 1, 0) }
     : null
 
+  const upcoming: UpcomingBlock[] = []
+  for (let i = blockIndex + 1; !finished && i < blocks.length; i++) {
+    upcoming.push({ block: blocks[i], targetW: targetFor(s, i, 0), endW: blocks[i].kind === 'ramp' ? targetFor(s, i, 1) : null })
+  }
+
   let warning: SessionView['warning'] = null
   if (next && blockLeftMs > 0 && blockLeftMs <= WARNING_MS) {
     const secondsLeft = Math.min(3, Math.max(1, Math.ceil(blockLeftMs / 1000))) as 1 | 2 | 3
@@ -98,7 +107,7 @@ export function view(s: SessionState, now: number): SessionView {
     }
   }
 
-  return { blockIndex, block, blockLeftMs, elapsedMs: pos, targetW, next, warning, finished }
+  return { blockIndex, block, blockLeftMs, elapsedMs: pos, targetW, next, upcoming, warning, finished }
 }
 
 export function start(s: SessionState, now: number): SessionState {

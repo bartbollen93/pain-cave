@@ -13,6 +13,7 @@ import { BlockProgress } from '../components/BlockProgress'
 import { GearCard } from '../components/GearCard'
 import { HeartRateCard } from '../components/HeartRateCard'
 import { PowerPanel } from '../components/PowerPanel'
+import { UpNextList } from '../components/UpNextList'
 import { useCountdownSound } from '../components/useCountdownSound'
 import { RideGate, type GateState } from '../components/RideGate'
 import { ShortcutBar } from '../components/ShortcutBar'
@@ -43,12 +44,6 @@ function clock(sec: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`
 }
 
-function duration(sec: number): string {
-  if (sec % 60 === 0) return `${sec / 60} min`
-  if (sec < 60) return `${sec} s`
-  return `${clock(sec)} min`
-}
-
 function blockLine(view: SessionView, workout: Workout, ftp: number): string {
   const where = `Block ${view.blockIndex + 1} of ${workout.blocks.length}`
   const b = view.block
@@ -56,16 +51,6 @@ function blockLine(view: SessionView, workout: Workout, ftp: number): string {
   if (b.kind === 'free') return `${where}, free riding`
   if (b.kind === 'ramp') return `${where}, ramp ${Math.round(b.powerLow * ftp)} to ${Math.round(b.powerHigh * ftp)} W`
   return `${where} at ${view.targetW} W`
-}
-
-function nextLine(view: SessionView): string {
-  const next = view.next
-  if (!next) return 'Last block'
-  const dur = duration(next.block.durationSec)
-  if (next.targetW === null) return `Next: ${dur} free riding`
-  const cur = view.targetW
-  const word = cur === null || next.targetW === cur ? 'steady' : next.targetW < cur ? 'easy' : 'hard'
-  return `Next: ${dur} ${word} at ${next.targetW} W`
 }
 
 // The ready popup: what the ride is, then one line per device.
@@ -239,11 +224,11 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
           ) : (
             <div className="theme-card flex grow flex-col justify-between rounded-[20px] bg-panel px-7 py-6">
               <span data-part="label" className={LABEL}>Interval left</span>
-              <span data-readout="interval" className="theme-big font-numeric text-[88px] font-bold leading-none">
+              <span data-readout="interval" className="theme-big font-numeric text-[56px] font-bold leading-none">
                 {clock(Math.ceil(view.blockLeftMs / 1000))}
               </span>
               <BlockProgress block={view.block} blockLeftMs={view.blockLeftMs} />
-              <span className="text-[15px] text-muted">{nextLine(view)}</span>
+              <UpNextList upcoming={view.upcoming} max={3} />
             </div>
           )}
           <div className="grid grid-cols-2 gap-5">
