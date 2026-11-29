@@ -13,6 +13,7 @@ import { BlockProgress } from '../components/BlockProgress'
 import { GearCard } from '../components/GearCard'
 import { HeartRateCard } from '../components/HeartRateCard'
 import { PowerPanel } from '../components/PowerPanel'
+import { duration } from '../components/upNext'
 import { useCountdownSound } from '../components/useCountdownSound'
 import { RideGate, type GateState } from '../components/RideGate'
 import { ShortcutBar } from '../components/ShortcutBar'
@@ -41,12 +42,6 @@ function clock(sec: number): string {
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)
   return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`
-}
-
-function duration(sec: number): string {
-  if (sec % 60 === 0) return `${sec / 60} min`
-  if (sec < 60) return `${sec} s`
-  return `${clock(sec)} min`
 }
 
 function blockLine(view: SessionView, workout: Workout, ftp: number): string {
