@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { CARD, DANGER, LABEL, LIST, PRIMARY, RIDE, SECONDARY, THEME_FIELD, TITLE_ROW } from './startStyles'
+import { DANGER, GHOST, LABEL, LIST_CARD, LIST_ROW, PRIMARY, RIDE, SECONDARY, THEME_FIELD, TITLE_ROW } from './startStyles'
 import { ActivityOverview } from '../components/ActivityOverview'
 import { connectTrainer as connectFtms, reconnectTrainer as reconnectFtms } from '../../devices/ftms'
 import { connectHeartRate as connectHrm, reconnectHeartRate as reconnectHrm } from '../../devices/heartRate'
 import { createSimulatedTrainer } from '../../devices/simulated'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
-import { activeRide, finishRide, type Ride } from '../../storage/rides'
+import { activeRide, finishRide, type Ride, listRides } from '../../storage/rides'
 import { ThemeSelect } from '../../theme/ThemeSelect'
+import { greeting, initials } from '../../profile/rider'
+import { weekLine, weekTotals } from '../../metrics/week'
+import { BUTTON_SECONDARY } from '../components/buttons'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../../storage/settings'
 import { deleteWorkout, listWorkouts, saveWorkout } from '../../storage/workouts'
 import { BUILTIN_WORKOUTS, isBuiltin } from '../../workout/builtin'
@@ -35,8 +38,12 @@ type Props = {
   // Rejecting keeps the start screen, with its devices, and shows the error.
   onRide: (workout: Workout | null, resume: Ride | undefined, devices: RideDevices) => void | Promise<void>
   onSettings: () => void
+  // Opens the rider's profile from the badge in the header.
+  onProfile?: () => void
   // Opens the summary of a finished ride.
   onOpenRide?: (ride: Ride) => void
+  // Opens the Activities screen with every ride.
+  onShowAllRides?: () => void
   connectTrainer?: ConnectTrainer
   connectHeartRate?: ConnectHeartRate
   // True on the first start screen after the page loads: the remembered trainer and strap reconnect without a click.
@@ -77,7 +84,7 @@ function DeviceCard(props: {
     ? `${props.device?.name}, connected`
     : props.state === 'connecting' ? 'Connecting' : props.idle
   return (
-    <div role="group" aria-label={props.title} className={`${CARD} flex flex-col justify-center gap-3`}>
+    <div role="group" aria-label={props.title} className="flex min-h-24 flex-col justify-center gap-3 px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex items-center gap-3">
           <DeviceIcon kind={props.icon} connected={connected} />
@@ -135,10 +142,18 @@ function useDeviceState(device: { onState(cb: (s: ConnectionState) => void): () 
 }
 
 export function StartScreen({
-  onRide, onSettings, onOpenRide, connectTrainer = connectFtms, connectHeartRate = connectHrm,
+  onRide, onSettings, onProfile = () => {}, onOpenRide, onShowAllRides, connectTrainer = connectFtms, connectHeartRate = connectHrm,
   autoReconnect = false, reconnectTrainer = reconnectFtms, reconnectHeartRate = reconnectHrm,
 }: Props) {
   const [settings, setSettings] = useState<Settings | null>(null)
+  // The greeting follows the time the home screen opened.
+  const [openedAt] = useState(() => new Date())
+  const [week, setWeek] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    listRides().then((rides) => { if (live) setWeek(weekLine(weekTotals(rides, openedAt))) }, () => {})
+    return () => { live = false }
+  }, [openedAt])
   const [workouts, setWorkouts] = useState<Workout[]>([])
   const [resumable, setResumable] = useState<Ride | null>(null)
   const [trainer, setTrainer] = useState<{ device: TrainerDevice; connect: ConnectTrainer; remember: boolean } | null>(null)
@@ -351,7 +366,22 @@ export function StartScreen({
   return (
     <main className="flex min-h-screen flex-col gap-8 bg-bg px-6 py-10 text-fg lg:px-14">
       <header className="flex items-center justify-between gap-4">
-        <h1 data-part="app-title" className="font-numeric text-[28px] font-bold">Trainer</h1>
+        <div className="flex items-center gap-4">
+          <button type="button" aria-label="Profile" onClick={onProfile}
+            className={`${BUTTON_SECONDARY} inline-flex size-12 shrink-0 items-center justify-center rounded-full text-base font-bold`}>
+            {settings && initials(settings.name) ? initials(settings.name) : (
+              <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5">
+                <circle cx="10" cy="7" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <path d="M3.5 17c.8-3.3 3.4-5 6.5-5s5.7 1.7 6.5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
+            )}
+          </button>
+          <div className="flex flex-col">
+            <p className="text-[15px] text-muted">{greeting(settings?.name ?? '', openedAt)}</p>
+            <h1 data-part="app-title" className="font-numeric text-[28px] leading-tight font-bold">Trainer</h1>
+            {week ? <p className="text-sm text-muted">{week}</p> : null}
+          </div>
+        </div>
         <div className="flex items-center gap-4 text-[15px] text-muted">
           {settings ? (
             <span>
@@ -403,39 +433,41 @@ export function StartScreen({
             <h2 className={LABEL}>Devices</h2>
             {!hasBluetooth ? <p className="min-w-0 flex-1 text-sm text-near max-sm:order-last max-sm:basis-full">Use Chrome or Edge to connect your trainer.</p> : null}
           </div>
-          <DeviceCard
-            title="Smart trainer"
-            icon="trainer"
-            disconnecting={disconnecting.trainer}
-            locked={starting}
-            onDisconnect={() => onDisconnect('trainer')}
-            device={trainer?.device ?? null}
-            state={connecting.trainer ? 'connecting' : trainerState}
-            idle="Not connected"
-            canConnect={hasBluetooth}
-            onConnect={() => onConnectTrainer(connectTrainer, true)}
-            error={deviceError.trainer}
-            extra={
-              import.meta.env.DEV ? (
-                <button type="button" className={SECONDARY} disabled={connecting.trainer} onClick={() => onConnectTrainer(simulated, false)}>
-                  Use simulated trainer
-                </button>
-              ) : null
-            }
-          />
-          <DeviceCard
-            title="Heart rate"
-            icon="heartRate"
-            disconnecting={disconnecting.hr}
-            locked={starting}
-            onDisconnect={() => onDisconnect('hr')}
-            device={hr}
-            state={connecting.hr ? 'connecting' : hrState}
-            idle="Not connected, optional"
-            canConnect={hasBluetooth}
-            onConnect={onConnectHr}
-            error={deviceError.hr}
-          />
+          <div className={LIST_CARD}>
+            <DeviceCard
+              title="Smart trainer"
+              icon="trainer"
+              disconnecting={disconnecting.trainer}
+              locked={starting}
+              onDisconnect={() => onDisconnect('trainer')}
+              device={trainer?.device ?? null}
+              state={connecting.trainer ? 'connecting' : trainerState}
+              idle="Not connected"
+              canConnect={hasBluetooth}
+              onConnect={() => onConnectTrainer(connectTrainer, true)}
+              error={deviceError.trainer}
+              extra={
+                import.meta.env.DEV ? (
+                  <button type="button" className={SECONDARY} disabled={connecting.trainer} onClick={() => onConnectTrainer(simulated, false)}>
+                    Use simulated trainer
+                  </button>
+                ) : null
+              }
+            />
+            <DeviceCard
+              title="Heart rate"
+              icon="heartRate"
+              disconnecting={disconnecting.hr}
+              locked={starting}
+              onDisconnect={() => onDisconnect('hr')}
+              device={hr}
+              state={connecting.hr ? 'connecting' : hrState}
+              idle="Not connected, optional"
+              canConnect={hasBluetooth}
+              onConnect={onConnectHr}
+              error={deviceError.hr}
+            />
+          </div>
           {/* Shifters (Zwift Click) get a card here once the spike ride shows they work. */}
         </section>
 
@@ -461,9 +493,9 @@ export function StartScreen({
           {plan.status === 'error' ? (
             <p className="text-sm text-muted">Could not reach the training plan at {settings?.planUrl}. Is workdesk running?</p>
           ) : null}
-          <ul className={LIST}>
+          <ul className={LIST_CARD}>
             {plan.ride ? (
-              <li aria-label="From your plan" className={`${CARD} flex flex-wrap items-center gap-5 border border-accent`}>
+              <li aria-label="From your plan" className={`${LIST_ROW} rounded-t-2xl bg-[color-mix(in_oklab,var(--accent)_8%,transparent)]`}>
                 <MiniProfile workout={plan.ride.workout} ftp={(settings ?? DEFAULT_SETTINGS).ftp} />
                 <div className="flex min-w-0 flex-grow flex-col gap-1">
                   <span className="text-sm font-semibold text-accent">From your plan, {planDay(plan.ride.date)}</span>
@@ -476,7 +508,7 @@ export function StartScreen({
               </li>
             ) : null}
             {workouts.map(w => (
-              <li key={w.id} className={`${CARD} flex flex-wrap items-center gap-5`}>
+              <li key={w.id} className={LIST_ROW}>
                 <MiniProfile workout={w} ftp={(settings ?? DEFAULT_SETTINGS).ftp} />
                 <div className="flex min-w-0 flex-grow flex-col gap-1">
                   <span className="text-lg font-semibold">{w.name}</span>
@@ -493,7 +525,7 @@ export function StartScreen({
                     </button>
                   </div>
                 ) : (
-                  <button type="button" className={SECONDARY} aria-label={`Delete ${w.name}`} onClick={() => setConfirmDelete(w.id)}>
+                  <button type="button" className={GHOST} aria-label={`Delete ${w.name}`} onClick={() => setConfirmDelete(w.id)}>
                     Delete
                   </button>
                 )}
@@ -502,7 +534,7 @@ export function StartScreen({
                 </button>
               </li>
             ))}
-            <li className={`${CARD} flex flex-wrap items-center gap-5`}>
+            <li className={LIST_ROW}>
               <div className={`${PROFILE_SIZE} flex items-center justify-center rounded-lg border border-dashed border-border text-[13px] text-muted`}>
                 no target
               </div>
@@ -518,7 +550,7 @@ export function StartScreen({
         </section>
       </div>
 
-      <ActivityOverview ftp={(settings ?? DEFAULT_SETTINGS).ftp} onOpen={onOpenRide} />
+      <ActivityOverview ftp={(settings ?? DEFAULT_SETTINGS).ftp} onOpen={onOpenRide} onShowAll={onShowAllRides} />
 
       <footer className="mt-auto text-[13px] text-muted">
         Works in Chrome or Edge. Rides are saved in this browser and can be exported as .fit for Strava.

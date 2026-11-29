@@ -14,7 +14,6 @@ import { GearCard } from '../components/GearCard'
 import { HeartRateCard } from '../components/HeartRateCard'
 import { PowerPanel } from '../components/PowerPanel'
 import { useCountdownSound } from '../components/useCountdownSound'
-import { useSpokenCues } from '../components/useSpokenCues'
 import { RideGate, type GateState } from '../components/RideGate'
 import { ShortcutBar } from '../components/ShortcutBar'
 import { ShortcutHelp } from '../components/ShortcutHelp'
@@ -119,7 +118,6 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
   const snap = useRide(controller)!
   const [helpOpen, setHelpOpen] = useState(false)
   useCountdownSound(snap.session, settings.blockSound)
-  useSpokenCues(snap, settings.spokenCues)
   const [releaseDismissed, setReleaseDismissed] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
   const [reconnectError, setReconnectError] = useState<string | null>(null)

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadSettings, saveSettings } from '../storage/settings'
+import { SelectArrow } from '../ui/components/SelectArrow'
 import { applyTheme, normalizeTheme, THEME_EVENT, THEME_LABELS, THEMES, type ThemeName } from './themes'
 
 // A theme dropdown that keeps itself in step with the theme key and saves the pick on its own,
@@ -26,8 +27,11 @@ export function ThemeSelect({ className }: { className?: string }) {
   }
 
   return (
-    <select aria-label="Theme" className={className} value={theme} onChange={(e) => pick(e.target.value as ThemeName)}>
-      {THEMES.map((t) => <option key={t} value={t}>{THEME_LABELS[t]}</option>)}
-    </select>
+    <span className="relative inline-block">
+      <select aria-label="Theme" className={`${className ?? ''} appearance-none pr-9`} value={theme} onChange={(e) => pick(e.target.value as ThemeName)}>
+        {THEMES.map((t) => <option key={t} value={t}>{THEME_LABELS[t]}</option>)}
+      </select>
+      <SelectArrow />
+    </span>
   )
 }

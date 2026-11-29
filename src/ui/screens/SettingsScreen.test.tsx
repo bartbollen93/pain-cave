@@ -1,7 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { hrZoneUppers } from '../../metrics/zones'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../storage/settings'
 import { resetDb } from '../../storage/db'
 import { SettingsScreen } from './SettingsScreen'
@@ -11,14 +10,23 @@ afterEach(() => vi.restoreAllMocks())
 
 async function open(patch: Partial<typeof DEFAULT_SETTINGS> = {}) {
   await saveSettings({ ...DEFAULT_SETTINGS, ...patch })
-  render(<SettingsScreen onBack={() => {}} />)
-  await screen.findByRole('heading', { name: 'Rider' })
+  render(<SettingsScreen onBack={() => {}} onProfile={onProfile} />)
+  await screen.findByRole('heading', { name: 'Heart rate zones' })
 }
+const onProfile = vi.fn()
 
 describe('SettingsScreen', () => {
-  it('asks for the weight when it is unknown', async () => {
+  it('points to the profile for the rider numbers', async () => {
     await open()
-    expect(screen.getByText('Add your weight for a better speed')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Rider' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('FTP')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Profile' }))
+    expect(onProfile).toHaveBeenCalled()
+  })
+
+  it('shows the max heart rate the zones come from', async () => {
+    await open({ maxHr: 180, hrZones: { kind: 'max', maxHr: 180 } })
+    expect(screen.getByText('180 bpm')).toBeInTheDocument()
   })
 
   it('saves the plan address and the ride sound options', async () => {
@@ -28,15 +36,14 @@ describe('SettingsScreen', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('http://')
     await userEvent.clear(url)
     await userEvent.type(url, 'http://localhost:3000/api/training/ride{Enter}')
-    await userEvent.click(screen.getByLabelText('Spoken cues'))
     await userEvent.click(screen.getByLabelText('Countdown beep'))
     await waitFor(async () => {
       const saved = await loadSettings()
       expect(saved.planUrl).toBe('http://localhost:3000/api/training/ride')
-      expect(saved.spokenCues).toBe(true)
       expect(saved.blockSound).toBe(false)
     })
     expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByLabelText('Spoken cues')).not.toBeInTheDocument()
   })
 
   it('fills the preset CdA for a tt bike and hides drops', async () => {
@@ -70,18 +77,6 @@ describe('SettingsScreen', () => {
     for (const t of ['under 115', '115 to 134', '135 to 153', '154 to 172', '173 and up']) {
       expect(screen.getByText(t)).toBeInTheDocument()
     }
-  })
-
-  it('moves the heart rate ranges when max heart rate changes', async () => {
-    await open()
-    const el = screen.getByLabelText('Max heart rate')
-    await userEvent.clear(el)
-    await userEvent.type(el, '180')
-    const u = hrZoneUppers({ kind: 'max', maxHr: 180 })
-    for (const t of [`under ${u[0] + 1}`, `${u[0] + 1} to ${u[1]}`, `${u[1] + 1} to ${u[2]}`, `${u[2] + 1} to ${u[3]}`, `${u[3] + 1} and up`]) {
-      expect(screen.getByText(t)).toBeInTheDocument()
-    }
-    await waitFor(async () => expect((await loadSettings()).hrZones).toEqual({ kind: 'max', maxHr: 180 }))
   })
 
   it('accepts four custom boundaries and rejects a lower one after a higher one', async () => {
@@ -149,7 +144,7 @@ describe('SettingsScreen', () => {
 describe('SettingsScreen theme', () => {
   it('applies the chosen theme at once and saves it', async () => {
     await open()
-    expect(screen.getByRole('heading', { name: 'Look' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument()
     const select = screen.getByLabelText('Theme')
     expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Dark', 'Insert Coin', 'Cryo', 'Sleigh Ride'])
     await userEvent.selectOptions(select, 'cryo')

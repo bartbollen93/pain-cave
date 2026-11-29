@@ -77,6 +77,7 @@ describe('saving a ride end to end', () => {
       expect(r.avgHr).toBe(140)
       expect(r.distanceM).toBeGreaterThan(0)
       expect(r.powerPerMin).toHaveLength(2)
+      expect(r.bestPowers?.[60]).toBeGreaterThan(0)
     }
     const samples = await getSamples(stored.id)
     expect(stored.distanceM).toBe(samples.at(-1)!.distanceM)

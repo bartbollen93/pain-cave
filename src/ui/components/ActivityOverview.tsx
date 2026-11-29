@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { downsample, formatDateTime, formatDay, formatDuration, rideStats } from '../../metrics/rideStats'
 import { powerZone } from '../../metrics/zones'
 import { deleteRide, getSamples, listRides, patchRideIfExists, type Ride } from '../../storage/rides'
-import { CARD, DANGER, LABEL, LIST, SECONDARY, TITLE_ROW } from '../screens/startStyles'
+import { CARD, DANGER, GHOST, LABEL, LIST_CARD, SECONDARY, TITLE_ROW } from '../screens/startStyles'
 import { ZONE_BG } from './zoneClasses'
 
-const SHOWN = 10
+const SHOWN = 5
 const MAX_BARS = 64
 const MAX_PARALLEL = 3
 
@@ -36,9 +36,10 @@ function Sparkline({ perMin: all, ftp }: { perMin: number[]; ftp: number }) {
   )
 }
 
+// Every stat has the same width, so the columns line up from one ride to the next whatever the values are.
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <span className="flex flex-col">
+    <span className="flex w-24 flex-col">
       <span className="text-xs text-muted">{label}</span>
       <span className="font-numeric text-xl font-semibold text-fg">{value}</span>
     </span>
@@ -92,24 +93,25 @@ function Row({ ride, ftp, onOpen, onDeleted }: { ride: Ride; ftp: number; onOpen
     }
   }
   return (
-    <li className={`${CARD} flex items-center gap-4 max-sm:flex-col max-sm:items-stretch`}>
+    <li className="flex items-center gap-4 px-5 py-4 max-sm:flex-col max-sm:items-stretch">
       <button
         type="button"
         aria-label={`Open ride ${label}`}
         aria-describedby={statsId}
         onClick={() => onOpen(ride)}
-        className="group flex min-w-0 flex-grow cursor-pointer flex-wrap items-center gap-x-6 gap-y-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+        className="group flex min-w-0 flex-grow cursor-pointer flex-wrap items-center gap-x-8 gap-y-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
       >
-        <span className="flex min-w-48 flex-col gap-1">
-          <span className="text-lg font-semibold group-hover:text-accent">{ride.name}</span>
+        <span className="flex w-56 min-w-0 flex-col gap-1">
+          <span className="truncate text-lg font-semibold group-hover:text-accent">{ride.name}</span>
           <span className="text-sm text-muted">{formatDateTime(ride.startedAt)}</span>
         </span>
-        <span id={statsId} className="flex flex-wrap gap-x-6 gap-y-2">
+        <span id={statsId} className="flex flex-wrap gap-x-4 gap-y-2">
           <Stat label="Time" value={formatDuration(ride.durationSec)} />
           <Stat label="Distance" value={stats ? `${(stats.distanceM / 1000).toFixed(1)} km` : dash} />
           <Stat label="Avg power" value={stats?.avgPowerW != null ? `${stats.avgPowerW} W` : dash} />
           <Stat label="Avg HR" value={stats?.avgHr != null ? `${stats.avgHr} bpm` : dash} />
-          {stats?.hrDriftPct != null ? <Stat label="HR drift" value={`${stats.hrDriftPct}%`} /> : null}
+          {/* The slot stays when a ride has no drift, so the sparkline lines up on every row. */}
+          {stats?.hrDriftPct != null ? <Stat label="HR drift" value={`${stats.hrDriftPct}%`} /> : <span className="w-24" aria-hidden="true" />}
         </span>
         {stats && stats.powerPerMin.length > 0 ? <Sparkline perMin={stats.powerPerMin} ftp={ftp} /> : <span className="h-8 w-32 shrink-0" aria-hidden="true" />}
       </button>
@@ -121,46 +123,88 @@ function Row({ ride, ftp, onOpen, onDeleted }: { ride: Ride; ftp: number; onOpen
           <button type="button" className={SECONDARY} onClick={() => { restoreFocus.current = true; setConfirm(false) }}>Cancel</button>
         </div>
       ) : (
-        <button type="button" ref={deleteRef} className={SECONDARY} aria-label={`Delete ride ${label}`} onClick={() => setConfirm(true)}>Delete</button>
+        <button type="button" ref={deleteRef} className={GHOST} aria-label={`Delete ride ${label}`} onClick={() => setConfirm(true)}>Delete</button>
       )}
     </li>
   )
 }
 
-export function ActivityOverview({ ftp, onOpen = () => {} }: { ftp: number; onOpen?: (r: Ride) => void }) {
+const isListed = (r: Ride) => r.status === 'done' && r.durationSec > 0
+
+// Finished rides, newest first; null until the first load is in.
+function useRides() {
   const [rides, setRides] = useState<Ride[] | null>(null)
-  const [all, setAll] = useState(false)
-  const heading = useRef<HTMLHeadingElement>(null)
   const load = useCallback(async () => {
     const list = await listRides()
-    setRides(list.filter((r) => r.status === 'done' && r.durationSec > 0).sort((a, b) => b.startedAt - a.startedAt))
+    setRides(list.filter(isListed).sort((a, b) => b.startedAt - a.startedAt))
   }, [])
   useEffect(() => {
     let live = true
     void listRides().then((list) => {
-      if (live) setRides(list.filter((r) => r.status === 'done' && r.durationSec > 0).sort((a, b) => b.startedAt - a.startedAt))
+      if (live) setRides(list.filter(isListed).sort((a, b) => b.startedAt - a.startedAt))
     })
     return () => { live = false }
   }, [])
+  return { rides, load }
+}
+
+const EMPTY = 'No rides yet. Your finished rides show up here.'
+
+// The latest rides on the home screen. Older ones are on the Activities screen, so the home screen keeps its height.
+export function ActivityOverview({ ftp, onOpen = () => {}, limit = SHOWN, onShowAll }: {
+  ftp: number; onOpen?: (r: Ride) => void; limit?: number; onShowAll?: () => void
+}) {
+  const { rides, load } = useRides()
+  const heading = useRef<HTMLHeadingElement>(null)
   if (rides === null) return null
-  const visible = all ? rides : rides.slice(0, SHOWN)
   return (
     <section aria-labelledby="activities-title" className="flex flex-col gap-3">
       <div className={TITLE_ROW}>
         <h2 id="activities-title" ref={heading} tabIndex={-1} className={`${LABEL} outline-none`}>Activities</h2>
-        {rides.length > SHOWN ? (
-          <button type="button" className={SECONDARY} aria-expanded={all} onClick={() => setAll((a) => !a)}>
-            {all ? 'Show fewer' : 'Show all'}
-          </button>
+        {rides.length > limit && onShowAll ? (
+          <button type="button" className={SECONDARY} onClick={onShowAll}>All activities ({rides.length})</button>
         ) : null}
       </div>
       {rides.length === 0 ? (
-        <p className={`${CARD} text-muted`}>No rides yet. Your finished rides show up here.</p>
+        <p className={`${CARD} text-muted`}>{EMPTY}</p>
       ) : (
-        <ul className={LIST}>
-          {visible.map((r) => <Row key={r.id} ride={r} ftp={ftp} onOpen={onOpen} onDeleted={() => void load().then(() => heading.current?.focus())} />)}
+        <ul className={LIST_CARD}>
+          {rides.slice(0, limit).map((r) => <Row key={r.id} ride={r} ftp={ftp} onOpen={onOpen} onDeleted={() => void load().then(() => heading.current?.focus())} />)}
         </ul>
       )}
     </section>
+  )
+}
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const monthOf = (ms: number) => {
+  const d = new Date(ms)
+  return `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`
+}
+
+// Every finished ride, grouped by month. After a delete, focus goes to focusAfterDelete (the screen title).
+export function ActivityList({ ftp, onOpen = () => {}, focusAfterDelete }: {
+  ftp: number; onOpen?: (r: Ride) => void; focusAfterDelete?: RefObject<HTMLElement | null>
+}) {
+  const { rides, load } = useRides()
+  if (rides === null) return null
+  if (rides.length === 0) return <p className={`${CARD} text-muted`}>{EMPTY}</p>
+  const months: { month: string; rides: Ride[] }[] = []
+  for (const r of rides) {
+    const month = monthOf(r.startedAt)
+    if (months.at(-1)?.month === month) months.at(-1)!.rides.push(r)
+    else months.push({ month, rides: [r] })
+  }
+  return (
+    <div className="flex flex-col gap-8">
+      {months.map(({ month, rides: inMonth }) => (
+        <section key={month} aria-label={month} className="flex flex-col gap-3">
+          <h2 className={LABEL}>{month} <span className="font-normal normal-case tracking-normal">({inMonth.length})</span></h2>
+          <ul className={LIST_CARD}>
+            {inMonth.map((r) => <Row key={r.id} ride={r} ftp={ftp} onOpen={onOpen} onDeleted={() => void load().then(() => focusAfterDelete?.current?.focus())} />)}
+          </ul>
+        </section>
+      ))}
+    </div>
   )
 }

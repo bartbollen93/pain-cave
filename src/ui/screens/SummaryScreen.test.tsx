@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetDb } from '../../storage/db'
 import { loadSettings } from '../../storage/settings'
 import * as settingsModule from '../../storage/settings'
-import type { Ride, RideSample } from '../../storage/rides'
+import { createRide, type Ride, type RideSample } from '../../storage/rides'
 import { SummaryScreen } from './SummaryScreen'
 
 const ride: Ride = { id: 'r1', workoutId: 'w1', name: 'Sweet Spot 2x20', startedAt: new Date(2026, 10, 26, 8, 0, 0).getTime(), status: 'done', session: null, laps: [], durationSec: 3725 }
@@ -94,11 +94,21 @@ describe('SummaryScreen FTP test', () => {
   beforeEach(async () => { await resetDb() })
   const testRide = (count: number): Ride => ({ ...ride, ftpTestPower: { sum: 265 * count, count } })
 
+  it('keeps settings saved elsewhere while the FTP result was open', async () => {
+    render(<SummaryScreen ride={testRide(1200)} samples={samples} showFtpResult onDone={() => {}} />)
+    const use = await screen.findByRole('button', { name: 'Use 252 W' })
+    await settingsModule.saveSettings({ ...(await loadSettings()), theme: 'cryo' })
+    await userEvent.click(use)
+    await waitFor(async () => expect((await loadSettings()).ftp).toBe(252))
+    expect((await loadSettings()).theme).toBe('cryo')
+  })
+
   it('saves the measured FTP to Settings', async () => {
     render(<SummaryScreen ride={testRide(1200)} samples={samples} showFtpResult onDone={() => {}} />)
     await userEvent.click(await screen.findByRole('button', { name: 'Use 252 W' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect((await loadSettings()).ftp).toBe(252)
+    expect((await loadSettings()).ftpHistory.at(-1)).toMatchObject({ ftpW: 252, source: 'test' })
   })
 
   it('keeps the dialog open with an alert when saving fails', async () => {
@@ -132,5 +142,29 @@ describe('SummaryScreen FTP test', () => {
     render(<SummaryScreen ride={testRide(1200)} samples={samples} onDone={() => {}} />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByLabelText('FTP test')).toHaveTextContent('252 W')
+  })
+})
+
+describe('SummaryScreen personal records', () => {
+  beforeEach(async () => { await resetDb() })
+
+  it('names the records this ride holds', async () => {
+    await createRide({ ...ride, id: 'older', startedAt: 1, bestPowers: { 5: 600, 60: 250 } })
+    const mine = { ...ride, bestPowers: { 5: 500, 60: 300, 300: 260 } }
+    await createRide(mine)
+    render(<SummaryScreen ride={mine} samples={samples} onDone={() => {}} />)
+    const box = await screen.findByRole('region', { name: 'Personal records' })
+    expect(box).toHaveTextContent('1 min300 W')
+    expect(box).toHaveTextContent('5 min260 W')
+    expect(box).not.toHaveTextContent('5 s')
+  })
+
+  it('shows nothing when the ride holds no record', async () => {
+    await createRide({ ...ride, id: 'older', startedAt: 1, bestPowers: { 5: 600 } })
+    const mine = { ...ride, bestPowers: { 5: 500 } }
+    await createRide(mine)
+    render(<SummaryScreen ride={mine} samples={samples} onDone={() => {}} />)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('region', { name: 'Personal records' })).not.toBeInTheDocument()
   })
 })

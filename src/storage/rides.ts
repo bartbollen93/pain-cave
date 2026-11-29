@@ -1,6 +1,7 @@
 import type { SessionState } from '../engine/session'
 import type { Position } from '../physics/speed'
 import type { PowerTotal } from '../metrics/power'
+import type { BestPowers } from '../records/records'
 import { getDb } from './db'
 
 export type RideSample = { t: number; watts: number | null; cadence: number | null; hr: number | null; speedMs: number; distanceM: number; targetW: number | null
@@ -17,6 +18,8 @@ export type Ride = {
   hrDriftPct?: number | null
   // Power of the FTP test block, on rides of a workout that has one. The summary reads the FTP from it.
   ftpTestPower?: PowerTotal
+  // Best average power over the record durations, written at finish. Older rides get it when the records are first read.
+  bestPowers?: BestPowers
 }
 
 export async function createRide(r: Ride): Promise<void> {

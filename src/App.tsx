@@ -1,21 +1,27 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { HeartRateDevice, TrainerDevice } from './devices/types'
 import { RideController } from './ride/controller'
 import { reconnectActiveRide, type ActiveRide } from './ride/activeRide'
 import type { Ride } from './storage/rides'
-import { loadSettings } from './storage/settings'
+import { DEFAULT_SETTINGS, loadSettings, type Settings } from './storage/settings'
 import type { Workout } from './workout/types'
 import { RideScreen } from './ui/screens/RideScreen'
+import { ActivitiesScreen } from './ui/screens/ActivitiesScreen'
+import { ProfileScreen } from './ui/screens/ProfileScreen'
 import { SettingsScreen } from './ui/screens/SettingsScreen'
 import { StartScreen, type RideDevices } from './ui/screens/StartScreen'
 import { ThemeShortcut } from './theme/ThemeShortcut'
 import { SummaryScreen } from './ui/screens/SummaryScreen'
+import { WelcomeScreen } from './ui/screens/WelcomeScreen'
 
 type Route =
   // fresh: the first start screen after the page loaded, where remembered devices reconnect on their own.
   | { name: 'start'; fresh?: boolean }
   | { name: 'settings' }
-  | { name: 'activity'; ride: Ride }
+  | { name: 'profile' }
+  | { name: 'activities' }
+  // from: the screen the ride was opened on, where Done goes back to.
+  | { name: 'activity'; ride: Ride; from: 'start' | 'activities' }
   | { name: 'ride'; active: ActiveRide }
   | { name: 'summary'; ride: Ride; loadReleaseFailed: boolean; devices: { trainer: TrainerDevice; hr?: HeartRateDevice } }
 
@@ -29,8 +35,15 @@ function Screens() {
   const [route, setRoute] = useState<Route>({ name: 'start', fresh: true })
   const toStart = () => setRoute({ name: 'start' })
 
-  if (route.name === 'settings') return <SettingsScreen onBack={toStart} />
-  if (route.name === 'activity') return <SummaryScreen ride={route.ride} onDone={toStart} />
+  if (route.name === 'settings') return <SettingsScreen onBack={toStart} onProfile={() => setRoute({ name: 'profile' })} />
+  if (route.name === 'profile') return <ProfileScreen onBack={toStart} />
+  if (route.name === 'activities') {
+    return <ActivitiesScreen onBack={toStart} onOpenRide={(ride) => setRoute({ name: 'activity', ride, from: 'activities' })} />
+  }
+  if (route.name === 'activity') {
+    const back = route.from === 'activities' ? () => setRoute({ name: 'activities' }) : toStart
+    return <SummaryScreen ride={route.ride} onDone={back} />
+  }
   if (route.name === 'summary') {
     const { devices } = route
     const onDone = () => {
@@ -83,14 +96,32 @@ function Screens() {
       },
     })
   }
-  return <StartScreen autoReconnect={route.fresh === true} onRide={onRide} onSettings={() => setRoute({ name: 'settings' })} onOpenRide={(ride) => setRoute({ name: 'activity', ride })} />
+  return <StartScreen autoReconnect={route.fresh === true} onRide={onRide} onSettings={() => setRoute({ name: 'settings' })} onProfile={() => setRoute({ name: 'profile' })} onOpenRide={(ride) => setRoute({ name: 'activity', ride, from: 'start' })}
+    onShowAllRides={() => setRoute({ name: 'activities' })} />
+}
+
+// The settings are read once before the first screen: a rider who has not been welcomed yet sees the welcome first.
+function FirstStart() {
+  const [settings, setSettings] = useState<Settings | null>(null)
+  useEffect(() => {
+    let live = true
+    loadSettings().then(
+      (s) => { if (live) setSettings(s) },
+      // Without stored settings the app still works on its defaults; the welcome waits for a next start.
+      () => { if (live) setSettings({ ...DEFAULT_SETTINGS, welcomed: true }) },
+    )
+    return () => { live = false }
+  }, [])
+  if (!settings) return null
+  if (!settings.welcomed) return <WelcomeScreen settings={settings} onDone={setSettings} />
+  return <Screens />
 }
 
 export default function App() {
   return (
     <>
       <ThemeShortcut />
-      <Screens />
+      <FirstStart />
     </>
   )
 }

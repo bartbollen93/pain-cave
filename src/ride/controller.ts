@@ -1,3 +1,4 @@
+import { bestPowers } from '../records/records'
 import * as engine from '../engine/session'
 import type { SessionState, SessionView } from '../engine/session'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../devices/types'
@@ -405,8 +406,8 @@ export class RideController {
   private async cacheStats(): Promise<void> {
     if (!this.recorded) return
     try {
-      const stats = rideStats(await getSamples(this.rideId))
-      this.ride = { ...this.ride, ...stats }
+      const samples = await getSamples(this.rideId)
+      this.ride = { ...this.ride, ...rideStats(samples), bestPowers: bestPowers(samples) }
       await this.flushChain
       await this.store(() => updateRide(this.ride))
     } catch (e) {

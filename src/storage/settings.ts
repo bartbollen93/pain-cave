@@ -3,6 +3,8 @@ import type { HrZoneBasis } from '../metrics/zones'
 import { getDb } from './db'
 import { normalizeTheme, type ThemeName } from '../theme/names'
 
+// One FTP change: when, the new value, and whether an FTP test gave it or the rider typed it.
+export type FtpEntry = { at: number; ftpW: number; source: 'test' | 'manual' }
 export type Binding = { key: string; shift?: boolean }
 export type Action = 'togglePause' | 'up' | 'down' | 'bigUp' | 'bigDown' | 'nextBlock' | 'prevBlock'
   | 'toggleErg' | 'cyclePosition' | 'lap' | 'fullscreen' | 'help' | 'cycleTheme'
@@ -10,9 +12,13 @@ export type Settings = {
   ftp: number; riderKg: number | null; maxHr: number
   bikeType: BikeType; bikeKg: number; cda: Record<Position, number | null>
   powerWindowSec: 1 | 3 | 10; marginPct: number; targetStepW: number; sessionStepPct: number
-  keepAwake: boolean; blockSound: boolean; spokenCues: boolean; planUrl: string; hrZones: HrZoneBasis; startGear: number
+  keepAwake: boolean; blockSound: boolean; planUrl: string; hrZones: HrZoneBasis; startGear: number
   shortcuts: Record<Action, Binding>; theme: ThemeName
   devices: { trainerId?: string; hrId?: string }
+  // The rider's name, empty until they give one, and whether they went through the first-start welcome.
+  name: string; welcomed: boolean
+  // Every FTP change, oldest first, at most one per day.
+  ftpHistory: FtpEntry[]
 }
 
 export function cdaForBike(bike: BikeType): Record<Position, number | null> {
@@ -33,7 +39,6 @@ export const DEFAULT_SETTINGS: Settings = {
   sessionStepPct: 1,
   keepAwake: true,
   blockSound: true,
-  spokenCues: false,
   // The workdesk training plan endpoint, for example http://localhost:3000/api/training/ride. Empty: no plan card.
   planUrl: '',
   hrZones: { kind: 'max', maxHr: 192 },
@@ -55,11 +60,15 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   theme: 'dark',
   devices: {},
+  name: '',
+  welcomed: false,
+  ftpHistory: [],
 }
 
 export function mergeSettings(saved: Partial<Settings> | undefined): Settings {
   const d = DEFAULT_SETTINGS
-  const s = saved ?? {}
+  // Spoken cues were removed; older records still carry the flag.
+  const { spokenCues: _gone, ...s } = (saved ?? {}) as Partial<Settings> & { spokenCues?: unknown }
   return {
     ...d,
     ...s,
@@ -67,6 +76,7 @@ export function mergeSettings(saved: Partial<Settings> | undefined): Settings {
     cda: { ...d.cda, ...s.cda },
     shortcuts: { ...d.shortcuts, ...s.shortcuts },
     devices: { ...d.devices, ...s.devices },
+    ftpHistory: Array.isArray(s.ftpHistory) ? s.ftpHistory : [],
   }
 }
 

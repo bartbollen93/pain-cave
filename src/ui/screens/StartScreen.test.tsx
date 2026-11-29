@@ -4,7 +4,8 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
 import { resetDb } from '../../storage/db'
 import { activeRide, createRide, type Ride } from '../../storage/rides'
-import { loadSettings, mergeSettings, saveSettings } from '../../storage/settings'
+import { DEFAULT_SETTINGS, loadSettings, mergeSettings, saveSettings } from '../../storage/settings'
+import { greeting } from '../../profile/rider'
 import { listWorkouts } from '../../storage/workouts'
 import fixture from '../../workout/fixtures/tempo-3x8.zwo?raw'
 import { PROFILE_SIZE } from '../components/MiniProfile'
@@ -55,6 +56,7 @@ function setup(over: Partial<Parameters<typeof StartScreen>[0]> = {}) {
   const props = {
     onRide: vi.fn(),
     onSettings: vi.fn(),
+    onProfile: vi.fn(),
     connectTrainer: vi.fn(async () => fakeTrainer()),
     connectHeartRate: vi.fn(async () => fakeHr()),
     ...over,
@@ -87,6 +89,33 @@ describe('StartScreen', () => {
     const profile = (await screen.findByRole('list', { name: 'Tempo 3 x 8 profile' })).parentElement as HTMLElement
     expect(profile.className).toContain(PROFILE_SIZE)
     expect(placeholder.className).toContain(profile.className.split(' ').filter(c => /^(h|w)-/.test(c)).join(' '))
+  })
+
+  it('greets the rider by name and opens the profile from the badge', async () => {
+    await saveSettings({ ...DEFAULT_SETTINGS, name: 'Sam Bike', welcomed: true })
+    const { user, props } = setup()
+    expect(await screen.findByText(greeting('Sam Bike', new Date()))).toBeInTheDocument()
+    const badge = screen.getByRole('button', { name: 'Profile' })
+    expect(badge).toHaveTextContent('SB')
+    await user.click(badge)
+    expect(props.onProfile).toHaveBeenCalled()
+  })
+
+  it('sums up the rides of this week under the title', async () => {
+    const monday = new Date()
+    monday.setHours(0, 0, 1, 0)
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+    await createRide({ id: 'w1', workoutId: null, name: 'a', startedAt: monday.getTime(), status: 'done', session: null, laps: [], durationSec: 2700, distanceM: 18_240 })
+    setup()
+    expect(await screen.findByText('This week: 1 ride, 45 min, 18.2 km')).toBeInTheDocument()
+  })
+
+  it('greets without a name and shows a person on the badge', async () => {
+    setup()
+    expect(await screen.findByText(greeting('', new Date()))).toBeInTheDocument()
+    const badge = screen.getByRole('button', { name: 'Profile' })
+    expect(badge).toHaveTextContent('')
+    expect(badge.querySelector('svg')).not.toBeNull()
   })
 
   it('shows the app name, FTP, Settings and the footer', async () => {

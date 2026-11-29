@@ -6,6 +6,8 @@ import { blockScores, rideDrift, type BlockScore } from '../../metrics/blockScor
 import { formatDuration } from '../../metrics/rideStats'
 import { averagePower, normalizedPower } from '../../metrics/power'
 import { ftpFromTest } from '../../ftpTest/ftpTest'
+import { withFtp } from '../../profile/rider'
+import { RecordsHeld } from '../components/PersonalRecords'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../../storage/settings'
 import { FtpResultDialog } from '../components/FtpResultDialog'
 import { getSamples, type Ride, type RideSample } from '../../storage/rides'
@@ -171,6 +173,7 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
           />
         ) : null}
       </div>
+      <RecordsHeld rideId={ride.id} />
       {stats && stats.blocks.length > 0 ? <Intervals blocks={stats.blocks} drift={stats.drift} /> : null}
       <div className="flex gap-3">
         <button type="button" onClick={download} disabled={!samples} className={`${BUTTON_PRIMARY} rounded-2xl px-6 py-3 font-semibold`}>Download .fit</button>
@@ -180,7 +183,11 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
         <FtpResultDialog
           result={ftpResult}
           currentFtp={settings.ftp}
-          onSave={(ftp) => saveSettings({ ...settings, ftp })}
+          onSave={async (ftp) => {
+            // Read again: the theme key may have saved settings while the result was open.
+            const current = await loadSettings()
+            await saveSettings({ ...current, ...withFtp(current, ftp, 'test') })
+          }}
           onClose={() => setPopupOpen(false)}
         />
       ) : null}

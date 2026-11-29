@@ -1,5 +1,5 @@
 /* Theme: Sleigh Ride (christmas)
-   Fonts load from src/theme/themes.ts the first time the theme is used.
+   Fonts ship with the app (src/theme/fonts.ts).
    Hook classes are the Tailwind utilities generated from the tokens
    (theme-card, theme-big, bg-zone-1..5, font-numeric). Proposal: docs/themes/christmas.md */
 
@@ -21,7 +21,7 @@
   --zone-5: #F0484D;
   --on-zone: #0B1418;
 
-  --face-numeric: "Fraunces", Georgia, serif;
+  --face-numeric: "Fraunces Variable", Georgia, serif;
   --face-sans: "Figtree", system-ui, sans-serif;
 
   /* The four bulb colours on the light strand. Decoration only, never state. */
