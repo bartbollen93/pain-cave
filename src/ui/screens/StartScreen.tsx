@@ -65,15 +65,15 @@ function simulating(s: Settings): boolean {
   return import.meta.env.DEV && s.simulateDevices
 }
 
+// One framed control like the theme field next to it: the label first, the switch on the right, so it is clear they belong together.
 function SimulateSwitch({ on, disabled, onChange }: { on: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2.5 text-[15px] text-muted hover:text-fg has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
-      <input type="checkbox" role="switch" className="peer sr-only" checked={on} disabled={disabled} onChange={e => onChange(e.target.checked)} />
-      <span aria-hidden="true"
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors motion-reduce:transition-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${on ? 'bg-accent' : 'bg-border'}`}>
-        <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-fg transition-transform motion-reduce:transition-none ${on ? 'translate-x-5' : ''}`} />
-      </span>
+    <label className={`flex min-h-10 cursor-pointer items-center gap-3 rounded-[10px] border bg-panel-raised px-3 text-sm font-semibold text-fg hover:border-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 ${on ? 'border-accent' : 'border-border'}`}>
       Simulated devices
+      <input type="checkbox" role="switch" className="sr-only" checked={on} disabled={disabled} onChange={e => onChange(e.target.checked)} />
+      <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition-colors motion-reduce:transition-none ${on ? 'bg-accent' : 'bg-border'}`}>
+        <span className={`absolute top-0.5 left-0.5 size-4 rounded-full transition-transform motion-reduce:transition-none ${on ? 'translate-x-4 bg-bg' : 'bg-muted'}`} />
+      </span>
     </label>
   )
 }
