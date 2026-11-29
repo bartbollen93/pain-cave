@@ -7,11 +7,12 @@ const steady = (sec: number, power: number, w: number): UpcomingBlock => ({ bloc
 
 describe('up next rows', () => {
   it('labels each kind of block', () => {
-    expect(upNextLabel(steady(60, 1.12, 265))).toBe('1 min @ 265 W')
-    expect(upNextLabel(steady(90, 0.66, 155))).toBe('1:30 min @ 155 W')
-    expect(upNextLabel({ block: { kind: 'ramp', durationSec: 300, powerLow: 0.6, powerHigh: 1 }, targetW: 150, endW: 250 })).toBe('5 min 150 to 250 W')
-    expect(upNextLabel({ block: { kind: 'free', durationSec: 120 }, targetW: null, endW: null })).toBe('2 min free')
-    expect(upNextLabel({ block: { kind: 'free', durationSec: 1200, ftpTest: true }, targetW: null, endW: null })).toBe('20 min FTP test')
+    expect(upNextLabel(steady(60, 1.12, 265))).toBe('1:00 @ 265 W')
+    expect(upNextLabel(steady(90, 0.66, 155))).toBe('1:30 @ 155 W')
+    expect(upNextLabel(steady(30, 1.2, 283))).toBe('0:30 @ 283 W')
+    expect(upNextLabel({ block: { kind: 'ramp', durationSec: 300, powerLow: 0.6, powerHigh: 1 }, targetW: 150, endW: 250 })).toBe('5:00 150 to 250 W')
+    expect(upNextLabel({ block: { kind: 'free', durationSec: 120 }, targetW: null, endW: null })).toBe('2:00 free')
+    expect(upNextLabel({ block: { kind: 'free', durationSec: 1200, ftpTest: true }, targetW: null, endW: null })).toBe('20:00 FTP test')
   })
 
   it('colours a ramp by its higher end and leaves free blocks plain', () => {
@@ -25,7 +26,7 @@ describe('UpNextList', () => {
   it('shows at most max rows and how many more follow', () => {
     render(<UpNextList upcoming={[1, 2, 3, 4, 5, 6].map(() => steady(60, 1.12, 265))} max={4} />)
     expect(screen.getByText('Up next')).toBeInTheDocument()
-    expect(within(screen.getByRole('list', { name: 'Up next' })).getAllByText('1 min @ 265 W')).toHaveLength(4)
+    expect(within(screen.getByRole('list', { name: 'Up next' })).getAllByText('1:00 @ 265 W')).toHaveLength(4)
     expect(screen.getByText('+2 more')).toBeInTheDocument()
   })
 

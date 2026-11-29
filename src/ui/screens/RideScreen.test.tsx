@@ -60,7 +60,7 @@ describe('RideScreen in ERG', () => {
     expect(screen.getByText('Simulated trainer')).toBeInTheDocument()
     expect(screen.getByText('Interval left')).toBeInTheDocument()
     expect(screen.getByText('1:00')).toBeInTheDocument()
-    expect(within(screen.getByRole('list', { name: 'Up next' })).getByText('1 min @ 160 W')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Up next' })).getByText('1:00 @ 160 W')).toBeInTheDocument()
     expect(screen.queryByText(/^Next:/)).not.toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Workout profile' })).toBeInTheDocument()
   })
