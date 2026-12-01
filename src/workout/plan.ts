@@ -1,4 +1,4 @@
-import type { Block, Workout } from './types'
+import { validCadence, type Block, type Workout } from './types'
 
 // The next open session of the training plan, as the workdesk endpoint (/api/training/ride) serves it.
 export type PlannedRide = { planId: string; date: string; workout: Workout }
@@ -9,9 +9,12 @@ const note = (v: unknown) => (typeof v === 'string' && v.trim() ? { note: v.trim
 function block(v: unknown): Block | null {
   const b = v as Record<string, unknown> | null
   if (!b || !isNum(b.durationSec) || b.durationSec <= 0) return null
-  if (b.kind === 'free') return { kind: 'free', durationSec: b.durationSec, ...note(b.note) }
+  // A bad cadence range is dropped and the block kept, like a bad note.
+  const range = validCadence(b.cadence)
+  const extra = { ...note(b.note), ...(range ? { cadence: range } : {}) }
+  if (b.kind === 'free') return { kind: 'free', durationSec: b.durationSec, ...extra }
   if (b.kind === 'steady' && isNum(b.power) && b.power > 0 && b.power < 3) {
-    return { kind: 'steady', durationSec: b.durationSec, power: b.power, ...note(b.note) }
+    return { kind: 'steady', durationSec: b.durationSec, power: b.power, ...extra }
   }
   return null
 }
