@@ -12,6 +12,7 @@ import { MarginBar } from './MarginBar'
 import { PowerPanel } from './PowerPanel'
 import { ShortcutHelp } from './ShortcutHelp'
 import { StatCard } from './StatCard'
+import { CadenceCard } from './CadenceCard'
 import { BlockProgress } from './BlockProgress'
 import { MiniProfile } from './MiniProfile'
 import { WorkoutProfile } from './WorkoutProfile'
@@ -73,6 +74,25 @@ describe('PowerPanel', () => {
     expect(container.querySelector('[data-part="last-interval"]')).toBeNull()
   })
 
+  it('adds the time in the cadence range to the last interval score', () => {
+    const lastBlock = { block: 0, sec: 60, avgW: 145, targetW: 145, onTargetPct: 98, avgHr: null, driftPct: null, cadenceRange: [105, 110] as [number, number], cadenceInRangePct: 85 }
+    const snap = {
+      ...base,
+      lastBlock,
+      session: {
+        ...({
+          blockIndex: 1, block: { kind: 'steady', durationSec: 60, power: 0.6 }, blockLeftMs: 58_000, elapsedMs: 0,
+          targetW: 140, next: null, warning: null, finished: false,
+        } as const),
+        upcoming: [],
+      },
+    }
+    const { container } = render(<PowerPanel snapshot={snap} settings={DEFAULT_SETTINGS} />)
+    expect(container.querySelector('[data-part="last-interval"]')).toHaveTextContent(
+      'Last interval 145 W of 145, 98% on target, 85% in cadence range',
+    )
+  })
+
   it('shows target, session average and interval average', () => {
     const session = {
       blockIndex: 0, block: { kind: 'steady', durationSec: 60, power: 1 }, blockLeftMs: 30_000, elapsedMs: 0,
@@ -131,6 +151,20 @@ describe('cards', () => {
     const { container } = render(<HeartRateCard hr={null} zone={null} />)
     expect(screen.getByText('-')).toBeInTheDocument()
     expect(container.firstChild).toHaveClass('bg-panel')
+  })
+  it('CadenceCard shows the range and colours the value by its state', () => {
+    render(<CadenceCard cadence={102} range={[105, 110]} state="near" />)
+    expect(screen.getByText('105 to 110 rpm')).toBeInTheDocument()
+    expect(screen.getByText('102')).toHaveClass('text-near')
+  })
+  it('CadenceCard looks like a plain stat card without a range', () => {
+    render(<CadenceCard cadence={90} range={null} state={null} />)
+    expect(screen.queryByText(/rpm/)).toBeNull()
+    expect(screen.getByText('90').className).not.toMatch(/text-(in-range|near|out)/)
+  })
+  it('CadenceCard shows a dash without a reading', () => {
+    render(<CadenceCard cadence={null} range={[90, 100]} state="out" />)
+    expect(screen.getByText('-')).toBeInTheDocument()
   })
   it('StatCard dash for null', () => {
     render(<StatCard label="Cadence" value={null} />)

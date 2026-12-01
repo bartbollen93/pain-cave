@@ -1,4 +1,10 @@
+import type { MarginState } from '../../metrics/margin'
 import type { ZoneNumber } from '../../metrics/zones'
+
+// Text colour of a value judged against its target or range.
+export const MARGIN_TEXT: Record<MarginState, string> = {
+  'in-range': 'text-in-range', near: 'text-near', out: 'text-out',
+}
 
 // Full class names, so Tailwind can see them.
 export const ZONE_BG: Record<ZoneNumber, string> = {

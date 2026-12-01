@@ -100,6 +100,7 @@ function scoreParts(s: BlockScore): string[] {
   const parts: string[] = []
   if (s.avgW !== null) parts.push(s.targetW !== null ? `${s.avgW} W of ${s.targetW}` : `${s.avgW} W`)
   if (s.onTargetPct !== null) parts.push(`${s.onTargetPct}% on target`)
+  if (s.cadenceInRangePct !== null) parts.push(`${s.cadenceInRangePct}% in cadence range`)
   if (s.avgHr !== null) parts.push(`${s.avgHr} bpm`)
   if (s.driftPct !== null) parts.push(`HR drift ${s.driftPct}%`)
   return parts

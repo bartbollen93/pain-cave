@@ -51,6 +51,28 @@ async function setup(opts: {
   return { c, sim, user, onFinish, onReconnect }
 }
 
+describe('RideScreen cadence', () => {
+  const cadenceWorkout: Workout = {
+    id: 'wc', name: 'Easy spin', description: '', totalSec: 120,
+    blocks: [
+      { kind: 'steady', durationSec: 60, power: 0.725, cadence: { low: 105, high: 110 } },
+      { kind: 'steady', durationSec: 60, power: 0.5 },
+    ],
+  }
+
+  it('adds the cadence range to the block line and the cadence card', async () => {
+    await setup({ workout: cadenceWorkout })
+    expect(screen.getByText('Block 1 of 2 at 145 W, cadence 105 to 110')).toBeInTheDocument()
+    expect(screen.getByText('105 to 110 rpm')).toBeInTheDocument()
+  })
+
+  it('keeps the range on the cadence card with ERG off', async () => {
+    const { c } = await setup({ workout: cadenceWorkout })
+    act(() => c.toggleErg())
+    expect(screen.getByText('105 to 110 rpm')).toBeInTheDocument()
+  })
+})
+
 describe('RideScreen in ERG', () => {
   it('shows the workout, the block line and the next block', async () => {
     await setup()

@@ -10,6 +10,7 @@ import type { Ride } from '../../storage/rides'
 import type { Settings } from '../../storage/settings'
 import type { Workout } from '../../workout/types'
 import { BlockProgress } from '../components/BlockProgress'
+import { CadenceCard } from '../components/CadenceCard'
 import { GearCard } from '../components/GearCard'
 import { HeartRateCard } from '../components/HeartRateCard'
 import { PowerPanel } from '../components/PowerPanel'
@@ -45,6 +46,12 @@ function clock(sec: number): string {
 }
 
 function blockLine(view: SessionView, workout: Workout, ftp: number): string {
+  const b = view.block
+  const cadence = b.cadence ? `, cadence ${b.cadence.low} to ${b.cadence.high}` : ''
+  return `${blockWhat(view, workout, ftp)}${cadence}`
+}
+
+function blockWhat(view: SessionView, workout: Workout, ftp: number): string {
   const where = `Block ${view.blockIndex + 1} of ${workout.blocks.length}`
   const b = view.block
   if (b.kind === 'free' && b.ftpTest) return `${where}, FTP test, hold your best steady effort`
@@ -233,7 +240,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
           )}
           <div className="grid grid-cols-2 gap-5">
             <HeartRateCard hr={snap.hr} zone={snap.hrZone} />
-            <StatCard label="Cadence" value={snap.cadence} />
+            <CadenceCard cadence={snap.cadence} range={snap.cadenceRange} state={snap.cadenceState} />
             <StatCard label="Speed" value={snap.speedKmh.toFixed(1)} unit="km/h" badge={POSITION_LABEL[snap.position]} />
             <StatCard label="Distance" value={snap.distanceKm.toFixed(1)} unit="km" />
           </div>
