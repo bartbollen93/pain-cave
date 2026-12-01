@@ -1,5 +1,5 @@
 import type { RideSample } from '../storage/rides'
-import { marginState } from './margin'
+import { cadenceState, marginState } from './margin'
 import { averagePower } from './power'
 
 // How one ridden block went. A block ridden twice (back with Left) gives two scores, one per stretch.
@@ -14,6 +14,9 @@ export type BlockScore = {
   avgHr: number | null
   // Heart rate drift against power (Pa:HR decoupling) in percent; only on long steady blocks with heart rate.
   driftPct: number | null
+  // The block's cadence range and the share of judged seconds inside it, 0 to 100. Null without a range.
+  cadenceRange: [number, number] | null
+  cadenceInRangePct: number | null
 }
 
 // ERG needs a few seconds to settle on a new target: those seconds are not judged.
@@ -53,6 +56,13 @@ export function blockScore(samples: RideSample[], marginPct: number): BlockScore
   const hr = samples.map((s) => s.hr).filter((h): h is number => h != null && h > 0)
   const avgHr = mean(hr)
   const target = mean(targeted.map((s) => s.targetW as number))
+  // Cadence is judged like power: the first seconds go to changing cadence, a very short block keeps its last second.
+  const ranged = samples.filter((s) => s.cadenceRange != null)
+  const cadenceJudged = ranged.slice(Math.min(SETTLE_SEC, Math.max(0, ranged.length - 1)))
+  const inRange = cadenceJudged.filter((s) => {
+    const [low, high] = s.cadenceRange as [number, number]
+    return cadenceState(s.cadence, low, high) === 'in-range'
+  }).length
   return {
     block: samples[0].block ?? 0,
     sec: samples.length,
@@ -61,6 +71,8 @@ export function blockScore(samples: RideSample[], marginPct: number): BlockScore
     onTargetPct: judged.length ? Math.round((onTarget / judged.length) * 100) : null,
     avgHr: avgHr === null ? null : Math.round(avgHr),
     driftPct: hrDrift(samples),
+    cadenceRange: ranged[0]?.cadenceRange ?? null,
+    cadenceInRangePct: cadenceJudged.length ? Math.round((inRange / cadenceJudged.length) * 100) : null,
   }
 }
 

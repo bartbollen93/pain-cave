@@ -6,7 +6,9 @@ import { getDb } from './db'
 
 export type RideSample = { t: number; watts: number | null; cadence: number | null; hr: number | null; speedMs: number; distanceM: number; targetW: number | null
   // The workout block this second was ridden in. Missing on free rides and on rides saved before it existed.
-  block?: number | null }
+  block?: number | null
+  // The cadence range [low, high] of the block this second was ridden in, in any mode. Absent on older rides.
+  cadenceRange?: [number, number] | null }
 // mode, gearIndex and position are optional: rides saved before they existed resume with the defaults.
 export type Ride = {
   id: string; workoutId: string | null; name: string; startedAt: number; status: 'active' | 'done'

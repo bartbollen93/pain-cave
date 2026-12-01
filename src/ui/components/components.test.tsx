@@ -53,7 +53,7 @@ describe('PowerPanel', () => {
   })
 
   it('shows the last interval score for the first seconds of the next block', () => {
-    const lastBlock = { block: 0, sec: 480, avgW: 205, targetW: 210, onTargetPct: 92, avgHr: 148, driftPct: 3.1 }
+    const lastBlock = { block: 0, sec: 480, avgW: 205, targetW: 210, onTargetPct: 92, avgHr: 148, driftPct: 3.1, cadenceRange: null, cadenceInRangePct: null }
     const at = (leftMs: number) => ({
       ...base,
       lastBlock,
