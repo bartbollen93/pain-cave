@@ -28,7 +28,7 @@ function Sparkline({ perMin: all, ftp }: { perMin: number[]; ftp: number }) {
   const perMin = downsample(all, MAX_BARS)
   const top = Math.max(ftp * 1.3, ...perMin)
   return (
-    <div aria-hidden="true" data-testid="spark" className="flex h-8 w-32 shrink-0 items-end overflow-hidden">
+    <div aria-hidden="true" data-testid="spark" className="flex h-8 w-full min-w-32 items-end overflow-hidden">
       {perMin.map((w, i) => (
         <div key={i} className={ZONE_BG[powerZone(ftp > 0 ? w / ftp : 0)]} style={{ flex: '1 1 0', minWidth: 1, height: `${Math.max(6, (w / top) * 100)}%` }} />
       ))}
@@ -36,10 +36,10 @@ function Sparkline({ perMin: all, ftp }: { perMin: number[]; ftp: number }) {
   )
 }
 
-// Every stat has the same width, so the columns line up from one ride to the next whatever the values are.
+// Every stat has the same width (a grid column on large screens), so the columns line up from one ride to the next.
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <span className="flex w-24 flex-col">
+    <span className="flex w-24 min-w-0 flex-col lg:w-auto">
       <span className="text-xs text-muted">{label}</span>
       <span className="font-numeric text-xl font-semibold text-fg">{value}</span>
     </span>
@@ -100,21 +100,22 @@ function Row({ ride, ftp, onOpen, onDeleted }: { ride: Ride; ftp: number; onOpen
         aria-label={`Open ride ${label}`}
         aria-describedby={statsId}
         onClick={() => onOpen(ride)}
-        className="group flex min-w-0 flex-grow cursor-pointer flex-wrap items-center gap-x-8 gap-y-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+        // Large screens: one grid over the full width (name, five stats, the sparkline), so no row ends in empty space.
+        className="group flex min-w-0 flex-grow cursor-pointer flex-wrap items-center gap-x-8 gap-y-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent lg:grid lg:grid-cols-[minmax(12rem,2fr)_repeat(5,minmax(4.5rem,1fr))_minmax(8rem,2fr)] lg:gap-x-6"
       >
         <span className="flex w-56 min-w-0 flex-col gap-1">
           <span className="truncate text-lg font-semibold group-hover:text-accent">{ride.name}</span>
           <span className="text-sm text-muted">{formatDateTime(ride.startedAt)}</span>
         </span>
-        <span id={statsId} className="flex flex-wrap gap-x-4 gap-y-2">
+        <span id={statsId} className="flex flex-wrap gap-x-4 gap-y-2 lg:contents">
           <Stat label="Time" value={formatDuration(ride.durationSec)} />
           <Stat label="Distance" value={stats ? `${(stats.distanceM / 1000).toFixed(1)} km` : dash} />
           <Stat label="Avg power" value={stats?.avgPowerW != null ? `${stats.avgPowerW} W` : dash} />
           <Stat label="Avg HR" value={stats?.avgHr != null ? `${stats.avgHr} bpm` : dash} />
           {/* The slot stays when a ride has no drift, so the sparkline lines up on every row. */}
-          {stats?.hrDriftPct != null ? <Stat label="HR drift" value={`${stats.hrDriftPct}%`} /> : <span className="w-24" aria-hidden="true" />}
+          {stats?.hrDriftPct != null ? <Stat label="HR drift" value={`${stats.hrDriftPct}%`} /> : <span className="w-24 lg:w-auto" aria-hidden="true" />}
         </span>
-        {stats && stats.powerPerMin.length > 0 ? <Sparkline perMin={stats.powerPerMin} ftp={ftp} /> : <span className="h-8 w-32 shrink-0" aria-hidden="true" />}
+        {stats && stats.powerPerMin.length > 0 ? <Sparkline perMin={stats.powerPerMin} ftp={ftp} /> : <span className="h-8 w-32 lg:w-full" aria-hidden="true" />}
       </button>
       {error ? <span role="alert" className="text-sm text-out">{error}</span> : null}
       {confirm ? (

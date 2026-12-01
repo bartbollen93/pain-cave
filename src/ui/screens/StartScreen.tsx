@@ -9,7 +9,7 @@ import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devi
 import { activeRide, finishRide, type Ride, listRides } from '../../storage/rides'
 import { greeting, initials } from '../../profile/rider'
 import { weekTime, weekTotals, type WeekTotals } from '../../metrics/week'
-import { BUTTON_SECONDARY } from '../components/buttons'
+import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../../storage/settings'
 import { deleteWorkout, listWorkouts, saveWorkout } from '../../storage/workouts'
 import { BUILTIN_WORKOUTS, isBuiltin } from '../../workout/builtin'
@@ -86,6 +86,9 @@ function cancelled(e: unknown): boolean {
   return e instanceof DOMException && e.name === 'NotFoundError'
 }
 
+// A small button inside the device control, so the control stays as low as the other header controls.
+const DEVICE_BUTTON = 'inline-flex min-h-8 items-center rounded-[8px] px-3 text-[13px] font-semibold whitespace-nowrap'
+
 function DeviceCard(props: {
   title: string
   icon: DeviceIconKind
@@ -107,28 +110,23 @@ function DeviceCard(props: {
     : connected
     ? `${props.device?.name}, connected`
     : props.state === 'connecting' ? 'Connecting' : props.idle
-  // A compact control for the header: the device and its state, with Connect or Disconnect beside it.
+  // A low control for the header, framed like the switch and buttons beside it: the icon colour says connected, the
+  // name is the device once one is connected, and the full state is there for screen readers.
   return (
     <div role="group" aria-label={props.title} data-simulated={props.simulated || undefined}
       className={`flex max-w-full flex-col gap-1${props.simulated ? ' opacity-50' : ''}`}>
-      <div className="theme-card flex items-center gap-3 rounded-[14px] bg-panel py-2 pr-2 pl-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <DeviceIcon kind={props.icon} connected={connected} />
-          <div className="flex min-w-0 flex-col">
-            <span className="text-sm font-semibold">{props.title}</span>
-            <span className="truncate text-[13px] text-muted">{status}</span>
-          </div>
-        </div>
-        {props.simulated ? null : connected || props.disconnecting ? (
-          <button type="button" className={SECONDARY} disabled={props.disconnecting || props.locked} onClick={props.onDisconnect}>
+      <div className="flex min-h-10 items-center gap-2.5 rounded-[10px] border border-border bg-panel-raised pr-1 pl-3 text-sm font-semibold text-fg">
+        <DeviceIcon kind={props.icon} connected={connected} size="size-5" />
+        <span data-part="device-name" aria-hidden="true" className="truncate">{connected ? props.device?.name : props.title}</span>
+        <span className="sr-only">{status}</span>
+        {props.simulated ? <span className="pr-2" /> : connected || props.disconnecting ? (
+          <button type="button" className={`${BUTTON_GHOST} ${DEVICE_BUTTON}`} disabled={props.disconnecting || props.locked} onClick={props.onDisconnect}>
             Disconnect
           </button>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={PRIMARY} disabled={!props.canConnect || props.locked || props.state === 'connecting'} onClick={props.onConnect}>
-              Connect
-            </button>
-          </div>
+          <button type="button" className={`${BUTTON_PRIMARY} ${DEVICE_BUTTON}`} disabled={!props.canConnect || props.locked || props.state === 'connecting'} onClick={props.onConnect}>
+            Connect
+          </button>
         )}
       </div>
       {props.error ? <p role="alert" className="max-w-72 text-sm text-out">{props.error}</p> : null}
@@ -534,7 +532,7 @@ export function StartScreen({
       <div className="flex flex-wrap gap-6">
         {/* The next ride: the session from the plan, or a free ride without one. The free ride is always one click away here. */}
         <section aria-label="Next ride"
-          className={`theme-card flex min-w-0 flex-[999_1_40rem] flex-col gap-6 rounded-3xl bg-panel p-8 ${next ? 'border border-accent' : ''}`}>
+          className={`theme-card flex min-w-0 flex-[999_1_40rem] flex-col gap-6 rounded-3xl bg-panel p-8 ${next ? 'border border-accent' : 'justify-center'}`}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 flex-col gap-2">
               {next && plan.ride ? (
@@ -596,7 +594,7 @@ export function StartScreen({
             </ul>
           </div>
         ) : null}
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-4">
           {workouts.map(w => (
             <li key={w.id} className="theme-card flex flex-col gap-4 rounded-2xl bg-panel p-5">
               <MiniProfile workout={w} ftp={ftp} size="h-14 w-full" />
@@ -646,7 +644,7 @@ function WeekStat({ label, value, unit }: { label: string; value: string; unit?:
   return (
     <div role="group" aria-label={label} className="flex flex-col gap-1">
       <span className="text-[13px] text-muted">{label}</span>
-      <span className="font-numeric text-[28px] leading-none font-bold">
+      <span className="font-numeric text-[26px] leading-none font-bold whitespace-nowrap">
         {value}
         {unit ? <span className="text-base font-semibold text-muted"> {unit}</span> : null}
       </span>
@@ -667,7 +665,7 @@ function WeekPanel({ week }: { week: { totals: WeekTotals; last: Ride | null } |
       ].filter(Boolean).join(', ')
     : ''
   return (
-    <section aria-label="This week" className="theme-card flex flex-[1_1_18rem] flex-col gap-5 rounded-3xl bg-panel p-7">
+    <section aria-label="This week" className="theme-card flex flex-[1_1_22rem] flex-col gap-5 rounded-3xl bg-panel p-7">
       <h2 className={LABEL}>This week</h2>
       {t && t.rides === 0 ? <p className="text-muted">No rides yet this week</p> : null}
       {t && t.rides > 0 ? (

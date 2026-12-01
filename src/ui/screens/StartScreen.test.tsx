@@ -84,6 +84,22 @@ describe('StartScreen', () => {
     expect(within(screen.getByRole('region', { name: 'Next ride' })).getByText('Connect the trainer to ride.')).toBeInTheDocument()
   })
 
+  it('stretches the workout cards over the whole row', async () => {
+    setup()
+    const list = (await screen.findByRole('button', { name: 'Ride FTP test (20 min)' })).closest('ul') as HTMLElement
+    expect(list).toHaveClass('grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]')
+  })
+
+  it('keeps the device controls as low as the controls beside them', async () => {
+    const { user } = setup()
+    const trainer = screen.getByRole('group', { name: 'Smart trainer' })
+    expect(trainer.firstElementChild).toHaveClass('min-h-10')
+    expect(within(trainer).getByText('Not connected')).toHaveClass('sr-only')
+    await user.click(within(trainer).getByRole('button', { name: 'Connect' }))
+    expect(await within(trainer).findByText('Zwift Hub One', { selector: '[data-part="device-name"]' })).toBeVisible()
+    expect(within(trainer).getByText('Zwift Hub One, connected')).toHaveClass('sr-only')
+  })
+
   it('shows the devices in the header', async () => {
     setup()
     const header = screen.getByRole('banner')
