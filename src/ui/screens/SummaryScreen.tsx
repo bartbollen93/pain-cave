@@ -42,7 +42,15 @@ const DRIFT_OK_PCT = 5
 const cell = 'px-3 py-2 text-right font-numeric'
 const dash = (v: number | null, unit = '') => (v === null ? '--' : `${v}${unit}`)
 
+// "105 to 110, 85%", or a dash for a block without a range or without judged seconds.
+function cadenceCell(b: BlockScore): string {
+  if (b.cadenceRange === null || b.cadenceInRangePct === null) return '--'
+  return `${b.cadenceRange[0]} to ${b.cadenceRange[1]}, ${b.cadenceInRangePct}%`
+}
+
 function Intervals({ blocks, drift }: { blocks: BlockScore[]; drift: number | null }) {
+  // Only rides with cadence targets get the column, so older rides and power-only workouts look as before.
+  const hasCadence = blocks.some((b) => b.cadenceRange !== null)
   return (
     <section aria-label="Intervals" className="theme-card flex flex-col gap-3 rounded-2xl bg-panel p-5">
       <div className="text-sm text-muted">Intervals</div>
@@ -55,6 +63,7 @@ function Intervals({ blocks, drift }: { blocks: BlockScore[]; drift: number | nu
               <th scope="col" className={`${cell} font-normal`}>Target</th>
               <th scope="col" className={`${cell} font-normal`}>Avg power</th>
               <th scope="col" className={`${cell} font-normal`}>On target</th>
+              {hasCadence ? <th scope="col" className={`${cell} font-normal`}>Cadence</th> : null}
               <th scope="col" className={`${cell} font-normal`}>Avg HR</th>
               <th scope="col" className={`${cell} font-normal`}>HR drift</th>
             </tr>
@@ -67,6 +76,7 @@ function Intervals({ blocks, drift }: { blocks: BlockScore[]; drift: number | nu
                 <td className={cell}>{b.targetW === null ? 'free' : `${b.targetW} W`}</td>
                 <td className={cell}>{dash(b.avgW, ' W')}</td>
                 <td className={cell}>{dash(b.onTargetPct, '%')}</td>
+                {hasCadence ? <td className={cell}>{cadenceCell(b)}</td> : null}
                 <td className={cell}>{dash(b.avgHr)}</td>
                 <td className={cell}>{dash(b.driftPct, '%')}</td>
               </tr>
