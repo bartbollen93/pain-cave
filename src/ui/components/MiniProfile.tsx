@@ -5,11 +5,12 @@ import { BlockTip } from './BlockTip'
 import { barHeight, blockFraction, blockLabel } from './profileBars'
 import { ZONE_BG } from './zoneClasses'
 
-// The size of a mini profile. The free ride placeholder uses it too, so both line up in the list.
+// The size of a mini profile in a list row.
 export const PROFILE_SIZE = 'h-11 w-44 shrink-0'
 
-// A small profile for the workout list: one bar per block, coloured by its power zone.
-export function MiniProfile({ workout, ftp }: { workout: Workout; ftp: number }) {
+// A small profile of a workout: one bar per block, coloured by its power zone. `size` sets its box (Tailwind classes),
+// so a card can stretch it to its width.
+export function MiniProfile({ workout, ftp, size = PROFILE_SIZE }: { workout: Workout; ftp: number; size?: string }) {
   const total = workout.totalSec
   const [active, setActive] = useState<number | null>(null)
   let start = 0
@@ -21,7 +22,7 @@ export function MiniProfile({ workout, ftp }: { workout: Workout; ftp: number })
   const activeBlock = active === null ? null : workout.blocks[active]
   const centerPct = activeBlock && total > 0 ? ((starts[active as number] + activeBlock.durationSec / 2) / total) * 100 : 0
   return (
-    <div className={`relative ${PROFILE_SIZE}`}>
+    <div className={`relative ${size}`}>
       <div role="list" aria-label={`${workout.name} profile`} className="flex h-full w-full items-end gap-0.5">
         {workout.blocks.map((b, i) => {
           const f = blockFraction(b)

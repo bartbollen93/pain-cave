@@ -280,6 +280,13 @@ describe('block hover label', () => {
     expect(screen.getByRole('listitem', { name: '8:00 at 191 W (81%)' })).toBeInTheDocument()
     expect(screen.getByRole('listitem', { name: '2:00 free ride' })).toBeInTheDocument()
   })
+  it('sizes MiniProfile from its size prop, the list size by default', () => {
+    const { container, rerender } = render(<MiniProfile workout={workout} ftp={236} />)
+    expect(container.firstElementChild).toHaveClass('h-11', 'w-44')
+    rerender(<MiniProfile workout={workout} ftp={236} size="h-24 w-full" />)
+    expect(container.firstElementChild).toHaveClass('h-24', 'w-full')
+    expect(container.firstElementChild).not.toHaveClass('w-44')
+  })
   it('exposes MiniProfile blocks as listitems', () => {
     render(<MiniProfile workout={workout} ftp={236} />)
     const list = screen.getByRole('list', { name: 'Mixed profile' })

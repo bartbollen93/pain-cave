@@ -20,7 +20,8 @@ export function weekTotals(rides: Ride[], now: Date): WeekTotals {
   }
 }
 
-function hours(sec: number): string {
+// Ride time of a week: "45 min", "2 h", "1 h 5 min".
+export function weekTime(sec: number): string {
   const total = Math.round(sec / 60)
   const h = Math.floor(total / 60)
   const m = total % 60
@@ -30,5 +31,5 @@ function hours(sec: number): string {
 
 export function weekLine(t: WeekTotals): string {
   if (t.rides === 0) return 'No rides yet this week'
-  return `This week: ${t.rides} ${t.rides === 1 ? 'ride' : 'rides'}, ${hours(t.sec)}, ${(t.distanceM / 1000).toFixed(1)} km`
+  return `This week: ${t.rides} ${t.rides === 1 ? 'ride' : 'rides'}, ${weekTime(t.sec)}, ${(t.distanceM / 1000).toFixed(1)} km`
 }
