@@ -4,18 +4,16 @@ import type { RideSnapshot } from '../../ride/controller'
 import type { Settings } from '../../storage/settings'
 import { MarginBar } from './MarginBar'
 import { useAdjustFeedback } from './useAdjustFeedback'
-import { LABEL, ZONE_BG } from './zoneClasses'
+import { LABEL, MARGIN_TEXT, ZONE_BG } from './zoneClasses'
 
 type Props = { snapshot: RideSnapshot; settings: Settings }
-
-const VALUE_COLOUR = { 'in-range': 'text-in-range', near: 'text-near', out: 'text-out' } as const
 
 export function PowerPanel({ snapshot, settings }: Props) {
   const { session, wattsAvg, targetW, margin } = snapshot
   const warning = session?.warning ?? null
   const next = session?.next ?? null
   const nextZone = powerZone(next?.targetW != null ? next.targetW / settings.ftp : 0)
-  const colour = margin ? VALUE_COLOUR[margin] : 'text-fg'
+  const colour = margin ? MARGIN_TEXT[margin] : 'text-fg'
   // Theme hook: the zone of the shown average, for themes that draw a zone meter.
   const feedback = useAdjustFeedback(snapshot.adjust, 'target')
   const feedbackText = feedback.label
@@ -107,6 +105,7 @@ function scoreParts(s: BlockScore): string[] {
   const parts: string[] = []
   if (s.avgW !== null) parts.push(s.targetW !== null ? `${s.avgW} W of ${s.targetW}` : `${s.avgW} W`)
   if (s.onTargetPct !== null) parts.push(`${s.onTargetPct}% on target`)
+  if (s.cadenceInRangePct !== null) parts.push(`${s.cadenceInRangePct}% in cadence range`)
   if (s.avgHr !== null) parts.push(`${s.avgHr} bpm`)
   if (s.driftPct !== null) parts.push(`HR drift ${s.driftPct}%`)
   return parts

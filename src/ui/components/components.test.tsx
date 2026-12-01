@@ -12,6 +12,7 @@ import { MarginBar } from './MarginBar'
 import { PowerPanel } from './PowerPanel'
 import { ShortcutHelp } from './ShortcutHelp'
 import { StatCard } from './StatCard'
+import { CadenceCard } from './CadenceCard'
 import { BlockProgress } from './BlockProgress'
 import { MiniProfile } from './MiniProfile'
 import { WorkoutProfile } from './WorkoutProfile'
@@ -20,7 +21,7 @@ import type { SessionView } from '../../engine/session'
 const base: RideSnapshot = {
   session: null, mode: 'erg', paused: false, connection: 'connected',
   wattsAvg: 194, wattsNow: 194, targetW: 192, margin: 'in-range',
-  cadence: 90, hr: 148, hrZone: 3, speedKmh: 30, distanceKm: 1, position: 'hoods',
+  cadence: 90, cadenceRange: null, cadenceState: null, hr: 148, hrZone: 3, speedKmh: 30, distanceKm: 1, position: 'hoods',
   gear: GEARS[11], rideSec: 100, laps: [], sessionAvgW: 176, intervalAvgW: 191, loadReleaseFailed: false, finished: false, begun: true, blockOffsetW: 0, sessionPercent: 0, adjust: null, lastBlock: null, ftpTest: null,
 }
 
@@ -53,7 +54,7 @@ describe('PowerPanel', () => {
   })
 
   it('shows the last interval score for the first seconds of the next block', () => {
-    const lastBlock = { block: 0, sec: 480, avgW: 205, targetW: 210, onTargetPct: 92, avgHr: 148, driftPct: 3.1 }
+    const lastBlock = { block: 0, sec: 480, avgW: 205, targetW: 210, onTargetPct: 92, avgHr: 148, driftPct: 3.1, cadenceRange: null, cadenceInRangePct: null }
     const at = (leftMs: number) => ({
       ...base,
       lastBlock,
@@ -71,6 +72,25 @@ describe('PowerPanel', () => {
     )
     rerender(<PowerPanel snapshot={at(219_000)} settings={DEFAULT_SETTINGS} />)
     expect(container.querySelector('[data-part="last-interval"]')).toBeNull()
+  })
+
+  it('adds the time in the cadence range to the last interval score', () => {
+    const lastBlock = { block: 0, sec: 60, avgW: 145, targetW: 145, onTargetPct: 98, avgHr: null, driftPct: null, cadenceRange: [105, 110] as [number, number], cadenceInRangePct: 85 }
+    const snap = {
+      ...base,
+      lastBlock,
+      session: {
+        ...({
+          blockIndex: 1, block: { kind: 'steady', durationSec: 60, power: 0.6 }, blockLeftMs: 58_000, elapsedMs: 0,
+          targetW: 140, next: null, warning: null, finished: false,
+        } as const),
+        upcoming: [],
+      },
+    }
+    const { container } = render(<PowerPanel snapshot={snap} settings={DEFAULT_SETTINGS} />)
+    expect(container.querySelector('[data-part="last-interval"]')).toHaveTextContent(
+      'Last interval 145 W of 145, 98% on target, 85% in cadence range',
+    )
   })
 
   it('shows target, session average and interval average', () => {
@@ -146,6 +166,20 @@ describe('cards', () => {
     const bar = screen.getByRole('progressbar', { name: 'Place in heart rate zone 3' })
     expect(bar).toHaveAttribute('aria-valuenow', '68')
     expect(bar.firstElementChild).toHaveStyle({ width: '68.4%' })
+  })
+  it('CadenceCard shows the range and colours the value by its state', () => {
+    render(<CadenceCard cadence={102} range={[105, 110]} state="near" />)
+    expect(screen.getByText('105 to 110 rpm')).toBeInTheDocument()
+    expect(screen.getByText('102')).toHaveClass('text-near')
+  })
+  it('CadenceCard looks like a plain stat card without a range', () => {
+    render(<CadenceCard cadence={90} range={null} state={null} />)
+    expect(screen.queryByText(/rpm/)).toBeNull()
+    expect(screen.getByText('90').className).not.toMatch(/text-(in-range|near|out)/)
+  })
+  it('CadenceCard shows a dash without a reading', () => {
+    render(<CadenceCard cadence={null} range={[90, 100]} state="out" />)
+    expect(screen.getByText('-')).toBeInTheDocument()
   })
   it('StatCard dash for null', () => {
     render(<StatCard label="Cadence" value={null} />)

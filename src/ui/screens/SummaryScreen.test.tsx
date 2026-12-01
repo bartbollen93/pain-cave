@@ -47,6 +47,24 @@ describe('SummaryScreen', () => {
     expect(screen.getByText(/Heart rate drift on the long steady blocks/)).toHaveTextContent('4.8%')
   })
 
+  it('adds a cadence column with the range and the time in range', () => {
+    const efforts = Array.from({ length: 120 }, (_, i) => ({ ...samples[0], t: i, block: 0, cadence: 108, cadenceRange: [105, 110] as [number, number] }))
+    const plain = Array.from({ length: 120 }, (_, i) => ({ ...samples[0], t: 120 + i, block: 1 }))
+    render(<SummaryScreen ride={ride} samples={[...efforts, ...plain]} onDone={() => {}} />)
+    expect(screen.getByRole('columnheader', { name: 'Cadence' })).toBeInTheDocument()
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent('105 to 110, 100%')
+    // Block, Time, Target, Avg power, On target, Cadence: the sixth cell.
+    expect(rows[1].children[5]).toHaveTextContent('--')
+  })
+
+  it('has no cadence column when no block had a range, as on older rides', () => {
+    const old = Array.from({ length: 120 }, (_, i) => ({ ...samples[0], t: i, block: 0 }))
+    render(<SummaryScreen ride={ride} samples={old} onDone={() => {}} />)
+    expect(screen.getByRole('columnheader', { name: 'On target' })).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Cadence' })).toBeNull()
+  })
+
   it('shows no intervals for a free ride', () => {
     render(<SummaryScreen ride={ride} samples={samples} onDone={() => {}} />)
     expect(screen.queryByLabelText('Intervals')).toBeNull()

@@ -33,6 +33,33 @@ describe('blockScore', () => {
   })
 })
 
+describe('blockScore cadence', () => {
+  const range = [105, 110] as [number, number]
+  it('scores the share of judged seconds in the cadence range', () => {
+    // 5 settle seconds not judged; of the 10 judged, 6 in 105 to 110, 2 near (not in range), 2 without cadence.
+    const samples = run(15, 1, (i) => ({ cadenceRange: range, cadence: i < 5 ? 90 : i < 11 ? 108 : i < 13 ? 102 : null }))
+    const score = blockScore(samples, 5)!
+    expect(score.cadenceRange).toEqual([105, 110])
+    expect(score.cadenceInRangePct).toBe(60)
+  })
+
+  it('has no cadence score without a range, also for older samples', () => {
+    expect(blockScore(run(30, 0, () => ({})), 5)!.cadenceInRangePct).toBeNull()
+    expect(blockScore(run(30, 0, () => ({ cadenceRange: null })), 5)!.cadenceRange).toBeNull()
+  })
+
+  it('scores cadence with ERG off, where the block has no power target', () => {
+    const score = blockScore(run(15, 0, () => ({ targetW: null, cadenceRange: [90, 100], cadence: 95 })), 5)!
+    expect(score.onTargetPct).toBeNull()
+    expect(score.cadenceInRangePct).toBe(100)
+  })
+
+  it('judges a block shorter than the settle time on its last second, like power', () => {
+    const score = blockScore(run(3, 0, () => ({ cadenceRange: [90, 100], cadence: 95 })), 5)!
+    expect(score.cadenceInRangePct).toBe(100)
+  })
+})
+
 describe('hrDrift', () => {
   it('is positive when the heart rate climbs at the same power', () => {
     // After the 2 skipped minutes: first half at 140 bpm, second half at 150 bpm.

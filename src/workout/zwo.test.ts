@@ -1,4 +1,5 @@
 import fixture from './fixtures/tempo-3x8.zwo?raw'
+import easySpin from '../../examples/easy-spin-45.zwo?raw'
 import { parseZwo, ZwoError } from './zwo'
 
 const wrap = (inner: string) =>
@@ -54,6 +55,43 @@ describe('parseZwo', () => {
   it('uses PowerLow when SteadyState has no Power', () => {
     const w = parseZwo(wrap('<SteadyState Duration="60" PowerLow="0.7" PowerHigh="0.7" />'), 'x')
     expect(w.blocks).toEqual([{ kind: 'steady', durationSec: 60, power: 0.7 }])
+  })
+})
+
+describe('parseZwo cadence', () => {
+  it('reads CadenceLow and CadenceHigh on any block', () => {
+    const w = parseZwo(wrap(
+      '<SteadyState Duration="60" Power="0.6" CadenceLow="105" CadenceHigh="110" />' +
+      '<Ramp Duration="60" PowerLow="0.5" PowerHigh="0.6" CadenceLow="90" CadenceHigh="100" />' +
+      '<FreeRide Duration="60" CadenceLow="85" CadenceHigh="95" />',
+    ), 'x')
+    expect(w.blocks.map((b) => b.cadence)).toEqual([{ low: 105, high: 110 }, { low: 90, high: 100 }, { low: 85, high: 95 }])
+  })
+
+  it('turns a single Cadence into plus and minus 5 rpm', () => {
+    const w = parseZwo(wrap('<SteadyState Duration="60" Power="0.6" Cadence="95" />'), 'x')
+    expect(w.blocks[0].cadence).toEqual({ low: 90, high: 100 })
+  })
+
+  it('gives IntervalsT Cadence to the on blocks and CadenceResting to the off blocks', () => {
+    const w = parseZwo(wrap(
+      '<IntervalsT Repeat="2" OnDuration="60" OffDuration="60" OnPower="0.6" OffPower="0.6" Cadence="108" CadenceResting="95" />',
+    ), 'x')
+    expect(w.blocks.map((b) => b.cadence)).toEqual([
+      { low: 103, high: 113 }, { low: 90, high: 100 }, { low: 103, high: 113 }, { low: 90, high: 100 },
+    ])
+  })
+
+  it('leaves out an invalid cadence range', () => {
+    const w = parseZwo(wrap('<SteadyState Duration="60" Power="0.6" CadenceLow="110" CadenceHigh="100" />'), 'x')
+    expect(w.blocks[0]).not.toHaveProperty('cadence')
+  })
+
+  it('reads the cadence ranges of the easy spin example', () => {
+    const w = parseZwo(easySpin, 'x')
+    expect(w.totalSec).toBe(2700)
+    expect(w.blocks.map((b) => b.cadence?.low)).toEqual([90, 105, 90, 105, 90, 105, 90, 105, 90, 90])
+    expect(w.blocks[1].cadence).toEqual({ low: 105, high: 110 })
   })
 })
 

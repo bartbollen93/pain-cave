@@ -1218,3 +1218,71 @@ describe('FTP test', () => {
     expect(stored).not.toHaveProperty('ftpTestPower')
   })
 })
+
+describe('cadence range', () => {
+  // 60 s at 90 to 100 rpm, then 60 s without a range.
+  const cadenceWorkout: Workout = {
+    id: 'wc',
+    name: 'Cadence',
+    description: '',
+    blocks: [
+      { kind: 'steady', durationSec: 60, power: 0.5, cadence: { low: 90, high: 100 } },
+      { kind: 'steady', durationSec: 60, power: 0.5 },
+    ],
+    totalSec: 120,
+  }
+
+  // Ticks once per second with a fresh cadence reading each time.
+  async function rideAt(c: RideController, emit: (w: number, rpm: number) => void, rpm: number, fromSec: number, toSec: number) {
+    for (let s = fromSec; s <= toSec; s++) {
+      at(s * 1000)
+      emit(150, rpm)
+      await c.tick()
+    }
+  }
+
+  it('records the block cadence range with every second and judges the cadence', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: cadenceWorkout })
+    await c.start()
+    await rideAt(c, f.emit, 95, 0, 3)
+    expect(c.getSnapshot().cadenceRange).toEqual([90, 100])
+    expect(c.getSnapshot().cadenceState).toBe('in-range')
+    await c.togglePause()
+    expect((await getSamples(c.rideId)).map((s) => s.cadenceRange)).toEqual([[90, 100], [90, 100], [90, 100]])
+  })
+
+  it('keeps the cadence range with ERG off', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: cadenceWorkout })
+    await c.start()
+    c.toggleErg()
+    await rideAt(c, f.emit, 104, 0, 2)
+    expect(c.getSnapshot().targetW).toBeNull()
+    expect(c.getSnapshot().cadenceRange).toEqual([90, 100])
+    expect(c.getSnapshot().cadenceState).toBe('near')
+    await c.togglePause()
+    expect((await getSamples(c.rideId)).every((s) => s.targetW === null && s.cadenceRange?.[0] === 90)).toBe(true)
+  })
+
+  it('has no cadence range in a block without one', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: cadenceWorkout })
+    await c.start()
+    await rideAt(c, f.emit, 95, 0, 63)
+    expect(c.getSnapshot().cadenceRange).toBeNull()
+    expect(c.getSnapshot().cadenceState).toBeNull()
+    await c.togglePause()
+    expect((await getSamples(c.rideId)).at(-1)?.cadenceRange).toBeNull()
+  })
+
+  it('does not judge the cadence while paused', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, workout: cadenceWorkout })
+    await c.start()
+    await rideAt(c, f.emit, 95, 0, 2)
+    await c.togglePause()
+    expect(c.getSnapshot().cadenceRange).toEqual([90, 100])
+    expect(c.getSnapshot().cadenceState).toBeNull()
+  })
+})
