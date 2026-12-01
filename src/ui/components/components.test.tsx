@@ -155,6 +155,31 @@ describe('cards', () => {
     expect(screen.getByText('Z3')).toBeInTheDocument()
     expect(container.firstChild).toHaveClass('bg-zone-3')
   })
+  it('HeartRateCard beats its heart icon once per heartbeat', () => {
+    const { container } = render(<HeartRateCard hr={120} zone={3} />)
+    const heart = container.querySelector('[data-part="hr-beat"]') as HTMLElement
+    expect(heart).toHaveClass('heartbeat')
+    expect(heart.style.animationDuration).toBe('500ms')
+  })
+  it('HeartRateCard keeps the heart still without a reading', () => {
+    const { container } = render(<HeartRateCard hr={null} zone={null} />)
+    const heart = container.querySelector('[data-part="hr-beat"]') as HTMLElement
+    expect(heart).not.toHaveClass('heartbeat')
+    expect(heart.style.animationDuration).toBe('')
+  })
+  it('CadenceCard turns its crank once per pedal revolution', () => {
+    const { container } = render(<CadenceCard cadence={90} range={null} state={null} />)
+    const crank = container.querySelector('[data-part="cadence-spin"]') as HTMLElement
+    expect(crank).toHaveClass('crank-spin')
+    expect(crank.style.animationDuration).toBe('667ms')
+  })
+  it('CadenceCard keeps the crank still when not pedalling or without a reading', () => {
+    for (const cadence of [0, null]) {
+      const { container, unmount } = render(<CadenceCard cadence={cadence} range={null} state={null} />)
+      expect(container.querySelector('[data-part="cadence-spin"]')).not.toHaveClass('crank-spin')
+      unmount()
+    }
+  })
   it('HeartRateCard without a reading', () => {
     const { container } = render(<HeartRateCard hr={null} zone={null} />)
     expect(screen.getByText('-')).toBeInTheDocument()
