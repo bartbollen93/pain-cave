@@ -4,13 +4,26 @@
   <description>Recovery week: keep the legs moving, no load. 45 min Zone 2 low (130 to 160 W), cadence 90 to 100. Around minute 20: 4 x 1 min at cadence 105 to 110, easy power, 1 min normal between. Stop early if the legs feel heavy.</description>
   <sportType>bike</sportType>
   <workout>
-    <SteadyState Duration="1200" Power="0.62">
+    <SteadyState Duration="1200" Power="0.62" CadenceLow="90" CadenceHigh="100">
       <textevent timeoffset="0" message="Easy, cadence 90 to 100"/>
     </SteadyState>
-    <IntervalsT Repeat="4" OnDuration="60" OffDuration="60" OnPower="0.62" OffPower="0.62">
+    <SteadyState Duration="60" Power="0.62" CadenceLow="105" CadenceHigh="110">
       <textevent timeoffset="0" message="Cadence 105 to 110, easy power"/>
-    </IntervalsT>
-    <SteadyState Duration="1020" Power="0.62">
+    </SteadyState>
+    <SteadyState Duration="60" Power="0.62" CadenceLow="90" CadenceHigh="100"/>
+    <SteadyState Duration="60" Power="0.62" CadenceLow="105" CadenceHigh="110">
+      <textevent timeoffset="0" message="Cadence 105 to 110, easy power"/>
+    </SteadyState>
+    <SteadyState Duration="60" Power="0.62" CadenceLow="90" CadenceHigh="100"/>
+    <SteadyState Duration="60" Power="0.62" CadenceLow="105" CadenceHigh="110">
+      <textevent timeoffset="0" message="Cadence 105 to 110, easy power"/>
+    </SteadyState>
+    <SteadyState Duration="60" Power="0.62" CadenceLow="90" CadenceHigh="100"/>
+    <SteadyState Duration="60" Power="0.62" CadenceLow="105" CadenceHigh="110">
+      <textevent timeoffset="0" message="Cadence 105 to 110, easy power"/>
+    </SteadyState>
+    <SteadyState Duration="60" Power="0.62" CadenceLow="90" CadenceHigh="100"/>
+    <SteadyState Duration="1020" Power="0.62" CadenceLow="90" CadenceHigh="100">
       <textevent timeoffset="0" message="Back to cadence 90 to 100"/>
     </SteadyState>
   </workout>
