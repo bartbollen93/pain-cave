@@ -393,6 +393,10 @@
 [data-theme="insert-coin"] .btn-secondary {
   box-shadow: 0 4px 0 var(--bezel);
 }
+/* Delete buttons get the same depth, so Yes, delete stands level with the Cancel beside it */
+[data-theme="insert-coin"] .btn-danger {
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--out) 45%, var(--bezel));
+}
 [data-theme="insert-coin"] .btn:not(.theme-card):not(.btn-danger):hover:not(:disabled) {
   border-color: var(--accent);
   box-shadow:
@@ -404,6 +408,7 @@
 [data-theme="insert-coin"] .btn-danger:not(:disabled):hover {
   border-color: var(--out);
   box-shadow:
+    0 4px 0 color-mix(in srgb, var(--out) 45%, var(--bezel)),
     0 0 0 1px var(--out),
     0 0 18px -2px color-mix(in srgb, var(--out) 80%, transparent);
 }

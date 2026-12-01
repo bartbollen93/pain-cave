@@ -81,7 +81,8 @@ describe('PowerPanel', () => {
     const { container } = render(
       <PowerPanel snapshot={{ ...base, session: { ...session, upcoming: [] } }} settings={DEFAULT_SETTINGS} />,
     )
-    expect(container).toHaveTextContent('Target 192 W')
+    expect(container.querySelector('[data-part="target"]')).toHaveTextContent('Target 192 W')
+    expect(container.querySelector('[data-part="figures"]')).not.toHaveTextContent('Target')
     expect(container).toHaveTextContent('Session avg 176 W')
     expect(container).toHaveTextContent('Interval avg 191 W')
   })
@@ -96,6 +97,13 @@ describe('PowerPanel', () => {
     expect(container).toHaveTextContent('Session avg 176 W')
     expect(container).not.toHaveTextContent('Target')
     expect(container).not.toHaveTextContent('Interval avg')
+  })
+
+  it('shows the target large, in the power row beside the power', () => {
+    const { container } = render(<PowerPanel snapshot={base} settings={DEFAULT_SETTINGS} />)
+    const value = container.querySelector('[data-part="power-row"] [data-part="target-value"]')
+    expect(value).toHaveTextContent('192')
+    expect(value).toHaveClass('text-[96px]')
   })
 
   it('warns when the load release failed', () => {
@@ -131,6 +139,13 @@ describe('cards', () => {
     const { container } = render(<HeartRateCard hr={null} zone={null} />)
     expect(screen.getByText('-')).toBeInTheDocument()
     expect(container.firstChild).toHaveClass('bg-panel')
+    expect(screen.queryByRole('progressbar')).toBeNull()
+  })
+  it('HeartRateCard shows where the heart rate sits in its zone', () => {
+    render(<HeartRateCard hr={148} zone={3} zoneFill={0.684} />)
+    const bar = screen.getByRole('progressbar', { name: 'Place in heart rate zone 3' })
+    expect(bar).toHaveAttribute('aria-valuenow', '68')
+    expect(bar.firstElementChild).toHaveStyle({ width: '68.4%' })
   })
   it('StatCard dash for null', () => {
     render(<StatCard label="Cadence" value={null} />)

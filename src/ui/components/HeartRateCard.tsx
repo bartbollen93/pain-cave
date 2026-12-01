@@ -1,9 +1,10 @@
 import type { ZoneNumber } from '../../metrics/zones'
 import { ZONE_BG } from './zoneClasses'
 
-type Props = { hr: number | null; zone: ZoneNumber | null }
+// zoneFill: where the heart rate sits in its zone, 0 to 1. Without it the card shows no bar.
+type Props = { hr: number | null; zone: ZoneNumber | null; zoneFill?: number | null }
 
-export function HeartRateCard({ hr, zone }: Props) {
+export function HeartRateCard({ hr, zone, zoneFill = null }: Props) {
   const active = hr !== null && zone !== null
   return (
     <div
@@ -22,6 +23,22 @@ export function HeartRateCard({ hr, zone }: Props) {
         ) : null}
       </div>
       <span data-readout="stat" className="theme-big font-numeric text-[52px] font-bold leading-none">{hr ?? '-'}</span>
+      {active && zoneFill !== null ? (
+        <div
+          role="progressbar"
+          aria-label={`Place in heart rate zone ${zone}`}
+          data-part="hr-zone-fill"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(zoneFill * 100)}
+          className="h-1.5 w-full overflow-hidden rounded-full bg-on-zone/20"
+        >
+          <div
+            className="h-full rounded-full bg-on-zone transition-[width] duration-300 ease-linear motion-reduce:transition-none"
+            style={{ width: `${zoneFill * 100}%` }}
+          />
+        </div>
+      ) : null}
     </div>
   )
 }

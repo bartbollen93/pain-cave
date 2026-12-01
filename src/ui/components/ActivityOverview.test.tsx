@@ -126,7 +126,17 @@ describe('ActivityOverview', () => {
     expect(await getSamples('a')).toHaveLength(1)
   })
 
-  it('moves focus into the confirm, back on Cancel and to the heading after a delete', async () => {
+  it('puts the confirm on its own line, with its buttons on one line', async () => {
+    await seed(base({ id: 'a', name: 'Tempo', distanceM: 1, powerPerMin: [] }))
+    const user = userEvent.setup()
+    render(<ActivityOverview ftp={200} />)
+    await user.click(await screen.findByRole('button', { name: /^Delete ride Tempo/ }))
+    const group = screen.getByRole('group', { name: 'Delete ride Tempo, Thu 26 Nov' })
+    expect(group).toHaveClass('basis-full', 'flex-nowrap')
+    expect(group.closest('li')).toHaveClass('flex-wrap')
+  })
+
+  it('moves focus to Cancel in the confirm, back on Cancel and to the heading after a delete', async () => {
     await seed(base({ id: 'a', name: 'Tempo', distanceM: 1, powerPerMin: [] }))
     const user = userEvent.setup()
     render(<ActivityOverview ftp={200} />)
@@ -134,7 +144,8 @@ describe('ActivityOverview', () => {
     del.focus()
     await user.keyboard('{Enter}')
     expect(screen.getByRole('group', { name: 'Delete ride Tempo, Thu 26 Nov' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Yes, delete' })).toHaveFocus()
+    // Cancel, not Yes: a second Enter must not delete the ride.
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('button', { name: /^Delete ride Tempo/ })).toHaveFocus()
     await user.click(screen.getByRole('button', { name: /^Delete ride Tempo/ }))

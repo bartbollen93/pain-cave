@@ -44,7 +44,7 @@ describe('intensity chips', () => {
     const { container } = render(<PowerPanel snapshot={{ ...base, blockOffsetW: 10 }} settings={DEFAULT_SETTINGS} />)
     expect(part(container, 'intensity-block')).toHaveTextContent('+10 W')
     expect(part(container, 'intensity-block')).toHaveClass('text-accent')
-    expect(part(container, 'figures')).toHaveTextContent('Target 140 W')
+    expect(part(container, 'target')).toHaveTextContent('140 W')
   })
 
   it('shows the session percentage', () => {

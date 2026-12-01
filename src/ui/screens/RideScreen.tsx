@@ -3,7 +3,6 @@ import { BUTTON_SECONDARY } from '../components/buttons'
 import type { SessionView } from '../../engine/session'
 import { GEARS } from '../../gears/gears'
 import { useShortcuts } from '../../keys/useShortcuts'
-import type { Position } from '../../physics/speed'
 import type { RideController, RideSnapshot } from '../../ride/controller'
 import { useRide } from '../../ride/useRide'
 import type { Ride } from '../../storage/rides'
@@ -20,6 +19,7 @@ import { ShortcutBar } from '../components/ShortcutBar'
 import { ShortcutHelp } from '../components/ShortcutHelp'
 import { StatCard } from '../components/StatCard'
 import { WorkoutProfile } from '../components/WorkoutProfile'
+import { hrZoneFill, hrZoneUppers } from '../../metrics/zones'
 import { LABEL } from '../components/zoneClasses'
 
 type Props = {
@@ -33,7 +33,6 @@ type Props = {
   onCancel: () => void
 }
 
-const POSITION_LABEL: Record<Position, string> = { hoods: 'Hoods', drops: 'Drops', aero: 'Aero bars' }
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -232,9 +231,10 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
             </div>
           )}
           <div className="grid grid-cols-2 gap-5">
-            <HeartRateCard hr={snap.hr} zone={snap.hrZone} />
+            <HeartRateCard hr={snap.hr} zone={snap.hrZone}
+              zoneFill={snap.hr === null ? null : hrZoneFill(snap.hr, hrZoneUppers(settings.hrZones))} />
             <StatCard label="Cadence" value={snap.cadence} />
-            <StatCard label="Speed" value={snap.speedKmh.toFixed(1)} unit="km/h" badge={POSITION_LABEL[snap.position]} />
+            <StatCard label="Speed" value={snap.speedKmh.toFixed(1)} unit="km/h" />
             <StatCard label="Distance" value={snap.distanceKm.toFixed(1)} unit="km" />
           </div>
         </section>

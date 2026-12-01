@@ -43,6 +43,33 @@ export function PowerPanel({ snapshot, settings }: Props) {
       <div data-part="power-row" className="flex items-baseline gap-4">
         <span data-readout="power" className={`theme-big font-numeric text-[220px] font-bold leading-[0.9] ${colour}`}>{wattsAvg ?? '-'}</span>
         <span data-part="unit" className="text-[40px] font-semibold text-muted">W</span>
+        {targetW !== null ? (
+          <span data-part="target" className="relative ml-6 flex flex-col gap-2 self-end border-l-2 border-border pl-8">
+            <span data-part="label" className={`text-base ${LABEL}`}>Target</span>{' '}
+            <span className="flex items-baseline gap-2 whitespace-nowrap">
+              <strong
+                key={feedback.label?.seq ?? 0}
+                data-part="target-value"
+                data-changed={feedback.flash ?? undefined}
+                className={`theme-big font-numeric text-[96px] font-bold leading-[0.9] text-fg${feedback.flash ? ' intensity-flash' : ''}`}
+              >
+                {targetW}
+              </strong>{' '}
+              <span className="text-[28px] font-semibold text-muted">W</span>
+            </span>
+            {feedbackText ? (
+              <span data-part="intensity-feedback" className="absolute bottom-full left-8 pb-1 text-base font-semibold text-accent">
+                {feedbackText}
+              </span>
+            ) : null}
+            {snapshot.blockOffsetW || snapshot.sessionPercent ? (
+              <span className="flex gap-2">
+                <Chip part="intensity-block" value={snapshot.blockOffsetW} text={w => `${signed(w)} W`} />
+                <Chip part="intensity-session" value={snapshot.sessionPercent} text={p => `Session ${signed(p)}%`} />
+              </span>
+            ) : null}
+          </span>
+        ) : null}
       </div>
       {snapshot.loadReleaseFailed ? (
         <p className="text-lg font-semibold text-out">Load release failed, stop pedalling hard</p>
@@ -51,26 +78,6 @@ export function PowerPanel({ snapshot, settings }: Props) {
         <MarginBar watts={margin === null ? null : wattsAvg} targetW={targetW} marginPct={settings.marginPct} />
       ) : null}
       <div data-part="figures" className="flex min-h-[4.25rem] flex-wrap content-start items-baseline gap-x-10 gap-y-2 text-lg text-muted">
-        {targetW !== null ? (
-          <span className="relative whitespace-nowrap">
-            Target{' '}
-            <strong
-              key={feedback.label?.seq ?? 0}
-              data-part="target-value"
-              data-changed={feedback.flash ?? undefined}
-              className={feedback.flash ? 'font-bold text-fg intensity-flash' : 'font-bold text-fg'}
-            >
-              {targetW} W
-            </strong>
-            {feedbackText ? (
-              <span data-part="intensity-feedback" className="absolute bottom-full left-0 pb-1 text-base font-semibold text-accent">
-                {feedbackText}
-              </span>
-            ) : null}
-            <Chip part="intensity-block" value={snapshot.blockOffsetW} text={w => `${signed(w)} W`} />
-            <Chip part="intensity-session" value={snapshot.sessionPercent} text={p => `Session ${signed(p)}%`} />
-          </span>
-        ) : null}
         <Figure label="Session avg" watts={snapshot.sessionAvgW} />
         {snapshot.mode === 'erg' && session ? <Figure label="Interval avg" watts={snapshot.intervalAvgW} /> : null}
         {lastShown ? <LastInterval score={lastShown} /> : null}
@@ -123,7 +130,7 @@ function Chip({ part, value, text }: { part: string; value: number | null; text:
   return (
     <span
       data-part={part}
-      className={`ml-2 rounded-full bg-panel-raised px-2.5 py-0.5 text-base font-semibold ${value > 0 ? 'text-accent' : 'text-near'}`}
+      className={`rounded-full bg-panel-raised px-2.5 py-0.5 text-base font-semibold ${value > 0 ? 'text-accent' : 'text-near'}`}
     >
       {text(value)}
     </span>

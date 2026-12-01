@@ -39,10 +39,14 @@ export function rideToFit(ride: Ride, samples: RideSample[]): Uint8Array {
     }))
   }
 
-  const marks = [...new Set(ride.laps)].filter((t) => t > 0 && t < endT).sort((a, b) => a - b)
+  // A lap ends where the rider pressed lap and where the workout moves into another block, so Strava shows the blocks.
+  const manual = new Set(ride.laps)
+  const blockChanges = samples.filter((s, i) => i > 0 && (s.block ?? null) !== (samples[i - 1].block ?? null)).map((s) => s.t)
+  const marks = [...new Set([...manual, ...blockChanges])].filter((t) => t > 0 && t < endT).sort((a, b) => a - b)
   const bounds = [0, ...marks, endT]
   for (let i = 0; i < bounds.length - 1; i++) {
     const [a, b] = [bounds[i], bounds[i + 1]]
+    const lapTrigger = i === bounds.length - 2 ? 'sessionEnd' : manual.has(b) ? 'manual' : 'time'
     const part = samples.filter((s) => s.t >= a && s.t < b)
     const d0 = part.length ? part[0].distanceM : 0
     const d1 = part.length ? part[part.length - 1].distanceM : 0
@@ -54,6 +58,7 @@ export function rideToFit(ride: Ride, samples: RideSample[]): Uint8Array {
       totalDistance: d1 - d0,
       sport: 'cycling',
       subSport: 'indoorCycling',
+      lapTrigger,
       ...stats(part),
     }))
   }

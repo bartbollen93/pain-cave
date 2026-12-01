@@ -70,11 +70,12 @@ function Row({ ride, ftp, onOpen, onDeleted }: { ride: Ride; ftp: number; onOpen
   const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const statsId = useId()
-  const yesRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const deleteRef = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
   useEffect(() => {
-    if (confirm) yesRef.current?.focus()
+    // Cancel takes the focus, not Yes: a second Enter must not delete the ride.
+    if (confirm) cancelRef.current?.focus()
     else if (restoreFocus.current) {
       restoreFocus.current = false
       deleteRef.current?.focus()
@@ -93,7 +94,7 @@ function Row({ ride, ftp, onOpen, onDeleted }: { ride: Ride; ftp: number; onOpen
     }
   }
   return (
-    <li className="flex items-center gap-4 px-5 py-4 max-sm:flex-col max-sm:items-stretch">
+    <li className="flex flex-wrap items-center gap-4 px-5 py-4 max-sm:flex-col max-sm:items-stretch">
       <button
         type="button"
         aria-label={`Open ride ${label}`}
@@ -117,10 +118,11 @@ function Row({ ride, ftp, onOpen, onDeleted }: { ride: Ride; ftp: number; onOpen
       </button>
       {error ? <span role="alert" className="text-sm text-out">{error}</span> : null}
       {confirm ? (
-        <div role="group" aria-label={`Delete ride ${label}`} className="flex flex-wrap items-center gap-2">
+        // Its own line under the stats, so the row keeps its columns and the buttons stay side by side.
+        <div role="group" aria-label={`Delete ride ${label}`} className="flex basis-full flex-nowrap items-center justify-end gap-2">
           <span className="text-sm text-muted">Delete this ride?</span>
-          <button type="button" ref={yesRef} className={DANGER} onClick={() => void remove()}>Yes, delete</button>
-          <button type="button" className={SECONDARY} onClick={() => { restoreFocus.current = true; setConfirm(false) }}>Cancel</button>
+          <button type="button" className={DANGER} onClick={() => void remove()}>Yes, delete</button>
+          <button type="button" ref={cancelRef} className={SECONDARY} onClick={() => { restoreFocus.current = true; setConfirm(false) }}>Cancel</button>
         </div>
       ) : (
         <button type="button" ref={deleteRef} className={GHOST} aria-label={`Delete ride ${label}`} onClick={() => setConfirm(true)}>Delete</button>

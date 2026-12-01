@@ -67,9 +67,11 @@ describe('PowerPanel hooks', () => {
     const { container } = render(<PowerPanel snapshot={snap} settings={settings} />)
     expect(screen.getByText('130')).toHaveAttribute('data-readout', 'power')
     expect(part(container, 'power-row')[0]).toContainElement(screen.getByText('130'))
-    expect(screen.getByText('W')).toHaveAttribute('data-part', 'unit')
+    expect(screen.getByText('130').nextElementSibling).toHaveAttribute('data-part', 'unit')
     expect(screen.getByText('Power, 3 s average')).toHaveAttribute('data-part', 'label')
-    expect(part(container, 'figures')[0]).toHaveTextContent('Target 118 W')
+    expect(part(container, 'power-row')[0]).toContainElement(part(container, 'target')[0] as HTMLElement)
+    expect(part(container, 'target-value')[0]).toHaveTextContent('118')
+    expect(part(container, 'figures')[0]).toHaveTextContent('Session avg')
   })
 })
 

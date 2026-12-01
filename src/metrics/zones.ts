@@ -37,6 +37,15 @@ export function hrZone(bpm: number, uppers: Uppers): ZoneNumber {
   return 5
 }
 
+// Where bpm sits in its zone: 0 at the bottom, 1 at the top. Z1 and Z5 have an open end, so they get the width of
+// the zone next to them.
+export function hrZoneFill(bpm: number, uppers: Uppers): number {
+  const zone = hrZone(bpm, uppers)
+  const lo = zone === 1 ? 2 * uppers[0] - uppers[1] : uppers[zone - 2]
+  const hi = zone === 5 ? 2 * uppers[3] - uppers[2] : uppers[zone - 1]
+  return Math.min(1, Math.max(0, (bpm - lo) / (hi - lo)))
+}
+
 export function powerZone(fractionOfFtp: number): ZoneNumber {
   if (fractionOfFtp <= 0.55) return 1
   if (fractionOfFtp <= 0.75) return 2

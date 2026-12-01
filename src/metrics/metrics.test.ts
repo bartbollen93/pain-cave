@@ -1,5 +1,5 @@
 import { rollingAverage, normalizedPower, averagePower, addPower, powerTotalAverage, EMPTY_POWER, type Sample } from './power'
-import { hrZoneUppers, hrZone, powerZone } from './zones'
+import { hrZoneFill, hrZoneUppers, hrZone, powerZone } from './zones'
 import { marginState } from './margin'
 
 describe('rollingAverage', () => {
@@ -79,5 +79,24 @@ describe('averagePower', () => {
     const total = [100, null, 201].reduce(addPower, EMPTY_POWER)
     expect(total).toEqual({ sum: 301, count: 2 })
     expect(powerTotalAverage(total)).toBe(151)
+  })
+})
+
+describe('hrZoneFill', () => {
+  // Max 192: Z1 to 114, Z2 115 to 134, Z3 135 to 153, Z4 154 to 172, Z5 above.
+  const u = hrZoneUppers({ kind: 'max', maxHr: 192 })
+  it('is 1 at the top of a zone and starts low again in the next', () => {
+    expect(hrZoneFill(134, u)).toBe(1)
+    expect(hrZoneFill(135, u)).toBeCloseTo(1 / 19)
+    expect(hrZoneFill(144, u)).toBeCloseTo(10 / 19)
+    expect(hrZoneFill(153, u)).toBe(1)
+  })
+  it('gives the open ends the width of the zone next to them', () => {
+    expect(hrZoneFill(104, u)).toBeCloseTo(0.5) // Z1 spans 94 to 114, like Z2
+    expect(hrZoneFill(181, u)).toBeCloseTo(9 / 19) // Z5 spans 172 to 191, like Z4
+  })
+  it('stays between 0 and 1 beyond the open ends', () => {
+    expect(hrZoneFill(60, u)).toBe(0)
+    expect(hrZoneFill(210, u)).toBe(1)
   })
 })

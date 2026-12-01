@@ -86,11 +86,9 @@ describe('RideScreen in ERG', () => {
     expect(screen.getByText('ERG off')).toBeInTheDocument()
   })
 
-  it('changes the speed badge from Hoods to Drops on a', async () => {
-    const { user } = await setup()
-    expect(screen.getByText('Hoods')).toBeInTheDocument()
-    await user.keyboard('a')
-    expect(screen.getByText('Drops')).toBeInTheDocument()
+  it('shows the speed without a riding position', async () => {
+    await setup()
+    expect(screen.getByText('Speed')).toBeInTheDocument()
     expect(screen.queryByText('Hoods')).not.toBeInTheDocument()
   })
 

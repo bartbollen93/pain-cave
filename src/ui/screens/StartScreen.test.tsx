@@ -187,7 +187,7 @@ describe('StartScreen', () => {
     expect(await listWorkouts()).toEqual([])
   })
 
-  it('lists the FTP test above imported workouts', async () => {
+  it('lists the FTP test and the test ride above imported workouts', async () => {
     const { user } = setup()
     await user.upload(screen.getByLabelText('Import .zwo'), zwo(fixture, 'tempo-3x8.zwo'))
     await screen.findByText('Tempo 3 x 8')
@@ -195,7 +195,8 @@ describe('StartScreen', () => {
     const items = within(list).getAllByRole('listitem').filter(li => li.parentElement === list)
     expect(items[0]).toHaveTextContent('FTP test (20 min)')
     expect(items[0]).toHaveTextContent('45 min')
-    expect(items[1]).toHaveTextContent('Tempo 3 x 8')
+    expect(items[1]).toHaveTextContent('Test ride')
+    expect(items[2]).toHaveTextContent('Tempo 3 x 8')
   })
 
   it('offers no Delete for a built-in workout', async () => {
