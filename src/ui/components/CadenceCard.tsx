@@ -1,4 +1,5 @@
 import type { MarginState } from '../../metrics/margin'
+import { TurningCrank } from './RateIcon'
 import { LABEL, MARGIN_TEXT } from './zoneClasses'
 
 type Props = { cadence: number | null; range: [number, number] | null; state: MarginState | null }
@@ -10,7 +11,10 @@ const VALUE = 'theme-big font-numeric text-[52px] font-bold leading-none'
 export function CadenceCard({ cadence, range, state }: Props) {
   return (
     <div className="theme-card flex flex-col gap-2 rounded-[20px] bg-panel px-6 py-5">
-      <span data-part="label" className={LABEL}>Cadence</span>
+      <span className="flex items-center gap-2 text-muted">
+        <TurningCrank perMin={cadence} />
+        <span data-part="label" className={LABEL}>Cadence</span>
+      </span>
       <span className="flex items-baseline gap-1.5">
         <span data-readout="stat" className={state ? `${VALUE} ${MARGIN_TEXT[state]}` : VALUE}>{cadence ?? '-'}</span>
       </span>

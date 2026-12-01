@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { DANGER, GHOST, LABEL, LIST_CARD, LIST_ROW, PRIMARY, RIDE, SECONDARY, THEME_FIELD, TITLE_ROW } from './startStyles'
+import { DANGER, GHOST, LABEL, PRIMARY, RIDE, SECONDARY, TITLE_ROW } from './startStyles'
 import { ActivityOverview } from '../components/ActivityOverview'
 import { connectTrainer as connectFtms, reconnectTrainer as reconnectFtms } from '../../devices/ftms'
 import { connectHeartRate as connectHrm, reconnectHeartRate as reconnectHrm } from '../../devices/heartRate'
@@ -7,19 +7,18 @@ import { createSimulatedTrainer } from '../../devices/simulated'
 import { createSimulatedHeartRate, SIMULATED_HR_ID } from '../../devices/simulatedHeartRate'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../../devices/types'
 import { activeRide, finishRide, type Ride, listRides } from '../../storage/rides'
-import { ThemeSelect } from '../../theme/ThemeSelect'
 import { greeting, initials } from '../../profile/rider'
-import { weekLine, weekTotals } from '../../metrics/week'
-import { BUTTON_SECONDARY } from '../components/buttons'
+import { weekTime, weekTotals, type WeekTotals } from '../../metrics/week'
+import { BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/buttons'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../../storage/settings'
 import { deleteWorkout, listWorkouts, saveWorkout } from '../../storage/workouts'
 import { BUILTIN_WORKOUTS, isBuiltin } from '../../workout/builtin'
 import type { Workout } from '../../workout/types'
 import { parseZwo, ZwoError } from '../../workout/zwo'
 import { fetchPlannedRide, localDay, type PlannedRide } from '../../workout/plan'
-import { formatDay } from '../../metrics/rideStats'
+import { formatDay, formatDuration } from '../../metrics/rideStats'
 import { DeviceIcon, type DeviceIconKind } from '../components/DeviceIcon'
-import { MiniProfile, PROFILE_SIZE } from '../components/MiniProfile'
+import { MiniProfile } from '../components/MiniProfile'
 
 // Built-ins first, then the stored workouts by name.
 function withBuiltins(stored: Workout[]): Workout[] {
@@ -87,6 +86,9 @@ function cancelled(e: unknown): boolean {
   return e instanceof DOMException && e.name === 'NotFoundError'
 }
 
+// A small button inside the device control, so the control stays as low as the other header controls.
+const DEVICE_BUTTON = 'inline-flex min-h-8 items-center rounded-[8px] px-3 text-[13px] font-semibold whitespace-nowrap'
+
 function DeviceCard(props: {
   title: string
   icon: DeviceIconKind
@@ -108,30 +110,26 @@ function DeviceCard(props: {
     : connected
     ? `${props.device?.name}, connected`
     : props.state === 'connecting' ? 'Connecting' : props.idle
+  // A low control for the header, framed like the switch and buttons beside it: the icon colour says connected, the
+  // name is the device once one is connected, and the full state is there for screen readers.
   return (
     <div role="group" aria-label={props.title} data-simulated={props.simulated || undefined}
-      className={`flex min-h-24 flex-col justify-center gap-3 px-5 py-4${props.simulated ? ' opacity-50' : ''}`}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="flex items-center gap-3">
-          <DeviceIcon kind={props.icon} connected={connected} />
-          <div className="flex flex-col gap-1">
-            <span className="text-[17px] font-semibold">{props.title}</span>
-            <span className="text-sm text-muted">{status}</span>
-          </div>
-        </div>
-        {props.simulated ? null : connected || props.disconnecting ? (
-          <button type="button" className={SECONDARY} disabled={props.disconnecting || props.locked} onClick={props.onDisconnect}>
+      className={`flex max-w-full flex-col gap-1${props.simulated ? ' opacity-50' : ''}`}>
+      <div className="flex min-h-10 items-center gap-2.5 rounded-[10px] border border-border bg-panel-raised pr-1 pl-3 text-sm font-semibold text-fg">
+        <DeviceIcon kind={props.icon} connected={connected} size="size-5" />
+        <span data-part="device-name" aria-hidden="true" className="truncate">{connected ? props.device?.name : props.title}</span>
+        <span className="sr-only">{status}</span>
+        {props.simulated ? <span className="pr-2" /> : connected || props.disconnecting ? (
+          <button type="button" className={`${BUTTON_GHOST} ${DEVICE_BUTTON}`} disabled={props.disconnecting || props.locked} onClick={props.onDisconnect}>
             Disconnect
           </button>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={PRIMARY} disabled={!props.canConnect || props.locked || props.state === 'connecting'} onClick={props.onConnect}>
-              Connect
-            </button>
-          </div>
+          <button type="button" className={`${BUTTON_PRIMARY} ${DEVICE_BUTTON}`} disabled={!props.canConnect || props.locked || props.state === 'connecting'} onClick={props.onConnect}>
+            Connect
+          </button>
         )}
       </div>
-      {props.error ? <p role="alert" className="text-sm text-out">{props.error}</p> : null}
+      {props.error ? <p role="alert" className="max-w-72 text-sm text-out">{props.error}</p> : null}
     </div>
   )
 }
@@ -173,10 +171,14 @@ export function StartScreen({
   const [settings, setSettings] = useState<Settings | null>(null)
   // The greeting follows the time the home screen opened.
   const [openedAt] = useState(() => new Date())
-  const [week, setWeek] = useState<string | null>(null)
+  const [week, setWeek] = useState<{ totals: WeekTotals; last: Ride | null } | null>(null)
   useEffect(() => {
     let live = true
-    listRides().then((rides) => { if (live) setWeek(weekLine(weekTotals(rides, openedAt))) }, () => {})
+    listRides().then((rides) => {
+      if (!live) return
+      const done = rides.filter((r) => r.status === 'done').sort((a, b) => b.startedAt - a.startedAt)
+      setWeek({ totals: weekTotals(rides, openedAt), last: done[0] ?? null })
+    }, () => {})
     return () => { live = false }
   }, [openedAt])
   const [workouts, setWorkouts] = useState<Workout[]>([])
@@ -430,9 +432,12 @@ export function StartScreen({
   const rideDisabled = !trainerReady || starting || disconnecting.trainer
   const simOn = settings !== null && simulating(settings)
 
+  const ftp = (settings ?? DEFAULT_SETTINGS).ftp
+  const next = plan.ride?.workout ?? null
+
   return (
     <main className="flex min-h-screen flex-col gap-8 bg-bg px-6 py-10 text-fg lg:px-14">
-      <header className="flex items-center justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
         <div className="flex items-center gap-4">
           <button type="button" aria-label="Profile" onClick={onProfile}
             className={`${BUTTON_SECONDARY} inline-flex size-12 shrink-0 items-center justify-center rounded-full text-base font-bold`}>
@@ -446,23 +451,50 @@ export function StartScreen({
           <div className="flex flex-col">
             <p className="text-[15px] text-muted">{greeting(settings?.name ?? '', openedAt)}</p>
             <h1 data-part="app-title" className="font-numeric text-[28px] leading-tight font-bold">Trainer</h1>
-            {week ? <p className="text-sm text-muted">{week}</p> : null}
           </div>
         </div>
-        <div className="flex items-center gap-4 text-[15px] text-muted">
+        <div className="flex flex-wrap items-center gap-3 text-[15px] text-muted">
+          <DeviceCard
+            title="Smart trainer"
+            icon="trainer"
+            disconnecting={disconnecting.trainer}
+            locked={starting}
+            onDisconnect={() => onDisconnect('trainer')}
+            device={trainer?.device ?? null}
+            state={connecting.trainer ? 'connecting' : trainerState}
+            idle="Not connected"
+            canConnect={hasBluetooth}
+            onConnect={() => onConnectTrainer(connectTrainer, true)}
+            error={deviceError.trainer}
+            simulated={simOn}
+          />
+          <DeviceCard
+            title="Heart rate"
+            icon="heartRate"
+            disconnecting={disconnecting.hr}
+            locked={starting}
+            onDisconnect={() => onDisconnect('hr')}
+            device={hr}
+            state={connecting.hr ? 'connecting' : hrState}
+            idle="Not connected, optional"
+            canConnect={hasBluetooth}
+            onConnect={onConnectHr}
+            error={deviceError.hr}
+            simulated={simOn}
+          />
           {settings ? (
-            <span>
+            <span className="px-1">
               FTP <strong className="text-fg">{settings.ftp} W</strong>
             </span>
           ) : null}
           {import.meta.env.DEV ? (
             <SimulateSwitch on={simOn} disabled={!settings || starting} onChange={onSimulate} />
           ) : null}
-          <ThemeSelect className={THEME_FIELD} />
           <button type="button" className={SECONDARY} onClick={onSettings}>
             Settings
           </button>
         </div>
+        {!hasBluetooth ? <p className="basis-full text-sm text-near">Use Chrome or Edge to connect your trainer.</p> : null}
       </header>
 
       {resumable ? (
@@ -497,129 +529,159 @@ export function StartScreen({
 
       {rideError ? <p role="alert" className="text-out">{rideError}</p> : null}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className="flex flex-col gap-3">
-          <div className={`${TITLE_ROW} flex-wrap max-sm:h-auto max-sm:min-h-10`}>
-            <h2 className={LABEL}>Devices</h2>
-            {!hasBluetooth ? <p className="min-w-0 flex-1 text-sm text-near max-sm:order-last max-sm:basis-full">Use Chrome or Edge to connect your trainer.</p> : null}
-          </div>
-          <div className={LIST_CARD}>
-            <DeviceCard
-              title="Smart trainer"
-              icon="trainer"
-              disconnecting={disconnecting.trainer}
-              locked={starting}
-              onDisconnect={() => onDisconnect('trainer')}
-              device={trainer?.device ?? null}
-              state={connecting.trainer ? 'connecting' : trainerState}
-              idle="Not connected"
-              canConnect={hasBluetooth}
-              onConnect={() => onConnectTrainer(connectTrainer, true)}
-              error={deviceError.trainer}
-              simulated={simOn}
-            />
-            <DeviceCard
-              title="Heart rate"
-              icon="heartRate"
-              disconnecting={disconnecting.hr}
-              locked={starting}
-              onDisconnect={() => onDisconnect('hr')}
-              device={hr}
-              state={connecting.hr ? 'connecting' : hrState}
-              idle="Not connected, optional"
-              canConnect={hasBluetooth}
-              onConnect={onConnectHr}
-              error={deviceError.hr}
-              simulated={simOn}
-            />
-          </div>
-          {/* Shifters (Zwift Click) get a card here once the spike ride shows they work. */}
-        </section>
-
-        <section className="flex flex-col gap-3 lg:col-span-2">
-          <div className={`${TITLE_ROW} flex-wrap max-sm:h-auto max-sm:min-h-10`}>
-            <h2 className={LABEL}>Workouts</h2>
-            {!trainerReady ? <p className="min-w-0 flex-1 text-sm text-muted max-sm:order-last max-sm:basis-full">Connect the trainer to ride.</p> : null}
-            <label className={`${SECONDARY} cursor-pointer focus-within:outline-2 focus-within:outline-accent`}>
-              Import .zwo
-              <input type="file" accept=".zwo" multiple className="sr-only" onChange={e => void onImport(e)} />
-            </label>
-          </div>
-          {importErrors.length > 0 ? (
-            <div role="alert" className="flex flex-col gap-1 rounded-2xl border border-out bg-panel p-4 text-sm">
-              <span className="font-semibold text-out">Some files could not be imported</span>
-              <ul className="flex flex-col gap-1 text-fg">
-                {importErrors.map(err => (
-                  <li key={err}>{err}</li>
-                ))}
-              </ul>
+      <div className="flex flex-wrap gap-6">
+        {/* The next ride: the session from the plan, or a free ride without one. The free ride is always one click away here. */}
+        <section aria-label="Next ride"
+          className={`theme-card flex min-w-0 flex-[999_1_40rem] flex-col gap-6 rounded-3xl bg-panel p-8 ${next ? 'border border-accent' : 'justify-center'}`}>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 flex-col gap-2">
+              {next && plan.ride ? (
+                <>
+                  <span className="text-sm font-semibold text-accent">From your plan, {planDay(plan.ride.date)}</span>
+                  <h2 className="font-numeric text-[36px] leading-tight font-bold">{next.name}</h2>
+                  <span className="text-base text-muted">{Math.round(next.totalSec / 60)} min</span>
+                </>
+              ) : (
+                <>
+                  <span className="text-sm font-semibold text-muted">Ride now</span>
+                  <h2 className="font-numeric text-[36px] leading-tight font-bold">Free ride</h2>
+                  <span className="text-base text-muted">ERG off, virtual gears</span>
+                </>
+              )}
             </div>
-          ) : null}
+            <div className="flex flex-wrap items-center gap-3">
+              {!trainerReady ? <span className="text-sm text-muted">Connect the trainer to ride.</span> : null}
+              {next ? (
+                <button type="button" className={`${SECONDARY} min-h-14 px-5 text-base`} aria-label="Ride Free ride" disabled={rideDisabled} onClick={() => void ride(null)}>
+                  Free ride
+                </button>
+              ) : null}
+              {next ? (
+                <button type="button" className={`${RIDE} min-h-14 px-10 text-lg`} aria-label={`Ride ${next.name} from your plan`} disabled={rideDisabled} onClick={() => void ride(next)}>
+                  Ride
+                </button>
+              ) : (
+                <button type="button" className={`${RIDE} min-h-14 px-10 text-lg`} aria-label="Ride Free ride" disabled={rideDisabled} onClick={() => void ride(null)}>
+                  Ride
+                </button>
+              )}
+            </div>
+          </div>
+          {next ? <MiniProfile workout={next} ftp={ftp} size="h-24 w-full" /> : null}
           {plan.status === 'error' ? (
             <p className="text-sm text-muted">Could not reach the training plan at {settings?.planUrl}. Is workdesk running?</p>
           ) : null}
-          <ul className={LIST_CARD}>
-            {plan.ride ? (
-              <li aria-label="From your plan" className={`${LIST_ROW} rounded-t-2xl bg-[color-mix(in_oklab,var(--accent)_8%,transparent)]`}>
-                <MiniProfile workout={plan.ride.workout} ftp={(settings ?? DEFAULT_SETTINGS).ftp} />
-                <div className="flex min-w-0 flex-grow flex-col gap-1">
-                  <span className="text-sm font-semibold text-accent">From your plan, {planDay(plan.ride.date)}</span>
-                  <span className="text-lg font-semibold">{plan.ride.workout.name}</span>
-                  <span className="text-sm text-muted">{Math.round(plan.ride.workout.totalSec / 60)} min</span>
-                </div>
-                <button type="button" className={RIDE} aria-label={`Ride ${plan.ride.workout.name} from your plan`} disabled={rideDisabled} onClick={() => void ride(plan.ride!.workout)}>
-                  Ride
-                </button>
-              </li>
-            ) : null}
-            {workouts.map(w => (
-              <li key={w.id} className={LIST_ROW}>
-                <MiniProfile workout={w} ftp={(settings ?? DEFAULT_SETTINGS).ftp} />
-                <div className="flex min-w-0 flex-grow flex-col gap-1">
-                  <span className="text-lg font-semibold">{w.name}</span>
-                  <span className="text-sm text-muted">{Math.round(w.totalSec / 60)} min</span>
-                </div>
-                {isBuiltin(w.id) ? null : confirmDelete === w.id ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-muted">Delete this workout?</span>
-                    <button type="button" className={DANGER} onClick={() => void onDelete(w.id)}>
-                      Yes, delete
-                    </button>
-                    <button type="button" className={SECONDARY} onClick={() => setConfirmDelete(null)}>
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <button type="button" className={GHOST} aria-label={`Delete ${w.name}`} onClick={() => setConfirmDelete(w.id)}>
-                    Delete
-                  </button>
-                )}
-                <button type="button" className={RIDE} aria-label={`Ride ${w.name}`} disabled={rideDisabled} onClick={() => void ride(w)}>
-                  Ride
-                </button>
-              </li>
-            ))}
-            <li className={LIST_ROW}>
-              <div className={`${PROFILE_SIZE} flex items-center justify-center rounded-lg border border-dashed border-border text-[13px] text-muted`}>
-                no target
-              </div>
-              <div className="flex min-w-0 flex-grow flex-col gap-1">
-                <span className="text-lg font-semibold">Free ride</span>
-                <span className="text-sm text-muted">ERG off, virtual gears</span>
-              </div>
-              <button type="button" className={RIDE} aria-label="Ride Free ride" disabled={rideDisabled} onClick={() => void ride(null)}>
-                Ride
-              </button>
-            </li>
-          </ul>
         </section>
+
+        <WeekPanel week={week} />
       </div>
 
-      <ActivityOverview ftp={(settings ?? DEFAULT_SETTINGS).ftp} onOpen={onOpenRide} onShowAll={onShowAllRides} />
+      <section className="flex flex-col gap-3">
+        <div className={`${TITLE_ROW} flex-wrap max-sm:h-auto max-sm:min-h-10`}>
+          <h2 className={LABEL}>Workouts</h2>
+          <label className={`${SECONDARY} cursor-pointer focus-within:outline-2 focus-within:outline-accent`}>
+            Import .zwo
+            <input type="file" accept=".zwo" multiple className="sr-only" onChange={e => void onImport(e)} />
+          </label>
+        </div>
+        {importErrors.length > 0 ? (
+          <div role="alert" className="flex flex-col gap-1 rounded-2xl border border-out bg-panel p-4 text-sm">
+            <span className="font-semibold text-out">Some files could not be imported</span>
+            <ul className="flex flex-col gap-1 text-fg">
+              {importErrors.map(err => (
+                <li key={err}>{err}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-4">
+          {workouts.map(w => (
+            <li key={w.id} className="theme-card flex flex-col gap-4 rounded-2xl bg-panel p-5">
+              <MiniProfile workout={w} ftp={ftp} size="h-14 w-full" />
+              {/* Name on its own line and the buttons on one line at the bottom, so every card keeps the same shape. */}
+              <div className="flex grow flex-col gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-[17px] font-semibold">{w.name}</span>
+                  <span className="text-sm text-muted">{Math.round(w.totalSec / 60)} min</span>
+                </div>
+                <div className="mt-auto flex items-center justify-end gap-2">
+                  {isBuiltin(w.id) || confirmDelete === w.id ? null : (
+                    <button type="button" className={GHOST} aria-label={`Delete ${w.name}`} onClick={() => setConfirmDelete(w.id)}>
+                      Delete
+                    </button>
+                  )}
+                  <button type="button" className={RIDE} aria-label={`Ride ${w.name}`} disabled={rideDisabled} onClick={() => void ride(w)}>
+                    Ride
+                  </button>
+                </div>
+              </div>
+              {confirmDelete === w.id ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-muted">Delete this workout?</span>
+                  <button type="button" className={DANGER} onClick={() => void onDelete(w.id)}>
+                    Yes, delete
+                  </button>
+                  <button type="button" className={SECONDARY} onClick={() => setConfirmDelete(null)}>
+                    Cancel
+                  </button>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <ActivityOverview ftp={ftp} onOpen={onOpenRide} onShowAll={onShowAllRides} />
 
       <footer className="mt-auto text-[13px] text-muted">
         Works in Chrome or Edge. Rides are saved in this browser and can be exported as .fit for Strava.
       </footer>
     </main>
+  )
+}
+
+function WeekStat({ label, value, unit }: { label: string; value: string; unit?: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-col gap-1">
+      <span className="text-[13px] text-muted">{label}</span>
+      <span className="font-numeric text-[26px] leading-none font-bold whitespace-nowrap">
+        {value}
+        {unit ? <span className="text-base font-semibold text-muted"> {unit}</span> : null}
+      </span>
+    </div>
+  )
+}
+
+// This week's totals and the last finished ride, beside the next ride.
+function WeekPanel({ week }: { week: { totals: WeekTotals; last: Ride | null } | null }) {
+  const t = week?.totals
+  const last = week?.last ?? null
+  const lastStats = last
+    ? [
+        formatDuration(last.durationSec),
+        last.distanceM != null ? `${(last.distanceM / 1000).toFixed(1)} km` : null,
+        last.avgPowerW != null ? `${last.avgPowerW} W` : null,
+        last.avgHr != null ? `${last.avgHr} bpm` : null,
+      ].filter(Boolean).join(', ')
+    : ''
+  return (
+    <section aria-label="This week" className="theme-card flex flex-[1_1_22rem] flex-col gap-5 rounded-3xl bg-panel p-7">
+      <h2 className={LABEL}>This week</h2>
+      {t && t.rides === 0 ? <p className="text-muted">No rides yet this week</p> : null}
+      {t && t.rides > 0 ? (
+        <div className="grid grid-cols-3 gap-3">
+          <WeekStat label="Rides" value={String(t.rides)} />
+          <WeekStat label="Time" value={weekTime(t.sec)} />
+          <WeekStat label="Distance" value={(t.distanceM / 1000).toFixed(1)} unit="km" />
+        </div>
+      ) : null}
+      {last ? (
+        <div role="group" aria-label="Last ride" className="flex flex-col gap-1 border-t border-border pt-4">
+          <span className="text-[13px] text-muted">Last ride</span>
+          <span className="font-semibold">{last.name}, {formatDay(last.startedAt)}</span>
+          <span className="text-sm text-muted">{lastStats}</span>
+        </div>
+      ) : null}
+    </section>
   )
 }

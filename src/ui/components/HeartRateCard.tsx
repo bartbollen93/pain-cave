@@ -1,4 +1,5 @@
 import type { ZoneNumber } from '../../metrics/zones'
+import { BeatingHeart } from './RateIcon'
 import { ZONE_BG } from './zoneClasses'
 
 // zoneFill: where the heart rate sits in its zone, 0 to 1. Without it the card shows no bar.
@@ -12,11 +13,11 @@ export function HeartRateCard({ hr, zone, zoneFill = null }: Props) {
       className={`theme-card flex flex-col gap-2 rounded-[20px] px-6 py-5 ${active ? `${ZONE_BG[zone]} text-on-zone` : 'bg-panel text-fg'}`}
     >
       <div className="flex items-center justify-between">
-        <span
-          data-part="label"
-          className={`text-[13px] font-bold uppercase tracking-[0.08em] ${active ? '' : 'text-muted'}`}
-        >
-          Heart rate
+        <span className={active ? 'flex items-center gap-2' : 'flex items-center gap-2 text-muted'}>
+          <BeatingHeart perMin={hr} />
+          <span data-part="label" className="text-[13px] font-bold uppercase tracking-[0.08em]">
+            Heart rate
+          </span>
         </span>
         {active ? (
           <span className="rounded-md bg-on-zone/15 px-2 py-0.5 text-[15px] font-extrabold">Z{zone}</span>

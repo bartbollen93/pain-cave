@@ -64,6 +64,29 @@ body {
   .intensity-flash { animation: none; }
 }
 
+/* The heart icon on the heart rate card: a double beat per period, which the card sets to one heartbeat. */
+@keyframes heartbeat {
+  0%, 40%, 100% { transform: scale(1); }
+  12% { transform: scale(1.25); }
+  24% { transform: scale(1.1); }
+}
+.heartbeat {
+  animation: heartbeat 1s ease-out infinite;
+}
+
+/* The crank icon on the cadence card: one turn per period, which the card sets to one pedal revolution. */
+@keyframes crank-spin {
+  to { transform: rotate(360deg); }
+}
+.crank-spin {
+  animation: crank-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heartbeat,
+  .crank-spin { animation: none; }
+}
+
 @keyframes block-pulse {
   0%,
   100% {

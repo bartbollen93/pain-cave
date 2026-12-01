@@ -8,7 +8,6 @@ import { DEFAULT_SETTINGS, loadSettings, mergeSettings, saveSettings } from '../
 import { greeting } from '../../profile/rider'
 import { listWorkouts } from '../../storage/workouts'
 import fixture from '../../workout/fixtures/tempo-3x8.zwo?raw'
-import { PROFILE_SIZE } from '../components/MiniProfile'
 import { StartScreen } from './StartScreen'
 
 const maxEffort = `<workout_file><name>Sprints</name><workout><MaxEffort Duration="20" /></workout></workout_file>`
@@ -78,17 +77,43 @@ afterEach(() => {
 })
 
 describe('StartScreen', () => {
-  it('puts the hint in the Workouts header row and gives the free ride placeholder the mini profile size', async () => {
+  it('puts the import in the Workouts header row and the connect hint by the next ride', async () => {
     setup()
     const row = screen.getByRole('heading', { name: 'Workouts' }).parentElement as HTMLElement
-    expect(within(row).getByText('Connect the trainer to ride.')).toBeInTheDocument()
     expect(within(row).getByText('Import .zwo')).toBeInTheDocument()
-    const placeholder = screen.getByText('no target')
-    for (const c of PROFILE_SIZE.split(' ')) expect(placeholder).toHaveClass(c)
-    await userEvent.upload(screen.getByLabelText('Import .zwo'), zwo(fixture, 'tempo-3x8.zwo'))
-    const profile = (await screen.findByRole('list', { name: 'Tempo 3 x 8 profile' })).parentElement as HTMLElement
-    expect(profile.className).toContain(PROFILE_SIZE)
-    expect(placeholder.className).toContain(profile.className.split(' ').filter(c => /^(h|w)-/.test(c)).join(' '))
+    expect(within(screen.getByRole('region', { name: 'Next ride' })).getByText('Connect the trainer to ride.')).toBeInTheDocument()
+  })
+
+  it('stretches the workout cards over the whole row', async () => {
+    setup()
+    const list = (await screen.findByRole('button', { name: 'Ride FTP test (20 min)' })).closest('ul') as HTMLElement
+    expect(list).toHaveClass('grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]')
+  })
+
+  it('keeps the device controls as low as the controls beside them', async () => {
+    const { user } = setup()
+    const trainer = screen.getByRole('group', { name: 'Smart trainer' })
+    expect(trainer.firstElementChild).toHaveClass('min-h-10')
+    expect(within(trainer).getByText('Not connected')).toHaveClass('sr-only')
+    await user.click(within(trainer).getByRole('button', { name: 'Connect' }))
+    expect(await within(trainer).findByText('Zwift Hub One', { selector: '[data-part="device-name"]' })).toBeVisible()
+    expect(within(trainer).getByText('Zwift Hub One, connected')).toHaveClass('sr-only')
+  })
+
+  it('shows the devices in the header', async () => {
+    setup()
+    const header = screen.getByRole('banner')
+    expect(within(header).getByRole('group', { name: 'Smart trainer' })).toBeInTheDocument()
+    expect(within(header).getByRole('group', { name: 'Heart rate' })).toBeInTheDocument()
+  })
+
+  it('offers the free ride as the next ride without a plan', async () => {
+    setup()
+    const next = await screen.findByRole('region', { name: 'Next ride' })
+    expect(within(next).getByRole('heading', { name: 'Free ride' })).toBeInTheDocument()
+    expect(within(next).getByText('ERG off, virtual gears')).toBeInTheDocument()
+    expect(within(next).getByRole('button', { name: 'Ride Free ride' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Ride Free ride' })).toHaveLength(1)
   })
 
   it('greets the rider by name and opens the profile from the badge', async () => {
@@ -101,13 +126,33 @@ describe('StartScreen', () => {
     expect(props.onProfile).toHaveBeenCalled()
   })
 
-  it('sums up the rides of this week under the title', async () => {
+  it('sums up the rides of this week in its panel', async () => {
     const monday = new Date()
     monday.setHours(0, 0, 1, 0)
     monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
     await createRide({ id: 'w1', workoutId: null, name: 'a', startedAt: monday.getTime(), status: 'done', session: null, laps: [], durationSec: 2700, distanceM: 18_240 })
     setup()
-    expect(await screen.findByText('This week: 1 ride, 45 min, 18.2 km')).toBeInTheDocument()
+    const week = await screen.findByRole('region', { name: 'This week' })
+    await vi.waitFor(() => expect(within(week).getByLabelText('Rides')).toHaveTextContent('1'))
+    expect(within(week).getByLabelText('Time')).toHaveTextContent('45 min')
+    expect(within(week).getByLabelText('Distance')).toHaveTextContent('18.2 km')
+  })
+
+  it('shows the last finished ride in the week panel', async () => {
+    await createRide({ id: 'old', workoutId: null, name: 'Tempo 3 x 8', startedAt: new Date(2026, 10, 29, 21, 15).getTime(), status: 'done', session: null, laps: [], durationSec: 491, distanceM: 4300, avgPowerW: 168, avgHr: null })
+    await createRide({ id: 'last', workoutId: null, name: 'Test ride', startedAt: new Date(2026, 10, 30, 20, 27).getTime(), status: 'done', session: null, laps: [], durationSec: 270, distanceM: 2200, avgPowerW: 143, avgHr: 131 })
+    setup()
+    const week = await screen.findByRole('region', { name: 'This week' })
+    const last = await within(week).findByRole('group', { name: 'Last ride' })
+    expect(last).toHaveTextContent('Test ride, Mon 30 Nov')
+    expect(last).toHaveTextContent('4:30, 2.2 km, 143 W, 131 bpm')
+  })
+
+  it('shows no last ride before the first one', async () => {
+    setup()
+    const week = await screen.findByRole('region', { name: 'This week' })
+    expect(await within(week).findByText('No rides yet this week')).toBeInTheDocument()
+    expect(within(week).queryByRole('group', { name: 'Last ride' })).toBeNull()
   })
 
   it('greets without a name and shows a person on the badge', async () => {
@@ -130,15 +175,10 @@ describe('StartScreen', () => {
     expect(screen.queryByText('Shifters')).not.toBeInTheDocument()
   })
 
-  it('switches and saves the theme from the dropdown in the header', async () => {
-    document.documentElement.dataset.theme = 'dark'
-    const { user } = setup()
-    const select = within(screen.getByRole('banner')).getByRole('combobox', { name: 'Theme' })
-    expect(select).toHaveValue('dark')
-    await user.selectOptions(select, 'cryo')
-    expect(document.documentElement.dataset.theme).toBe('cryo')
-    await waitFor(async () => expect((await loadSettings()).theme).toBe('cryo'))
-    document.documentElement.dataset.theme = 'dark'
+  it('leaves the theme to Settings', async () => {
+    setup()
+    await screen.findByText('236 W')
+    expect(screen.queryByRole('combobox', { name: 'Theme' })).toBeNull()
   })
 
   it('imports the tempo fixture and lists it with its length', async () => {
@@ -249,9 +289,11 @@ describe('StartScreen', () => {
     vi.stubGlobal('fetch', fetchMock)
     await saveSettings(mergeSettings({ planUrl: 'http://localhost:3000/api/training/ride' }))
     const { user, props } = setup()
-    const card = await screen.findByRole('listitem', { name: 'From your plan' })
-    expect(card).toHaveTextContent('From your plan, Today')
+    const card = await screen.findByRole('region', { name: 'Next ride' })
+    await within(card).findByText('From your plan, Today')
+    expect(within(card).getByRole('heading', { name: 'Tempo 3 x 8' })).toBeInTheDocument()
     expect(card).toHaveTextContent('57 min')
+    expect(within(card).getByRole('button', { name: 'Ride Free ride' })).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('http://localhost:3000/api/training/ride', expect.anything())
     await user.click(within(screen.getByRole('group', { name: 'Smart trainer' })).getByRole('button', { name: 'Connect' }))
     await user.click(within(card).getByRole('button', { name: 'Ride Tempo 3 x 8 from your plan' }))
@@ -273,7 +315,7 @@ describe('StartScreen', () => {
     await saveSettings(mergeSettings({ planUrl: 'http://localhost:3000/api/training/ride' }))
     setup()
     expect(await screen.findByText(/Could not reach the training plan/)).toBeInTheDocument()
-    expect(screen.queryByRole('listitem', { name: 'From your plan' })).toBeNull()
+    expect(screen.queryByText(/From your plan/)).toBeNull()
     vi.unstubAllGlobals()
   })
 

@@ -93,6 +93,14 @@ describe('ActivityOverview', () => {
     expect(screen.queryByRole('button', { name: /^All activities/ })).not.toBeInTheDocument()
   })
 
+  it('lays a row out in columns over the full width on large screens', async () => {
+    await seed(base({ id: 'a', name: 'Tempo', distanceM: 1, powerPerMin: [200] }))
+    render(<ActivityOverview ftp={200} />)
+    const open = await screen.findByRole('button', { name: /^Open ride Tempo/ })
+    expect(open).toHaveClass('lg:grid')
+    expect(screen.getByTestId('spark')).toHaveClass('w-full')
+  })
+
   it('opens a ride when its row is clicked', async () => {
     await seed(base({ id: 'a', name: 'Tempo', distanceM: 1, powerPerMin: [] }))
     const onOpen = vi.fn()

@@ -3,14 +3,14 @@
 
 export type DeviceIconKind = 'trainer' | 'heartRate'
 
-export function DeviceIcon({ kind, connected }: { kind: DeviceIconKind; connected: boolean }) {
+export function DeviceIcon({ kind, connected, size = 'size-7' }: { kind: DeviceIconKind; connected: boolean; size?: string }) {
   return (
     <svg
       data-testid="device-icon"
       aria-hidden="true"
       focusable="false"
       viewBox="0 0 24 24"
-      className={`size-7 shrink-0 transition-colors duration-200 motion-reduce:transition-none ${connected ? 'text-accent' : 'text-muted'}`}
+      className={`${size} shrink-0 transition-colors duration-200 motion-reduce:transition-none ${connected ? 'text-accent' : 'text-muted'}`}
       fill="none"
       stroke="currentColor"
       strokeWidth={1.6}
