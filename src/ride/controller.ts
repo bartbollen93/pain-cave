@@ -4,7 +4,7 @@ import type { SessionState, SessionView } from '../engine/session'
 import type { ConnectionState, HeartRateDevice, TrainerDevice } from '../devices/types'
 import { hasFtpTest, isTestBlock } from '../ftpTest/ftpTest'
 import { GEARS, gearCommand, type Gear } from '../gears/gears'
-import { marginState, type MarginState } from '../metrics/margin'
+import { cadenceState, marginState, type MarginState } from '../metrics/margin'
 import { blockRuns, blockScore, type BlockScore } from '../metrics/blockScore'
 import { rideStats } from '../metrics/rideStats'
 import { EMPTY_POWER, addPower, powerTotalAverage, rollingAverage, type PowerTotal, type Sample } from '../metrics/power'
@@ -22,6 +22,8 @@ export type RideSnapshot = {
   session: SessionView | null; mode: RideMode; paused: boolean; connection: ConnectionState
   wattsAvg: number | null; wattsNow: number | null; targetW: number | null; margin: MarginState | null
   cadence: number | null; hr: number | null; hrZone: ZoneNumber | null
+  // The cadence range of the current block, in any mode, and how the cadence sits against it (null when not riding).
+  cadenceRange: [number, number] | null; cadenceState: MarginState | null
   speedKmh: number; distanceKm: number; position: Position; gear: Gear
   rideSec: number; laps: number[]
   // Average power over moving time, and over the current block (null in free mode or before its first second).
@@ -482,6 +484,13 @@ export class RideController {
     return engine.view(this.session, now).targetW
   }
 
+  // Unlike the target, the cadence range holds with ERG off: riding on the gears is when it matters most.
+  private cadenceRangeAt(now: number): [number, number] | null {
+    if (!this.session) return null
+    const c = engine.view(this.session, now).block.cadence
+    return c ? [c.low, c.high] : null
+  }
+
   // ERG off, no workout, or a free block in the workout: the gears drive the trainer.
   private gearsActive(now: number): boolean {
     return this.targetNow(now) === null
@@ -497,7 +506,8 @@ export class RideController {
     const hr = this.currentHr(now)
     for (let s = this.recordedSec; s < upTo; s++) {
       // The target of the block this second was ridden in, the same moment addToInterval picks the block at.
-      const targetW = this.targetNow(now - (upTo - s - 0.5) * 1000)
+      const midSecond = now - (upTo - s - 0.5) * 1000
+      const targetW = this.targetNow(midSecond)
       const p = watts1s ?? 0
       this.sessionPower = addPower(this.sessionPower, watts1s)
       const block = this.addToInterval(s, upTo, now, watts1s)
@@ -512,6 +522,7 @@ export class RideController {
         distanceM: this.distanceM,
         targetW,
         block,
+        cadenceRange: this.cadenceRangeAt(midSecond),
       }
       this.buffer.push(sample)
       this.trackBlock(sample)
@@ -680,6 +691,8 @@ export class RideController {
     const wattsAvg = avg === null ? null : Math.round(avg)
     const targetW = this.mode === 'erg' ? (view?.targetW ?? null) : null
     const hr = this.currentHr(now)
+    const cadence = this.currentCadence(now)
+    const cadenceRange = this.cadenceRangeAt(now)
     return {
       session: view,
       mode: this.mode,
@@ -690,7 +703,10 @@ export class RideController {
       targetW,
       // Paused or not yet started: the trainer holds no target, so the power is not judged against one.
       margin: this.isRiding() && targetW !== null && wattsAvg !== null ? marginState(wattsAvg, targetW, this.settings.marginPct) : null,
-      cadence: this.currentCadence(now),
+      cadence,
+      cadenceRange,
+      // Judged like the power margin: only while riding.
+      cadenceState: this.isRiding() && cadenceRange ? cadenceState(cadence, cadenceRange[0], cadenceRange[1]) : null,
       hr,
       hrZone: hr === null ? null : hrZone(hr, hrZoneUppers(this.settings.hrZones)),
       speedKmh: this.speedMs * 3.6,

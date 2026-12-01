@@ -20,7 +20,7 @@ import type { SessionView } from '../../engine/session'
 const base: RideSnapshot = {
   session: null, mode: 'erg', paused: false, connection: 'connected',
   wattsAvg: 194, wattsNow: 194, targetW: 192, margin: 'in-range',
-  cadence: 90, hr: 148, hrZone: 3, speedKmh: 30, distanceKm: 1, position: 'hoods',
+  cadence: 90, cadenceRange: null, cadenceState: null, hr: 148, hrZone: 3, speedKmh: 30, distanceKm: 1, position: 'hoods',
   gear: GEARS[11], rideSec: 100, laps: [], sessionAvgW: 176, intervalAvgW: 191, loadReleaseFailed: false, finished: false, begun: true, blockOffsetW: 0, sessionPercent: 0, adjust: null, lastBlock: null, ftpTest: null,
 }
 
