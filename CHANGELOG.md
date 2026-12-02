@@ -4,6 +4,15 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Changed
+
+- The start screen heading and the browser tab say Pain Cave instead of Trainer, the name the app has everywhere else.
+- In the Cryo theme, cards are nearly square with the corner brackets on their corners, instead of brackets inside rounded corners that ran into the content.
+
+### Fixed
+
+- Asking to delete an activity no longer shifts the stats and the sparkline of that row: Delete keeps its place, hidden, while the question is open.
+
 ## 1.2.0 (2026-12-02)
 
 ### Changed
