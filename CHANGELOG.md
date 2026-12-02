@@ -4,6 +4,12 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 1.2.0 (2026-12-02)
+
+### Changed
+
+- The Simulated devices switch is available in the live version, so you can try the app without a trainer or in a browser without Web Bluetooth. Before, it only existed in development builds, although the 1.0.0 readme already described it.
+
 ## 1.1.0 (2026-12-02)
 
 ### Added
