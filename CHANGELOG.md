@@ -10,6 +10,7 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 - On a touch screen, a tap anywhere on the ride screen pauses the ride, like Space on a keyboard. Scrolling does not pause, and Resume in the popup carries on.
 - The footer of the start screen shows the release date next to the version, taken from this changelog.
 - On a touch screen the gear card has a minus and a plus button that shift to a lighter or heavier virtual gear, like the down and up arrow keys.
+- During a ride the power panel shows W/kg next to the session average: the shown power divided by your weight from the profile, to one decimal. Without a weight on the profile it stays hidden.
 
 ### Changed
 
