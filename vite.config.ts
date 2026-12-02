@@ -4,6 +4,8 @@ import { defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // GitHub Pages serves the app from https://bartbollen93.github.io/pain-cave/
+  base: '/pain-cave/',
   plugins: [react(), tailwindcss()],
   test: {
     environment: 'jsdom',
