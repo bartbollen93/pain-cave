@@ -166,21 +166,3 @@ export function TextField({ label, hint, value, placeholder, onCommit }: {
     </Row>
   )
 }
-
-// The top of a screen reached from home: the Home button, the title and one line under it.
-export function ScreenHeader({ title, subtitle, onBack }: { title: string; subtitle: string; onBack: () => void }) {
-  return (
-    <header className="flex flex-col gap-4">
-      <button type="button" onClick={onBack} className={`${button} self-start gap-1.5 pl-3`}>
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4">
-          <path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        Home
-      </button>
-      <div className="flex flex-col gap-1">
-        <h1 className="font-numeric text-[28px] font-bold">{title}</h1>
-        <p className="text-muted">{subtitle}</p>
-      </div>
-    </header>
-  )
-}

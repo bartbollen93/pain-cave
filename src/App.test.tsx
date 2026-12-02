@@ -79,18 +79,30 @@ it('shows the start screen without the rides deleted in settings once the popup 
   await waitFor(() => expect(screen.queryByRole('button', { name: /^Open ride Old ride/ })).not.toBeInTheDocument())
 })
 
-it('opens the profile from the badge and from settings, and comes back home', async () => {
+it('opens the profile in a popup from the badge and from settings', async () => {
   const user = userEvent.setup()
   render(<App />)
   await user.click(await screen.findByRole('button', { name: 'Profile' }))
-  expect(await screen.findByRole('heading', { name: 'Profile', level: 1 })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Home' }))
-  await user.click(await screen.findByRole('button', { name: 'Settings' }))
+  let profile = await screen.findByRole('dialog', { name: 'Profile' })
+  await user.click(within(profile).getByRole('button', { name: 'Close' }))
+  expect(profile).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
   await user.click(await within(await screen.findByRole('dialog', { name: 'Settings' })).findByRole('button', { name: 'Profile' }))
-  expect(await screen.findByRole('heading', { name: 'Profile', level: 1 })).toBeInTheDocument()
+  profile = await screen.findByRole('dialog', { name: 'Profile' })
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  await user.click(within(profile).getByRole('button', { name: 'Close' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Home' }))
-  expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
+  expect(screen.getByText('Pain Cave')).toBeInTheDocument()
+})
+
+it('greets with the name changed on the profile once the popup closes', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  await user.click(await screen.findByRole('button', { name: 'Profile' }))
+  const profile = await screen.findByRole('dialog', { name: 'Profile' })
+  await user.type(await within(profile).findByLabelText('Name'), 'Sam{Enter}')
+  await user.click(within(profile).getByRole('button', { name: 'Close' }))
+  expect(await screen.findByText(/Sam/)).toBeInTheDocument()
 })
 
 it('opens every ride from the home screen and comes back the same way', async () => {

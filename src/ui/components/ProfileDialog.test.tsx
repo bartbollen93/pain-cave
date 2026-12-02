@@ -5,17 +5,17 @@ import { resetDb } from '../../storage/db'
 import { createRide } from '../../storage/rides'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../../storage/settings'
 import { ThemeShortcut } from '../../theme/ThemeShortcut'
-import { ProfileScreen } from './ProfileScreen'
+import { ProfileDialog } from './ProfileDialog'
 
 beforeEach(async () => { await resetDb() })
 
-async function open(patch: Partial<Settings> = {}, onBack = () => {}) {
+async function open(patch: Partial<Settings> = {}, onClose = () => {}) {
   await saveSettings({ ...DEFAULT_SETTINGS, welcomed: true, ...patch })
-  render(<ProfileScreen onBack={onBack} />)
-  await screen.findByRole('heading', { name: 'Profile', level: 1 })
+  render(<ProfileDialog onClose={onClose} />)
+  await screen.findByRole('heading', { name: 'You' })
 }
 
-describe('ProfileScreen', () => {
+describe('ProfileDialog', () => {
   it('shows the name and the three numbers the rides are worked out from', async () => {
     await open({ name: 'Sam', riderKg: 72 })
     expect(screen.getByLabelText('Name')).toHaveValue('Sam')
@@ -87,8 +87,8 @@ describe('ProfileScreen', () => {
 
   it('keeps a theme picked with the theme key when a field is edited after', async () => {
     await saveSettings({ ...DEFAULT_SETTINGS, welcomed: true })
-    render(<><ThemeShortcut /><ProfileScreen onBack={() => {}} /></>)
-    await screen.findByRole('heading', { name: 'Profile', level: 1 })
+    render(<><ThemeShortcut /><ProfileDialog onClose={() => {}} /></>)
+    await screen.findByRole('heading', { name: 'You' })
     await userEvent.keyboard('t')
     await waitFor(async () => expect((await loadSettings()).theme).not.toBe('dark'))
     const picked = (await loadSettings()).theme
@@ -107,10 +107,20 @@ describe('ProfileScreen', () => {
     expect(within(box).getAllByText('None yet')).toHaveLength(2)
   })
 
-  it('goes home', async () => {
-    const onBack = vi.fn()
-    await open({}, onBack)
-    await userEvent.click(screen.getByRole('button', { name: 'Home' }))
-    expect(onBack).toHaveBeenCalled()
+  it('is a popup named Profile that closes with Close', async () => {
+    const onClose = vi.fn()
+    await open({}, onClose)
+    expect(screen.getByRole('dialog', { name: 'Profile' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('saves a name still being typed when Escape closes the popup', async () => {
+    const onClose = vi.fn()
+    await open({}, onClose)
+    await userEvent.type(screen.getByLabelText('Name'), 'Sam')
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalled()
+    await waitFor(async () => expect((await loadSettings()).name).toBe('Sam'))
   })
 })

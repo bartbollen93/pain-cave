@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, loadSettings, type Settings } from './storage/setting
 import type { Workout } from './workout/types'
 import { RideScreen } from './ui/screens/RideScreen'
 import { ActivitiesScreen } from './ui/screens/ActivitiesScreen'
-import { ProfileScreen } from './ui/screens/ProfileScreen'
+import { ProfileDialog } from './ui/components/ProfileDialog'
 import { SettingsDialog } from './ui/components/SettingsDialog'
 import { StartScreen, type RideDevices } from './ui/screens/StartScreen'
 import { ThemeShortcut } from './theme/ThemeShortcut'
@@ -18,7 +18,6 @@ import { ActivityDialog } from './ui/components/ActivityDialog'
 type Route =
   // fresh: the first start screen after the page loaded, where remembered devices reconnect on their own.
   | { name: 'start'; fresh?: boolean }
-  | { name: 'profile' }
   | { name: 'activities' }
   // from: the screen the ride was opened on, where Done goes back to.
   | { name: 'ride'; active: ActiveRide }
@@ -36,22 +35,22 @@ function Screens() {
   // A finished ride opened from an activity list shows in a popup over the screen it was opened from.
   const [openRide, setOpenRide] = useState<Ride | null>(null)
   const activity = openRide ? <ActivityDialog key={openRide.id} ride={openRide} onClose={() => setOpenRide(null)} /> : null
-  // Settings is a popup over the start screen. The start screen stays mounted under it, so after a change (a backup
-  // imported, rides deleted, a device forgotten) it is mounted again on close to read everything anew.
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const settingsChanged = useRef(false)
+  // Settings and the profile are popups over the start screen. The start screen stays mounted under them, so after a
+  // change (a new name or FTP, a backup imported, rides deleted) it is mounted again on close to read everything anew.
+  const [popup, setPopup] = useState<'settings' | 'profile' | null>(null)
+  const popupChanged = useRef(false)
   const [startKey, setStartKey] = useState(0)
-  const closeSettings = () => {
-    setSettingsOpen(false)
-    if (settingsChanged.current) setStartKey((k) => k + 1)
-    settingsChanged.current = false
+  const closePopup = () => {
+    setPopup(null)
+    if (popupChanged.current) setStartKey((k) => k + 1)
+    popupChanged.current = false
   }
-  const settingsPopup = settingsOpen ? (
-    <SettingsDialog onClose={closeSettings} onChanged={() => { settingsChanged.current = true }}
-      onProfile={() => { setSettingsOpen(false); settingsChanged.current = false; setRoute({ name: 'profile' }) }} />
-  ) : null
+  const markChanged = () => { popupChanged.current = true }
+  const startPopup = popup === 'settings'
+    // Profile from Settings swaps the popup; a change made in Settings still counts when the profile closes.
+    ? <SettingsDialog onClose={closePopup} onChanged={markChanged} onProfile={() => setPopup('profile')} />
+    : popup === 'profile' ? <ProfileDialog onClose={closePopup} onChanged={markChanged} /> : null
 
-  if (route.name === 'profile') return <ProfileScreen onBack={toStart} />
   if (route.name === 'activities') {
     return (
       <>
@@ -114,10 +113,10 @@ function Screens() {
   }
   return (
     <>
-      <StartScreen key={startKey} autoReconnect={route.fresh === true && startKey === 0} onRide={onRide} onSettings={() => setSettingsOpen(true)} onProfile={() => setRoute({ name: 'profile' })} onOpenRide={setOpenRide}
+      <StartScreen key={startKey} autoReconnect={route.fresh === true && startKey === 0} onRide={onRide} onSettings={() => setPopup('settings')} onProfile={() => setPopup('profile')} onOpenRide={setOpenRide}
         onShowAllRides={() => setRoute({ name: 'activities' })} />
       {activity}
-      {settingsPopup}
+      {startPopup}
     </>
   )
 }
