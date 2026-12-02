@@ -466,7 +466,7 @@ export function StartScreen({
           </button>
           <div className="flex flex-col">
             <p className="text-[15px] text-muted">{greeting(settings?.name ?? '', openedAt)}</p>
-            <h1 data-part="app-title" className="font-numeric text-[28px] leading-tight font-bold">Trainer</h1>
+            <h1 data-part="app-title" className="font-numeric text-[28px] leading-tight font-bold">Pain Cave</h1>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-[15px] text-muted">
