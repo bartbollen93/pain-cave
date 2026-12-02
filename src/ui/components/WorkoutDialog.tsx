@@ -106,7 +106,7 @@ export function WorkoutDialog({ workout, ftp, rideDisabled, rideHint, onRide, on
         {workout.description ? <p className="text-base">{workout.description}</p> : null}
         <WorkoutProfile workout={workout} ftp={ftp} />
         {/* Only the block list scrolls, so the name, the profile and the buttons stay in view on a low screen. */}
-        <ol aria-label="Blocks" className="flex min-h-0 shrink flex-col divide-y divide-border overflow-y-auto rounded-xl border border-border">
+        <ol aria-label="Blocks" data-part="block-list" className="flex min-h-0 shrink flex-col divide-y divide-border overflow-y-auto rounded-xl border border-border">
           {workout.blocks.map((b, i) => (
             <li key={i} className="flex items-center gap-3 px-4 py-2.5 text-base">
               <span aria-hidden="true" className={`size-3 shrink-0 rounded-sm ${blockZoneClass(b)}`} />
