@@ -24,12 +24,13 @@ export function PersonalRecordList() {
 }
 
 // On a ride summary: the records this ride holds. Nothing when it holds none.
-export function RecordsHeld({ rideId }: { rideId: string }) {
+// raised: inside a popup, whose panel colour the card would otherwise disappear into.
+export function RecordsHeld({ rideId, raised = false }: { rideId: string; raised?: boolean }) {
   const records = usePersonalRecords()
   const held: PersonalRecord[] = (records ?? []).filter((r) => r.rideId === rideId)
   if (held.length === 0) return null
   return (
-    <section aria-label="Personal records" className="theme-card flex flex-col gap-3 rounded-2xl bg-panel p-5">
+    <section aria-label="Personal records" className={`theme-card flex flex-col gap-3 rounded-2xl p-5 ${raised ? 'bg-panel-raised' : 'bg-panel'}`}>
       <h2 className="text-sm text-muted">Personal records</h2>
       <ul className="flex flex-wrap gap-x-8 gap-y-2">
         {held.map((r) => (
