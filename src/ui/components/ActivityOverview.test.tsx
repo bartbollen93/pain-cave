@@ -144,6 +144,22 @@ describe('ActivityOverview', () => {
     expect(group.closest('li')).toHaveClass('flex-wrap')
   })
 
+  it('keeps the Delete button in its place, hidden, while the confirm is open, so the columns do not shift', async () => {
+    await seed(base({ id: 'a', name: 'Tempo', distanceM: 1, powerPerMin: [] }))
+    const user = userEvent.setup()
+    render(<ActivityOverview ftp={200} />)
+    const del = await screen.findByRole('button', { name: /^Delete ride Tempo/ })
+    await user.click(del)
+    expect(del).toBeInTheDocument()
+    expect(del).toHaveClass('invisible')
+    expect(del).toHaveAttribute('aria-hidden', 'true')
+    expect(del).toHaveAttribute('tabindex', '-1')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(del).not.toHaveClass('invisible')
+    expect(del).not.toHaveAttribute('aria-hidden')
+    expect(del).toHaveFocus()
+  })
+
   it('moves focus to Cancel in the confirm, back on Cancel and to the heading after a delete', async () => {
     await seed(base({ id: 'a', name: 'Tempo', distanceM: 1, powerPerMin: [] }))
     const user = userEvent.setup()
