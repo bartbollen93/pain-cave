@@ -27,7 +27,7 @@ export function PowerPanel({ snapshot, settings }: Props) {
   return (
     <section
       data-power-zone={zone}
-      className={`theme-card flex flex-col justify-between gap-6 rounded-[20px] bg-panel px-10 py-8 ${warning ? 'pulse' : ''}`}
+      className={`theme-card flex flex-col justify-between gap-5 rounded-[20px] bg-panel px-5 py-5 sm:gap-6 sm:px-8 sm:py-6 lg:px-10 lg:py-8 ${warning ? 'pulse' : ''}`}
       style={warning ? ({ '--pulse-color': `var(--zone-${nextZone})` } as React.CSSProperties) : undefined}
     >
       <div className="flex items-center justify-between gap-4">
@@ -38,22 +38,22 @@ export function PowerPanel({ snapshot, settings }: Props) {
           </span>
         ) : null}
       </div>
-      <div data-part="power-row" className="flex items-baseline gap-4">
-        <span data-readout="power" className={`theme-big font-numeric text-[220px] font-bold leading-[0.9] ${colour}`}>{wattsAvg ?? '-'}</span>
-        <span data-part="unit" className="text-[40px] font-semibold text-muted">W</span>
+      <div data-part="power-row" className="flex flex-wrap items-baseline gap-x-2 gap-y-4 sm:gap-x-4">
+        <span data-readout="power" className={`theme-big font-numeric text-[104px] font-bold leading-[0.9] sm:text-[180px] lg:text-[220px] ${colour}`}>{wattsAvg ?? '-'}</span>
+        <span data-part="unit" className="text-[24px] font-semibold text-muted sm:text-[40px]">W</span>
         {targetW !== null ? (
-          <span data-part="target" className="relative ml-6 flex flex-col gap-2 self-end border-l-2 border-border pl-8">
+          <span data-part="target" className="relative ml-2 flex flex-col gap-1 self-end border-l-2 border-border pl-4 sm:ml-6 sm:gap-2 sm:pl-8">
             <span data-part="label" className={`text-base ${LABEL}`}>Target</span>{' '}
             <span className="flex items-baseline gap-2 whitespace-nowrap">
               <strong
                 key={feedback.label?.seq ?? 0}
                 data-part="target-value"
                 data-changed={feedback.flash ?? undefined}
-                className={`theme-big font-numeric text-[96px] font-bold leading-[0.9] text-fg${feedback.flash ? ' intensity-flash' : ''}`}
+                className={`theme-big font-numeric text-[48px] font-bold leading-[0.9] text-fg sm:text-[96px]${feedback.flash ? ' intensity-flash' : ''}`}
               >
                 {targetW}
               </strong>{' '}
-              <span className="text-[28px] font-semibold text-muted">W</span>
+              <span className="text-[18px] font-semibold text-muted sm:text-[28px]">W</span>
             </span>
             {feedbackText ? (
               <span data-part="intensity-feedback" className="absolute bottom-full left-8 pb-1 text-base font-semibold text-accent">
@@ -75,7 +75,7 @@ export function PowerPanel({ snapshot, settings }: Props) {
       {targetW !== null ? (
         <MarginBar watts={margin === null ? null : wattsAvg} targetW={targetW} marginPct={settings.marginPct} />
       ) : null}
-      <div data-part="figures" className="flex min-h-[4.25rem] flex-wrap content-start items-baseline gap-x-10 gap-y-2 text-lg text-muted">
+      <div data-part="figures" className="flex min-h-[4.25rem] flex-wrap content-start items-baseline gap-x-6 gap-y-2 text-base text-muted sm:gap-x-10 sm:text-lg">
         <Figure label="Session avg" watts={snapshot.sessionAvgW} />
         {snapshot.mode === 'erg' && session ? <Figure label="Interval avg" watts={snapshot.intervalAvgW} /> : null}
         {lastShown ? <LastInterval score={lastShown} /> : null}

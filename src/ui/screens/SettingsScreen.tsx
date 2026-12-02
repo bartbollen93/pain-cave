@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  button, danger, dangerSolid, FOCUS, NumberField, ReadOnly, Row, ROW, RowText, ScreenHeader, Section, Select, Toggle, UrlField,
+  button, danger, dangerSolid, FOCUS, NumberField, ReadOnly, Row, ROW_INLINE, RowText, ScreenHeader, Section, Select, Toggle, UrlField,
 } from '../components/settingsFields'
 import { useEditableSettings } from '../../storage/useEditableSettings'
 import { BIKE_PRESETS, type BikeType, type Position } from '../../physics/bikes'
@@ -183,7 +183,7 @@ export function SettingsScreen({ onBack, onProfile }: Props) {
               {zoneError ? <p role="alert" className="text-sm text-out">{zoneError}</p> : null}
               <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
                 {zoneRanges(uppers).map((r, i) => (
-                  <li key={i} className={`${ROW} px-3 py-2`}>
+                  <li key={i} className={`${ROW_INLINE} px-3 py-2`}>
                     <span className="text-muted">Zone {i + 1}</span>
                     <span className="text-right">{r}</span>
                   </li>
@@ -227,7 +227,7 @@ export function SettingsScreen({ onBack, onProfile }: Props) {
 
             <Section id="devices" title="Devices" description="Remembered devices reconnect on their own after a refresh. Forget one to pick another next time.">
               {devices.map(({ key, label }) => (
-                <div key={key} className={ROW}>
+                <div key={key} className={ROW_INLINE}>
                   <RowText label={label} hint={s.devices[key] ? 'Remembered' : 'Not remembered'} />
                   {s.devices[key] ? (
                     <button type="button" className={`${button} w-full`} aria-label={`Forget ${label.toLowerCase()}`}
@@ -254,7 +254,7 @@ export function SettingsScreen({ onBack, onProfile }: Props) {
             <Section id="shortcuts" title="Shortcuts" description="Click a key, then press the new key for it. Escape cancels.">
               <ul className="flex flex-col gap-2">
                 {(Object.keys(s.shortcuts) as Action[]).map((a) => (
-                  <li key={a} className={ROW}>
+                  <li key={a} className={ROW_INLINE}>
                     <span>{ACTION_LABELS[a]}</span>
                     <button type="button" aria-label={`Rebind ${ACTION_LABELS[a]}`} className={`${button} w-full ${capturing === a ? 'border-accent text-accent' : ''}`}
                       onClick={() => { setShortcutError(null); setCapturing(a) }}>

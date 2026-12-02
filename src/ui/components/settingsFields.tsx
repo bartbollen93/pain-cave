@@ -5,8 +5,11 @@ import { SelectArrow } from './SelectArrow'
 // The rows and fields of the Settings and Profile screens.
 
 // Every control sits in one column of this width at the right of its row, so dropdowns, number fields,
-// switches and buttons share one left and one right edge.
-export const ROW = 'grid grid-cols-[minmax(0,1fr)_13rem] items-center gap-x-6 gap-y-1'
+// switches and buttons share one left and one right edge. On phones the label and its hint take the full
+// width and the control goes under them, so the hint is not squeezed into a column a few words wide.
+export const ROW = 'grid grid-cols-1 gap-y-2 sm:grid-cols-[minmax(0,1fr)_13rem] sm:items-center sm:gap-x-6 sm:gap-y-1'
+// For small controls (a switch, a key, a short value) that stay beside their label on phones as well.
+export const ROW_INLINE = 'grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_13rem] sm:gap-x-6'
 export const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 export const field = `h-10 w-full rounded-lg border border-border bg-panel-raised px-3 text-fg ${FOCUS}`
 export const button = `${BUTTON_SECONDARY} inline-flex h-10 items-center justify-center rounded-lg px-4 text-sm font-semibold`
@@ -35,9 +38,9 @@ export function RowText({ label, hint }: { label: string; hint?: ReactNode }) {
 }
 
 // A setting: its name and an optional one-line explanation on the left, the control in the shared column on the right.
-export function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+export function Row({ label, hint, inline = false, children }: { label: string; hint?: ReactNode; inline?: boolean; children: ReactNode }) {
   return (
-    <label className={`${ROW} text-fg`}>
+    <label className={`${inline ? ROW_INLINE : ROW} text-fg`}>
       <RowText label={label} hint={hint} />
       {children}
     </label>
@@ -47,7 +50,7 @@ export function Row({ label, hint, children }: { label: string; hint?: ReactNode
 // A value the rider cannot change, right-aligned with the text inside the controls above and below it.
 export function ReadOnly({ label, hint, value }: { label: string; hint?: ReactNode; value: ReactNode }) {
   return (
-    <div className={ROW}>
+    <div className={ROW_INLINE}>
       <RowText label={label} hint={hint} />
       <span className="pr-3 text-right text-muted">{value}</span>
     </div>
@@ -68,7 +71,7 @@ export function Select({ label, value, onChange, children }: { label: string; va
 // A switch for on and off settings. It stays a checkbox for assistive technology and tests.
 export function Toggle({ label, hint, checked, onChange }: { label: string; hint?: ReactNode; checked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <Row label={label} hint={hint}>
+    <Row label={label} hint={hint} inline>
       <input
         type="checkbox" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)}
         className={`relative h-6 w-11 cursor-pointer appearance-none justify-self-end rounded-full border border-border bg-panel-raised transition-colors checked:border-accent checked:bg-accent motion-reduce:transition-none ${FOCUS}

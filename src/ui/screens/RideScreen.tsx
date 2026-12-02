@@ -105,6 +105,34 @@ function Banner({ tone, role, children }: { tone: 'warn' | 'info'; role?: 'alert
 
 const bannerButton = `${BUTTON_SECONDARY} rounded-xl px-4 py-1.5 text-base font-semibold`
 
+// On a touch screen a tap anywhere pauses the ride, the way Space does on a keyboard. Only touch counts, so a
+// mouse click on a laptop does nothing. A scroll gesture ends without a click, so scrolling never pauses.
+// Taps on controls (the banner's Dismiss) keep their own meaning. Resuming stays with the popup's Resume button.
+function useTapToPause(active: boolean, pause: () => void) {
+  const pauseRef = useRef(pause)
+  useLayoutEffect(() => {
+    pauseRef.current = pause
+  })
+  useEffect(() => {
+    if (!active) return
+    let touch = false
+    const onPointerDown = (e: PointerEvent) => {
+      touch = e.pointerType === 'touch'
+    }
+    const onClick = (e: MouseEvent) => {
+      if (!touch) return
+      if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea, [role="dialog"]')) return
+      pauseRef.current()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('click', onClick)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('click', onClick)
+    }
+  }, [active])
+}
+
 export function RideScreen({ controller, settings, onFinish, onReconnect, onCancel }: Props) {
   const snap = useRide(controller)!
   const [helpOpen, setHelpOpen] = useState(false)
@@ -151,6 +179,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
     fullscreen,
     help: toggleHelp,
   })
+  useTapToPause(!gateOpen && !helpOpen, () => void controller.togglePause())
 
   function reconnect() {
     setReconnectError(null)
@@ -188,17 +217,17 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
     ) : null
 
   return (
-    <div className="flex min-h-screen flex-col gap-6 bg-bg px-10 pt-8 pb-6 text-fg">
+    <div className="flex min-h-screen flex-col gap-4 bg-bg px-4 pt-5 pb-5 text-fg sm:gap-6 sm:px-6 sm:pt-8 sm:pb-6 lg:px-10">
       {gateOpen ? null : releaseBanner}
 
-      <header className="flex items-center justify-between gap-6">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
         <div className="flex flex-col gap-1">
-          <h1 data-part="ride-title" className="font-numeric text-[26px] font-semibold">{workout ? controller.name : 'Free ride'}</h1>
+          <h1 data-part="ride-title" className="font-numeric text-[22px] font-semibold sm:text-[26px]">{workout ? controller.name : 'Free ride'}</h1>
           <span className="text-[15px] text-muted">
             {view && workout ? blockLine(view, workout, settings.ftp) : 'Flat road, virtual gears'}
           </span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Pill strong={erg}>
             <Dot on={erg} />
             {erg ? `ERG ${snap.targetW} W` : 'ERG off'}
@@ -215,20 +244,23 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
         </div>
       </header>
 
-      <main className="grid grow grid-cols-3 gap-5">
-        <div className="col-span-2 flex">
+      {/* Phone: one column. Tablet: power across the top, the interval card and the stats side by side
+          under it. From lg: power in two columns, interval and stats stacked in the third. */}
+      <main className="grid grow grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+        <div className="flex sm:col-span-2">
           <div className="flex grow flex-col [&>section]:grow">
             <PowerPanel snapshot={snap} settings={settings} />
           </div>
         </div>
-        <section className="flex flex-col gap-5">
+        <section className="flex flex-col gap-4 sm:col-span-2 sm:grid sm:grid-cols-2 sm:gap-5 lg:col-span-1 lg:flex">
           {gears || !view ? (
             <div className="flex grow flex-col [&>div]:grow">
               <GearCard gear={snap.gear} total={GEARS.length} session={view} adjust={snap.adjust}
-                testAvgW={snap.ftpTest ? snap.ftpTest.avgW : undefined} />
+                testAvgW={snap.ftpTest ? snap.ftpTest.avgW : undefined}
+                onLighter={() => controller.down()} onHeavier={() => controller.up()} />
             </div>
           ) : (
-            <div className="theme-card flex grow flex-col justify-between rounded-[20px] bg-panel px-7 py-6">
+            <div className="theme-card flex grow flex-col justify-between gap-3 rounded-[20px] bg-panel px-5 py-5 sm:px-7 sm:py-6 lg:gap-0">
               <span data-part="label" className={LABEL}>Interval left</span>
               <span data-readout="interval" className="theme-big font-numeric text-[56px] font-bold leading-none">
                 {clock(Math.ceil(view.blockLeftMs / 1000))}
@@ -237,7 +269,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
               <UpNextList upcoming={view.upcoming} max={3} />
             </div>
           )}
-          <div className="grid grid-cols-2 gap-5">
+          <div className="grid grid-cols-2 gap-4 sm:gap-5">
             <HeartRateCard hr={snap.hr} zone={snap.hrZone}
               zoneFill={snap.hr === null ? null : hrZoneFill(snap.hr, hrZoneUppers(settings.hrZones))} />
             <CadenceCard cadence={snap.cadence} range={snap.cadenceRange} state={snap.cadenceState} />
