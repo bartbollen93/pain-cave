@@ -86,8 +86,12 @@ it('opens every ride from the home screen and comes back the same way', async ()
   await user.click(await screen.findByRole('button', { name: 'All activities (6)' }))
   expect(await screen.findByRole('heading', { name: 'Activities', level: 1 })).toBeInTheDocument()
   await user.click(await screen.findByRole('button', { name: /^Open ride Ride 0/ }))
-  await user.click(await screen.findByRole('button', { name: 'Done' }))
-  expect(await screen.findByRole('heading', { name: 'Activities', level: 1 })).toBeInTheDocument()
+  const dialog = await screen.findByRole('dialog', { name: 'Ride 0' })
+  // The popup opens over the Activities screen, so closing it leaves you there.
+  expect(screen.getByRole('heading', { name: 'Activities', level: 1 })).toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  expect(dialog).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Activities', level: 1 })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Home' }))
   expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
 })
@@ -210,19 +214,25 @@ it('a reload during the ready popup offers no ride to resume', async () => {
 })
 
 describe('activities', () => {
-  it('opens a finished ride from the start screen and returns on Done', async () => {
+  async function pastRide() {
     await createRide({
       id: 'past', workoutId: null, name: 'Tempo 3 x 8', startedAt: new Date(2026, 10, 26, 21, 40).getTime(), status: 'done',
       session: null, laps: [], durationSec: 125, distanceM: 1000, powerPerMin: [100, 100, 100],
     })
     await appendSamples('past', [{ t: 0, watts: 250, cadence: 90, hr: null, speedMs: 8, distanceM: 8, targetW: null }])
+  }
+
+  it('opens a finished ride from the start screen in a popup and closes it back to the start screen', async () => {
+    await pastRide()
     const user = userEvent.setup()
     render(<App />)
     await user.click(await screen.findByRole('button', { name: 'Open ride Tempo 3 x 8, Thu 26 Nov' }))
-    expect(await screen.findByRole('heading', { name: 'Tempo 3 x 8' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Time')).toHaveTextContent('2:05')
-    expect(await within(screen.getByLabelText('Average power')).findByText('250')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Done' }))
-    expect(await screen.findByRole('heading', { name: 'Activities' })).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog', { name: 'Tempo 3 x 8' })
+    expect(within(dialog).getByLabelText('Time')).toHaveTextContent('2:05')
+    expect(await within(within(dialog).getByLabelText('Average power')).findByText('250')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Pain Cave' })).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Activities' })).toBeInTheDocument()
   })
 })
