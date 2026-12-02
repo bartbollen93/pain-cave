@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to pain-cave are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the version numbers follow [Semantic Versioning](https://semver.org/).
+
+## Unreleased
+
+## 1.0.0 (2026-12-02)
+
+The first release, and the first one published on GitHub Pages so friends can ride with nothing more than a link.
+
+### Added
+
+- Trainer control over Bluetooth FTMS, tested on the Zwift Hub One, with a heart rate strap next to it. The app reconnects the remembered trainer and strap after a page refresh.
+- Simulated trainer and heart rate, switched on and off from the start screen header, to try the app without devices.
+- ERG workouts with a margin bar, block progress, a warning before every block change and a three second countdown with a beep before the ride starts.
+- Target and intensity adjustments during the ride, per block or for the whole workout.
+- Free ride with ERG off, virtual gears, riding positions and a virtual speed from power, weight, bike type and position.
+- `.zwo` import, including cadence targets, an example workout and a built-in 20 minute FTP test that measures and proposes a new FTP.
+- An up next list of the coming blocks with their targets and durations.
+- Heart rate shown in zones, cadence ranges, and a score per block for time in the power and cadence range.
+- Ride summary with distance, average speed, scores and a `.fit` export with a lap per block and heart rate zone data.
+- Start screen that leads with the next ride and this week, an activity overview, a rider profile with personal records, an FTP history and an activities screen.
+- An optional training plan endpoint that shows the next planned ride on the start screen.
+- Dark, Insert Coin, Cryo and Sleigh Ride themes, picked from a dropdown or with the T key.
+- Keyboard shortcuts for every ride control, with bindings you can change in Settings.
+- Settings, workouts and rides stored in the browser, with backup export and import.
+- Automatic deployment to GitHub Pages on every push to `main`.
+
+### Safety
+
+- Pausing and disconnecting drop the trainer load first, and the app makes a best effort to release the load when the tab closes.
