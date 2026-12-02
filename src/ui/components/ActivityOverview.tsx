@@ -118,6 +118,9 @@ function Row({ ride, ftp, onOpen, onDeleted }: { ride: Ride; ftp: number; onOpen
         {stats && stats.powerPerMin.length > 0 ? <Sparkline perMin={stats.powerPerMin} ftp={ftp} /> : <span className="h-8 w-32 lg:w-full" aria-hidden="true" />}
       </button>
       {error ? <span role="alert" className="text-sm text-out">{error}</span> : null}
+      {/* Delete keeps its place while the question is open, hidden, so the stats and the sparkline do not shift. */}
+      <button type="button" ref={deleteRef} className={`${GHOST} ${confirm ? 'invisible' : ''}`} aria-hidden={confirm || undefined}
+        tabIndex={confirm ? -1 : undefined} aria-label={`Delete ride ${label}`} onClick={() => setConfirm(true)}>Delete</button>
       {confirm ? (
         // Its own line under the stats, so the row keeps its columns and the buttons stay side by side.
         <div role="group" aria-label={`Delete ride ${label}`} className="flex basis-full flex-nowrap items-center justify-end gap-2">
@@ -125,9 +128,7 @@ function Row({ ride, ftp, onOpen, onDeleted }: { ride: Ride; ftp: number; onOpen
           <button type="button" className={DANGER} onClick={() => void remove()}>Yes, delete</button>
           <button type="button" ref={cancelRef} className={SECONDARY} onClick={() => { restoreFocus.current = true; setConfirm(false) }}>Cancel</button>
         </div>
-      ) : (
-        <button type="button" ref={deleteRef} className={GHOST} aria-label={`Delete ride ${label}`} onClick={() => setConfirm(true)}>Delete</button>
-      )}
+      ) : null}
     </li>
   )
 }

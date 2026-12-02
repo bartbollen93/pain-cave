@@ -19,7 +19,7 @@ describe('first start', () => {
   it('welcomes a new rider before the home screen', async () => {
     render(<App />)
     await welcome()
-    expect(screen.queryByText('Trainer')).not.toBeInTheDocument()
+    expect(screen.queryByText('Pain Cave')).not.toBeInTheDocument()
   })
 
   it("saves the rider and goes home on Let's ride", async () => {
@@ -30,7 +30,7 @@ describe('first start', () => {
     await fill('Weight', '72')
     await fill('Max heart rate', '185')
     await userEvent.click(screen.getByRole('button', { name: "Let's ride" }))
-    expect(await screen.findByText('Trainer')).toBeInTheDocument()
+    expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
     const s = await loadSettings()
     expect(s).toMatchObject({ name: 'Sam', ftp: 210, riderKg: 72, maxHr: 185, hrZones: { kind: 'max', maxHr: 185 }, welcomed: true })
     expect(s.ftpHistory).toEqual([expect.objectContaining({ ftpW: 210, source: 'manual' })])
@@ -41,7 +41,7 @@ describe('first start', () => {
     await welcome()
     await fill('FTP', '300')
     await userEvent.click(screen.getByRole('button', { name: 'Skip' }))
-    expect(await screen.findByText('Trainer')).toBeInTheDocument()
+    expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
     expect(await loadSettings()).toMatchObject({ ftp: 236, name: '', welcomed: true })
   })
 
@@ -53,7 +53,7 @@ describe('first start', () => {
     expect(screen.getByLabelText('FTP')).toBeDisabled()
     expect(screen.getByText(/FTP test/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: "Let's ride" }))
-    await screen.findByText('Trainer')
+    await screen.findByText('Pain Cave')
     expect((await loadSettings()).ftp).toBe(236)
     expect((await loadSettings()).ftpHistory).toEqual([])
   })
@@ -83,7 +83,7 @@ describe('first start', () => {
     await waitFor(async () => expect((await loadSettings()).theme).not.toBe('dark'))
     const picked = (await loadSettings()).theme
     await userEvent.click(screen.getByRole('button', { name: 'Skip' }))
-    await screen.findByText('Trainer')
+    await screen.findByText('Pain Cave')
     expect((await loadSettings()).theme).toBe(picked)
   })
 
@@ -106,10 +106,10 @@ describe('first start', () => {
     const first = render(<App />)
     await welcome()
     await userEvent.click(screen.getByRole('button', { name: 'Skip' }))
-    await screen.findByText('Trainer')
+    await screen.findByText('Pain Cave')
     first.unmount()
     render(<App />)
-    expect(await screen.findByText('Trainer')).toBeInTheDocument()
+    expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Welcome to the pain cave' })).not.toBeInTheDocument())
   })
 })

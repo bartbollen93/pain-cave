@@ -36,9 +36,12 @@
 }
 
 /* Glass cards (.theme-card, the large cards only): hairline border, faint top sheen, corner brackets.
-   Nothing here clips, so tooltips and glows inside a card can overflow it. */
+   Nothing here clips, so tooltips and glows inside a card can overflow it.
+   Cards are nearly square, so the brackets sit on the corners themselves: a bracket inside a rounded corner does not
+   line up with the curve, and further in it runs into the card's content. */
 [data-theme="cryo"] .theme-card {
   position: relative;
+  border-radius: 4px;
   background-image: linear-gradient(180deg, rgba(92, 225, 255, 0.07), rgba(92, 225, 255, 0) 45%);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -50,20 +53,24 @@
 [data-theme="cryo"] .theme-card::before {
   content: "";
   position: absolute;
-  inset: 10px;
+  inset: -1px;
   pointer-events: none;
-  --c: color-mix(in srgb, var(--accent) 70%, transparent);
+  --c: color-mix(in srgb, var(--accent) 80%, transparent);
   background:
-    linear-gradient(var(--c), var(--c)) top left / 18px 1px,
-    linear-gradient(var(--c), var(--c)) top left / 1px 18px,
-    linear-gradient(var(--c), var(--c)) top right / 18px 1px,
-    linear-gradient(var(--c), var(--c)) top right / 1px 18px,
-    linear-gradient(var(--c), var(--c)) bottom left / 18px 1px,
-    linear-gradient(var(--c), var(--c)) bottom left / 1px 18px,
-    linear-gradient(var(--c), var(--c)) bottom right / 18px 1px,
-    linear-gradient(var(--c), var(--c)) bottom right / 1px 18px;
+    linear-gradient(var(--c), var(--c)) top left / 16px 2px,
+    linear-gradient(var(--c), var(--c)) top left / 2px 16px,
+    linear-gradient(var(--c), var(--c)) top right / 16px 2px,
+    linear-gradient(var(--c), var(--c)) top right / 2px 16px,
+    linear-gradient(var(--c), var(--c)) bottom left / 16px 2px,
+    linear-gradient(var(--c), var(--c)) bottom left / 2px 16px,
+    linear-gradient(var(--c), var(--c)) bottom right / 16px 2px,
+    linear-gradient(var(--c), var(--c)) bottom right / 2px 16px;
   background-repeat: no-repeat;
 }
+
+/* The workout profile and the block list sit inside square cards, so they get the same small corners. */
+[data-theme="cryo"] [data-part="profile"],
+[data-theme="cryo"] [data-part="block-list"] { border-radius: 4px; }
 
 [data-theme="cryo"] .font-numeric { letter-spacing: 0.01em; }
 

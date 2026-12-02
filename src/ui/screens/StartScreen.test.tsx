@@ -189,7 +189,7 @@ describe('StartScreen', () => {
 
   it('shows the app name, FTP, Settings and the footer', async () => {
     const { user, props } = setup()
-    expect(screen.getByText('Trainer')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Pain Cave' })).toBeInTheDocument()
     expect(await screen.findByText('236 W')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     expect(props.onSettings).toHaveBeenCalled()

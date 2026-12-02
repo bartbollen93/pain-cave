@@ -44,14 +44,14 @@ async function pressStartAndCountDown(user: ReturnType<typeof userEvent.setup>) 
 
 it('renders the start screen title', async () => {
   render(<App />)
-  expect(await screen.findByText('Trainer')).toBeInTheDocument()
+  expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
 })
 
 it('still opens home when the settings cannot be read', async () => {
   const settings = await import('./storage/settings')
   vi.spyOn(settings, 'loadSettings').mockRejectedValueOnce(new Error('blocked'))
   render(<App />)
-  expect(await screen.findByText('Trainer')).toBeInTheDocument()
+  expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
 })
 
 it('opens settings and comes back', async () => {
@@ -60,7 +60,7 @@ it('opens settings and comes back', async () => {
   await user.click(await screen.findByRole('button', { name: 'Settings' }))
   expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Home' }))
-  expect(screen.getByText('Trainer')).toBeInTheDocument()
+  expect(screen.getByText('Pain Cave')).toBeInTheDocument()
 })
 
 it('opens the profile from the badge and from settings, and comes back home', async () => {
@@ -73,7 +73,7 @@ it('opens the profile from the badge and from settings, and comes back home', as
   await user.click(await screen.findByRole('button', { name: 'Profile' }))
   expect(await screen.findByRole('heading', { name: 'Profile', level: 1 })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Home' }))
-  expect(await screen.findByText('Trainer')).toBeInTheDocument()
+  expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
 })
 
 it('opens every ride from the home screen and comes back the same way', async () => {
@@ -89,7 +89,7 @@ it('opens every ride from the home screen and comes back the same way', async ()
   await user.click(await screen.findByRole('button', { name: 'Done' }))
   expect(await screen.findByRole('heading', { name: 'Activities', level: 1 })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Home' }))
-  expect(await screen.findByText('Trainer')).toBeInTheDocument()
+  expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
 })
 
 it('rides, ends the ride, shows the summary and goes back to start', async () => {
@@ -105,7 +105,7 @@ it('rides, ends the ride, shows the summary and goes back to start', async () =>
   expect(await screen.findByText('Ride complete')).toBeInTheDocument()
   expect(created[0].disconnect).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'Done' }))
-  expect(screen.getByText('Trainer')).toBeInTheDocument()
+  expect(screen.getByText('Pain Cave')).toBeInTheDocument()
   expect(created[0].disconnect).toHaveBeenCalled()
   // The switch stays on, so the home screen connects a fresh simulated trainer.
   const card = screen.getByRole('group', { name: 'Smart trainer' })
@@ -187,7 +187,7 @@ it('Cancel on the ready popup returns to start and stores no ride', async () => 
   await user.click(screen.getByRole('button', { name: 'Ride Free ride' }))
   const dialog = await screen.findByRole('dialog', { name: 'Free ride' })
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-  expect(await screen.findByText('Trainer')).toBeInTheDocument()
+  expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
   expect(screen.queryByText('Ride complete')).not.toBeInTheDocument()
   expect(created[0].disconnect).toHaveBeenCalled()
   expect(await listRides()).toHaveLength(0)
