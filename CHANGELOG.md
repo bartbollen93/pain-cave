@@ -4,6 +4,11 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Added
+
+- A cross at the top right of the workout details popup closes it.
+- The workout details popup fades and grows in when it opens and fades out when it closes. With reduced motion set on the system, it opens and closes at once.
+
 ### Changed
 
 - The start screen heading and the browser tab say Pain Cave instead of Trainer, the name the app has everywhere else.

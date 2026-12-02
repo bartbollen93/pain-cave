@@ -20,6 +20,14 @@ type Props = {
 
 const FOCUSABLE = 'button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
 const SIZE = 'min-h-12 w-full whitespace-nowrap rounded-xl px-6 text-lg font-semibold sm:w-auto'
+// The closing animation; the classes below use the same 140ms.
+const POPUP_OUT_MS = 140
+
+function reducedMotion(): boolean {
+  // Without matchMedia (tests, old browsers) there is nothing to animate with, so the popup closes at once.
+  return typeof window === 'undefined' || typeof window.matchMedia !== 'function'
+    || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
 // The zone colour of a block row. A ramp takes its higher end; a free block has none.
 function blockZoneClass(b: Block): string {
@@ -36,6 +44,22 @@ export function WorkoutDialog({ workout, ftp, rideDisabled, rideHint, onRide, on
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteFailed, setDeleteFailed] = useState(false)
+  // Closing plays the out animation first; the parent unmounts the popup after it.
+  const [closing, setClosing] = useState(false)
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current)
+  }, [])
+
+  function requestClose() {
+    if (closing) return
+    if (reducedMotion()) {
+      onClose()
+      return
+    }
+    setClosing(true)
+    closeTimer.current = setTimeout(onClose, POPUP_OUT_MS)
+  }
 
   // Focus that lands outside the popup comes back to Close, or to Cancel during the confirm step.
   useEffect(() => {
@@ -68,7 +92,7 @@ export function WorkoutDialog({ workout, ftp, rideDisabled, rideHint, onRide, on
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === 'Escape') {
       e.preventDefault()
-      onClose()
+      requestClose()
       return
     }
     if (e.key !== 'Tab' || !dialogRef.current) return
@@ -83,9 +107,12 @@ export function WorkoutDialog({ workout, ftp, rideDisabled, rideHint, onRide, on
   return (
     <div
       data-testid="workout-backdrop"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-bg/70 px-4 py-6 backdrop-blur-[2px]"
+      data-state={closing ? 'closing' : 'open'}
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-bg/70 px-4 py-6 backdrop-blur-[2px] ${closing
+        ? 'pointer-events-none motion-safe:animate-[backdrop-out_140ms_ease-in_forwards]'
+        : 'motion-safe:animate-[backdrop-in_180ms_ease-out]'}`}
       onClick={e => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget) requestClose()
       }}
     >
       <div
@@ -94,14 +121,27 @@ export function WorkoutDialog({ workout, ftp, rideDisabled, rideHint, onRide, on
         aria-modal="true"
         aria-labelledby={titleId}
         data-part="workout-detail"
+        data-state={closing ? 'closing' : 'open'}
         onKeyDown={onKeyDown}
-        className="theme-card flex max-h-full w-full max-w-2xl flex-col gap-5 overflow-hidden rounded-[20px] bg-panel p-6 text-fg sm:p-8"
+        className={`theme-card flex max-h-full w-full max-w-2xl flex-col gap-5 overflow-hidden rounded-[20px] bg-panel p-6 text-fg sm:p-8 ${closing
+          ? 'motion-safe:animate-[popup-out_140ms_ease-in_forwards]'
+          : 'motion-safe:animate-[popup-in_180ms_ease-out]'}`}
       >
-        <div className="flex shrink-0 flex-col gap-1">
-          <h2 id={titleId} className="text-[28px] font-semibold leading-tight">{workout.name}</h2>
-          <p className="text-base text-muted">
-            {`${Math.round(workout.totalSec / 60)} min, ${workout.blocks.length} ${workout.blocks.length === 1 ? 'block' : 'blocks'}, FTP ${ftp} W`}
-          </p>
+        <div className="flex shrink-0 items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 id={titleId} className="text-[28px] font-semibold leading-tight">{workout.name}</h2>
+            <p className="text-base text-muted">
+              {`${Math.round(workout.totalSec / 60)} min, ${workout.blocks.length} ${workout.blocks.length === 1 ? 'block' : 'blocks'}, FTP ${ftp} W`}
+            </p>
+          </div>
+          {/* The usual way out of a popup, top right. Close at the bottom stays, and keeps the first focus. */}
+          <button type="button" className={`${BUTTON_GHOST} -mr-2 -mt-1 inline-flex size-10 shrink-0 items-center justify-center rounded-[10px]`}
+            aria-label="Close details" onClick={requestClose}>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor"
+              strokeWidth={2} strokeLinecap="round">
+              <path d="M6 6 L18 18 M18 6 L6 18" />
+            </svg>
+          </button>
         </div>
         {workout.description ? <p className="text-base">{workout.description}</p> : null}
         <WorkoutProfile workout={workout} ftp={ftp} />
@@ -132,7 +172,7 @@ export function WorkoutDialog({ workout, ftp, rideDisabled, rideHint, onRide, on
             <button type="button" className={`${BUTTON_PRIMARY} ${SIZE} sm:min-w-36`} aria-label={`Ride ${workout.name}`} disabled={rideDisabled} onClick={onRide}>
               Ride
             </button>
-            <button type="button" ref={closeRef} className={`${BUTTON_SECONDARY} ${SIZE}`} onClick={onClose}>
+            <button type="button" ref={closeRef} className={`${BUTTON_SECONDARY} ${SIZE}`} onClick={requestClose}>
               Close
             </button>
             {rideHint ? <span className="text-sm text-muted sm:mr-auto">{rideHint}</span> : null}

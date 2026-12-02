@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { vi } from 'vitest'
+import { afterEach, vi } from 'vitest'
 import type { Workout } from '../../workout/types'
 import { blockTarget } from './profileBars'
 import { WorkoutDialog } from './WorkoutDialog'
@@ -61,6 +61,16 @@ describe('WorkoutDialog', () => {
     expect(props.onClose).toHaveBeenCalledTimes(3)
   })
 
+  it('closes with the cross at the top, next to the title', async () => {
+    const { user, props } = setup()
+    const cross = screen.getByRole('button', { name: 'Close details' })
+    const title = screen.getByRole('heading', { name: 'Sweet spot' })
+    expect(cross.parentElement).toContainElement(title)
+    expect(cross.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    await user.click(cross)
+    expect(props.onClose).toHaveBeenCalledOnce()
+  })
+
   it('keeps clicks inside the popup from closing it', async () => {
     const { user, props } = setup()
     await user.click(screen.getByText('Two blocks just under threshold.'))
@@ -101,5 +111,43 @@ describe('WorkoutDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete the workout')
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus()
+  })
+
+  describe('animation', () => {
+    const motion = (reduce: boolean) =>
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduce && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} }))
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    })
+
+    it('opens with the popup animation on the backdrop and the panel', () => {
+      motion(false)
+      setup()
+      expect(screen.getByTestId('workout-backdrop')).toHaveAttribute('data-state', 'open')
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-state', 'open')
+      expect(screen.getByRole('dialog').className).toContain('motion-safe:animate-[popup-in')
+    })
+
+    it('plays the closing animation before it closes, and closes once on repeated requests', async () => {
+      motion(false)
+      vi.useFakeTimers()
+      const props = { workout, ftp: 200, rideDisabled: false, rideHint: null, onRide: vi.fn(), onClose: vi.fn() }
+      render(<WorkoutDialog {...props} />)
+      act(() => screen.getByRole('button', { name: 'Close' }).click())
+      act(() => screen.getByRole('button', { name: 'Close details' }).click())
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-state', 'closing')
+      expect(screen.getByRole('dialog').className).toContain('motion-safe:animate-[popup-out')
+      expect(props.onClose).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(200))
+      expect(props.onClose).toHaveBeenCalledOnce()
+    })
+
+    it('closes at once when the system asks for reduced motion', async () => {
+      motion(true)
+      const { user, props } = setup()
+      await user.click(screen.getByRole('button', { name: 'Close' }))
+      expect(props.onClose).toHaveBeenCalledOnce()
+    })
   })
 })
