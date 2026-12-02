@@ -4,6 +4,22 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 1.1.0 (2026-12-02)
+
+### Added
+
+- The start screen footer shows the app version.
+- Workout cards on the start screen light up on hover. A click on a card, or its Details button, opens a popup with the profile, the description and every block with its duration, target in watts and percent of FTP, and cadence range, with a Ride button.
+
+### Changed
+
+- Deleting an imported workout moved from its card to its details popup, so a card holds only Details and Ride.
+- Without a training plan, the free ride is the first card among the workouts and this week is a compact strip at the top, instead of a large, mostly empty free ride card.
+
+### Fixed
+
+- A lone workout card on the start screen keeps its normal width instead of stretching across the whole page.
+
 ## 1.0.0 (2026-12-02)
 
 The first release, and the first one published on GitHub Pages so friends can ride with nothing more than a link.
