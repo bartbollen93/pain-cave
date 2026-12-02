@@ -76,6 +76,7 @@ export function PowerPanel({ snapshot, settings }: Props) {
         <MarginBar watts={margin === null ? null : wattsAvg} targetW={targetW} marginPct={settings.marginPct} />
       ) : null}
       <div data-part="figures" className="flex min-h-[4.25rem] flex-wrap content-start items-baseline gap-x-6 gap-y-2 text-base text-muted sm:gap-x-10 sm:text-lg">
+        {settings.riderKg ? <WattsPerKg watts={wattsAvg} kg={settings.riderKg} /> : null}
         <Figure label="Session avg" watts={snapshot.sessionAvgW} />
         {snapshot.mode === 'erg' && session ? <Figure label="Interval avg" watts={snapshot.intervalAvgW} /> : null}
         {lastShown ? <LastInterval score={lastShown} /> : null}
@@ -88,6 +89,15 @@ function Figure({ label, watts }: { label: string; watts: number | null }) {
   return (
     <span className="whitespace-nowrap">
       {label} <strong className="font-bold text-fg">{watts === null ? '-' : `${watts} W`}</strong>
+    </span>
+  )
+}
+
+// The shown average per kilogram of the rider, without the bike. Left out until the profile has a weight.
+function WattsPerKg({ watts, kg }: { watts: number | null; kg: number }) {
+  return (
+    <span data-part="watts-per-kg" className="whitespace-nowrap">
+      W/kg <strong className="font-bold text-fg">{watts === null ? '-' : (watts / kg).toFixed(1)}</strong>
     </span>
   )
 }

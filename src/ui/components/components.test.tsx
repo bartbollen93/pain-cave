@@ -38,6 +38,25 @@ describe('PowerPanel', () => {
     expect(screen.getByText('-')).toBeInTheDocument()
   })
 
+  it('shows the shown power per kilogram of the rider, to one decimal', () => {
+    const { container } = render(<PowerPanel snapshot={base} settings={{ ...DEFAULT_SETTINGS, riderKg: 80 }} />)
+    const figure = container.querySelector('[data-part="watts-per-kg"]') as HTMLElement
+    expect(figure).toHaveTextContent('W/kg 2.4')
+  })
+
+  it('shows a dash for power per kilogram without power', () => {
+    const { container } = render(
+      <PowerPanel snapshot={{ ...base, wattsAvg: null, margin: null }} settings={{ ...DEFAULT_SETTINGS, riderKg: 80 }} />,
+    )
+    expect(container.querySelector('[data-part="watts-per-kg"]')).toHaveTextContent('W/kg -')
+  })
+
+  it('leaves out power per kilogram without a weight', () => {
+    const { container } = render(<PowerPanel snapshot={base} settings={{ ...DEFAULT_SETTINGS, riderKg: null }} />)
+    expect(container.querySelector('[data-part="watts-per-kg"]')).toBeNull()
+    expect(screen.queryByText(/W\/kg/)).toBeNull()
+  })
+
   it('pulses with the next zone colour on a warning', () => {
     const session = {
       blockIndex: 0, block: { kind: 'steady', durationSec: 60, power: 1 }, blockLeftMs: 2000, elapsedMs: 0,
