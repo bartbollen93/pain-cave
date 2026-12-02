@@ -34,6 +34,14 @@ export function WorkoutDialog({ workout, ftp, rideDisabled, rideHint, onRide, on
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteFailed, setDeleteFailed] = useState(false)
+  // The block under the mouse, in the list or in the profile; both show it.
+  const [active, setActive] = useState<number | null>(null)
+  const rowRefs = useRef<(HTMLLIElement | null)[]>([])
+  // A bar under the mouse brings its row into view, since only the block list scrolls.
+  function activateFromProfile(i: number | null) {
+    setActive(i)
+    if (i !== null) rowRefs.current[i]?.scrollIntoView?.({ block: 'nearest' })
+  }
 
   // Close takes focus on open; the confirm step puts it on Cancel and going back returns it to Close.
   useEffect(() => {
@@ -65,11 +73,13 @@ export function WorkoutDialog({ workout, ftp, rideDisabled, rideHint, onRide, on
     >
       <>
         {workout.description ? <p className="text-base">{workout.description}</p> : null}
-        <WorkoutProfile workout={workout} ftp={ftp} />
+        <WorkoutProfile workout={workout} ftp={ftp} active={active} onActive={activateFromProfile} />
         {/* Only the block list scrolls, so the name, the profile and the buttons stay in view on a low screen. */}
         <ol aria-label="Blocks" data-part="block-list" className="flex min-h-0 shrink flex-col divide-y divide-border overflow-y-auto rounded-xl border border-border">
           {workout.blocks.map((b, i) => (
-            <li key={i} className="flex items-center gap-3 px-4 py-2.5 text-base">
+            <li key={i} ref={(el) => { rowRefs.current[i] = el }} data-active={active === i ? 'true' : undefined}
+              onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)}
+              className={`flex items-center gap-3 px-4 py-2.5 text-base transition-colors duration-150 motion-reduce:transition-none ${active === i ? 'bg-fg/10' : ''}`}>
               <span aria-hidden="true" className={`size-3 shrink-0 rounded-sm ${blockZoneClass(b)}`} />
               <span className="w-16 shrink-0 font-numeric tabular-nums">{clockText(b.durationSec)}</span>
               <span className="min-w-0 grow">{blockTarget(b, ftp)}</span>
