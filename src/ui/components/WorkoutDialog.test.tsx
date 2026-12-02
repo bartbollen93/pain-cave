@@ -33,6 +33,30 @@ describe('blockTarget', () => {
 })
 
 describe('WorkoutDialog', () => {
+  it('highlights the bar of a block row under the mouse, and the row of a bar under the mouse', async () => {
+    const { user } = setup()
+    const rows = within(screen.getByRole('list', { name: 'Blocks' })).getAllByRole('listitem')
+    const bars = screen.getAllByTestId('profile-bar')
+    await user.hover(rows[1])
+    expect(rows[1]).toHaveAttribute('data-active', 'true')
+    expect(bars[1]).toHaveAttribute('data-active', 'true')
+    expect(bars[0]).not.toHaveAttribute('data-active')
+    await user.hover(bars[2])
+    expect(rows[2]).toHaveAttribute('data-active', 'true')
+    expect(bars[2]).toHaveAttribute('data-active', 'true')
+    expect(rows[1]).not.toHaveAttribute('data-active')
+    await user.unhover(bars[2])
+    expect(rows[2]).not.toHaveAttribute('data-active')
+    expect(bars[2]).not.toHaveAttribute('data-active')
+  })
+
+  it('shows the tooltip of the bar while its row is under the mouse', async () => {
+    const { user } = setup()
+    const rows = within(screen.getByRole('list', { name: 'Blocks' })).getAllByRole('listitem')
+    await user.hover(rows[1])
+    expect(screen.getByRole('tooltip')).toHaveTextContent('180 W')
+  })
+
   it('shows the summary, description and every block with its target and cadence', () => {
     setup()
     const dialog = screen.getByRole('dialog', { name: 'Sweet spot' })
