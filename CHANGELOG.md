@@ -4,6 +4,8 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 1.3.0 (2026-12-02)
+
 ### Added
 
 - A cross at the top right of the workout details popup closes it.
