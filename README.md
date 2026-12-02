@@ -20,7 +20,7 @@ The trainer accepts one control connection at a time, so close Zwift, MyWhoosh o
 4. Pick a workout, or import your own `.zwo` file, and start the ride.
 5. After the ride, download the `.fit` file from the summary and upload it to Strava, Garmin Connect or intervals.icu.
 
-No device at hand? Switch on the simulated devices in the header of the start screen to try everything without a trainer.
+No trainer at hand? Switch on Simulated devices in the header of the start screen. A simulated trainer and heart rate strap then take the place of real ones, so you can try every screen, also in a browser without Web Bluetooth. Rides you do this way are saved like any other ride. Switch it off again before you ride your real trainer.
 
 ## Features
 

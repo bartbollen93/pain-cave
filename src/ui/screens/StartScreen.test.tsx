@@ -681,6 +681,21 @@ describe('StartScreen simulated devices', () => {
     expect(screen.queryByRole('button', { name: 'Use simulated trainer' })).toBeNull()
   })
 
+  it('offers the simulated devices in a production build, also in a browser without Bluetooth', async () => {
+    vi.stubEnv('DEV', false)
+    vi.stubEnv('PROD', true)
+    delete (navigator as { bluetooth?: unknown }).bluetooth
+    try {
+      const { user } = setup()
+      expect(screen.getByText('Use Chrome or Edge to connect your trainer.')).toBeInTheDocument()
+      await user.click(await screen.findByRole('switch', { name: 'Simulated devices' }))
+      expect(await within(card('Smart trainer')).findByText('Simulated trainer, connected')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Ride Free ride' })).toBeEnabled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('connects both simulated devices, greys the cards out and hands both to the ride', async () => {
     const { user, props } = setup()
     await user.click(await screen.findByRole('switch', { name: 'Simulated devices' }))

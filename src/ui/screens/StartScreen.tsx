@@ -60,9 +60,10 @@ function isSimulatedHr(device: HeartRateDevice | null): device is HeartRateDevic
   return device?.id === SIMULATED_HR_ID
 }
 
-// Only development builds offer simulated devices, so a flag saved there never takes over a real ride.
+// Simulated devices are offered in every build, so a rider can try the app without a trainer. The switch in the header
+// and the device controls ("Simulated trainer") show when they are on.
 function simulating(s: Settings): boolean {
-  return import.meta.env.DEV && s.simulateDevices
+  return s.simulateDevices
 }
 
 // One framed control like the theme field next to it: the label first, the switch on the right, so it is clear they belong together.
@@ -502,9 +503,7 @@ export function StartScreen({
               FTP <strong className="text-fg">{settings.ftp} W</strong>
             </span>
           ) : null}
-          {import.meta.env.DEV ? (
-            <SimulateSwitch on={simOn} disabled={!settings || starting} onChange={onSimulate} />
-          ) : null}
+          <SimulateSwitch on={simOn} disabled={!settings || starting} onChange={onSimulate} />
           <button type="button" className={SECONDARY} onClick={onSettings}>
             Settings
           </button>
