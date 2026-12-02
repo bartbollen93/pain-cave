@@ -24,6 +24,14 @@
   --font-numeric: var(--face-numeric);
 }
 
+/* Brand colours for the Strava and Garmin upload links. Fixed: no theme may change them. */
+@theme {
+  --color-strava: #fc4c02;
+  --color-garmin: #000000;
+  --color-garmin-blue: #007cc3;
+  --color-on-brand: #ffffff;
+}
+
 [data-theme="dark"] {
   --bg: #0e1113;
   --panel: #161b1e;

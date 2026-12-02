@@ -10,6 +10,7 @@ import { withFtp } from '../../profile/rider'
 import { RecordsHeld } from '../components/PersonalRecords'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../../storage/settings'
 import { FtpResultDialog } from '../components/FtpResultDialog'
+import { UploadLinks } from '../components/UploadLinks'
 import { getSamples, type Ride, type RideSample } from '../../storage/rides'
 
 // loadReleaseFailed: the trainer did not confirm the last load release, so it may still hold a load.
@@ -185,9 +186,11 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
       </div>
       <RecordsHeld rideId={ride.id} />
       {stats && stats.blocks.length > 0 ? <Intervals blocks={stats.blocks} drift={stats.drift} /> : null}
-      <div className="flex gap-3">
-        <button type="button" onClick={download} disabled={!samples} className={`${BUTTON_PRIMARY} rounded-2xl px-6 py-3 font-semibold`}>Download .fit</button>
-        <button type="button" onClick={onDone} className={`${BUTTON_SECONDARY} rounded-2xl px-6 py-3`}>Done</button>
+      {/* Same 3-column grid and gap as the stat cards, so the button edges line up with the cards. */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <button type="button" onClick={download} disabled={!samples} className={`${BUTTON_PRIMARY} whitespace-nowrap rounded-2xl px-6 py-3 font-semibold`}>Download .fit</button>
+        <UploadLinks />
+        <button type="button" onClick={onDone} className={`${BUTTON_SECONDARY} rounded-2xl px-6 py-3 sm:col-span-3`}>Done</button>
       </div>
       {ftpResult && popupOpen && settings ? (
         <FtpResultDialog

@@ -4,6 +4,14 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Added
+
+- The ride summary has a Strava and a Garmin button, in each brand's colours and logo. They open the Strava upload page and the Garmin Connect import page in a new tab, where you pick the .fit you downloaded.
+
+### Changed
+
+- The buttons at the bottom of the ride summary line up with the stat cards: Download .fit, Strava and Garmin in one row of three, Done across the full width below.
+
 ## 1.3.0 (2026-12-02)
 
 ### Added
