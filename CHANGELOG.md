@@ -8,6 +8,7 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 - The ride summary has a Strava and a Garmin button, in each brand's colours and logo. They open the Strava upload page and the Garmin Connect import page in a new tab, where you pick the .fit you downloaded.
 - On a touch screen, a tap anywhere on the ride screen pauses the ride, like Space on a keyboard. Scrolling does not pause, and Resume in the popup carries on.
+- The footer of the start screen shows the release date next to the version, taken from this changelog.
 - On a touch screen the gear card has a minus and a plus button that shift to a lighter or heavier virtual gear, like the down and up arrow keys.
 
 ### Changed

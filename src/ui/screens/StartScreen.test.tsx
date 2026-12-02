@@ -10,6 +10,8 @@ import { listWorkouts } from '../../storage/workouts'
 import fixture from '../../workout/fixtures/tempo-3x8.zwo?raw'
 import { StartScreen } from './StartScreen'
 import pkg from '../../../package.json'
+import changelog from '../../../CHANGELOG.md?raw'
+import { formatReleaseDate, releaseDate } from '../../release'
 
 const maxEffort = `<workout_file><name>Sprints</name><workout><MaxEffort Duration="20" /></workout></workout_file>`
 
@@ -109,9 +111,11 @@ describe('StartScreen', () => {
     expect(within(header).getByRole('group', { name: 'Heart rate' })).toBeInTheDocument()
   })
 
-  it('shows the app version from package.json in the footer', async () => {
+  it('shows the app version from package.json in the footer, with its date from the changelog', async () => {
     setup()
-    expect(within(screen.getByRole('contentinfo')).getByText(`Version ${pkg.version}`)).toBeInTheDocument()
+    const iso = releaseDate(changelog, pkg.version)
+    const text = iso ? `Version ${pkg.version}, ${formatReleaseDate(iso)}` : `Version ${pkg.version}`
+    expect(within(screen.getByRole('contentinfo')).getByText(text)).toBeInTheDocument()
   })
 
   it('offers the free ride as the first workout card without a plan', async () => {
