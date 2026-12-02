@@ -9,6 +9,7 @@ import { greeting } from '../../profile/rider'
 import { listWorkouts } from '../../storage/workouts'
 import fixture from '../../workout/fixtures/tempo-3x8.zwo?raw'
 import { StartScreen } from './StartScreen'
+import pkg from '../../../package.json'
 
 const maxEffort = `<workout_file><name>Sprints</name><workout><MaxEffort Duration="20" /></workout></workout_file>`
 
@@ -77,17 +78,18 @@ afterEach(() => {
 })
 
 describe('StartScreen', () => {
-  it('puts the import in the Workouts header row and the connect hint by the next ride', async () => {
+  it('puts the import and, without a plan, the connect hint in the Workouts header row', async () => {
     setup()
     const row = screen.getByRole('heading', { name: 'Workouts' }).parentElement as HTMLElement
     expect(within(row).getByText('Import .zwo')).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Next ride' })).getByText('Connect the trainer to ride.')).toBeInTheDocument()
+    expect(within(row).getByText('Connect the trainer to ride.')).toBeInTheDocument()
   })
 
-  it('stretches the workout cards over the whole row', async () => {
+  it('fills the row with columns without stretching a lone workout card across it', async () => {
     setup()
     const list = (await screen.findByRole('button', { name: 'Ride FTP test (20 min)' })).closest('ul') as HTMLElement
-    expect(list).toHaveClass('grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]')
+    // auto-fill keeps the empty columns, so one card stays one column wide instead of spanning the row.
+    expect(list).toHaveClass('grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]')
   })
 
   it('keeps the device controls as low as the controls beside them', async () => {
@@ -107,13 +109,35 @@ describe('StartScreen', () => {
     expect(within(header).getByRole('group', { name: 'Heart rate' })).toBeInTheDocument()
   })
 
-  it('offers the free ride as the next ride without a plan', async () => {
+  it('shows the app version from package.json in the footer', async () => {
     setup()
-    const next = await screen.findByRole('region', { name: 'Next ride' })
-    expect(within(next).getByRole('heading', { name: 'Free ride' })).toBeInTheDocument()
-    expect(within(next).getByText('ERG off, virtual gears')).toBeInTheDocument()
-    expect(within(next).getByRole('button', { name: 'Ride Free ride' })).toBeInTheDocument()
+    expect(within(screen.getByRole('contentinfo')).getByText(`Version ${pkg.version}`)).toBeInTheDocument()
+  })
+
+  it('offers the free ride as the first workout card without a plan', async () => {
+    setup()
+    const free = await screen.findByRole('button', { name: 'Ride Free ride' })
+    const list = (await screen.findByRole('button', { name: 'Ride FTP test (20 min)' })).closest('ul') as HTMLElement
+    const first = within(list).getAllByRole('listitem').filter(li => li.parentElement === list)[0]
+    expect(first).toContainElement(free)
+    expect(within(first).getByRole('heading', { name: 'Free ride' })).toBeInTheDocument()
+    expect(first).toHaveTextContent('ERG off, virtual gears')
     expect(screen.getAllByRole('button', { name: 'Ride Free ride' })).toHaveLength(1)
+    expect(screen.queryByRole('region', { name: 'Next ride' })).toBeNull()
+  })
+
+  it('opens no details from the free ride card', async () => {
+    const { user } = setup()
+    const free = (await screen.findByRole('heading', { name: 'Free ride' })).closest('li') as HTMLElement
+    await user.click(free)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows the week as a strip over the full width without a plan', async () => {
+    setup()
+    const week = await screen.findByRole('region', { name: 'This week' })
+    expect(week).toHaveClass('flex-wrap', 'items-center')
+    expect(week.parentElement).toBe(screen.getByRole('main'))
   })
 
   it('greets the rider by name and opens the profile from the badge', async () => {
@@ -214,16 +238,20 @@ describe('StartScreen', () => {
     expect(await listWorkouts()).toHaveLength(1)
   })
 
-  it('deletes a workout after a confirm step', async () => {
+  it('deletes a workout from its details after a confirm step', async () => {
     const { user } = setup()
     await user.upload(screen.getByLabelText('Import .zwo'), zwo(fixture, 'tempo-3x8.zwo'))
-    await screen.findByText('Tempo 3 x 8')
-    await user.click(screen.getByRole('button', { name: 'Delete Tempo 3 x 8' }))
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.getByText('Tempo 3 x 8')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Delete Tempo 3 x 8' }))
-    await user.click(screen.getByRole('button', { name: 'Yes, delete' }))
+    expect(screen.queryByRole('button', { name: 'Delete Tempo 3 x 8' })).toBeNull()
+    await user.click(await screen.findByRole('button', { name: 'Show Tempo 3 x 8' }))
+    const dialog = screen.getByRole('dialog', { name: 'Tempo 3 x 8' })
+    await user.click(within(dialog).getByRole('button', { name: 'Delete Tempo 3 x 8' }))
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus()
+    await user.click(within(dialog).getByRole('button', { name: 'Delete Tempo 3 x 8' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Yes, delete' }))
     await vi.waitFor(() => expect(screen.queryByText('Tempo 3 x 8')).not.toBeInTheDocument())
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(await listWorkouts()).toEqual([])
   })
 
@@ -233,15 +261,17 @@ describe('StartScreen', () => {
     await screen.findByText('Tempo 3 x 8')
     const list = screen.getByRole('button', { name: 'Ride FTP test (20 min)' }).closest('ul') as HTMLElement
     const items = within(list).getAllByRole('listitem').filter(li => li.parentElement === list)
-    expect(items[0]).toHaveTextContent('FTP test (20 min)')
-    expect(items[0]).toHaveTextContent('45 min')
-    expect(items[1]).toHaveTextContent('Test ride')
-    expect(items[2]).toHaveTextContent('Tempo 3 x 8')
+    expect(items[0]).toHaveTextContent('Free ride')
+    expect(items[1]).toHaveTextContent('FTP test (20 min)')
+    expect(items[1]).toHaveTextContent('45 min')
+    expect(items[2]).toHaveTextContent('Test ride')
+    expect(items[3]).toHaveTextContent('Tempo 3 x 8')
   })
 
   it('offers no Delete for a built-in workout', async () => {
-    setup()
-    expect(await screen.findByRole('button', { name: 'Ride FTP test (20 min)' })).toBeInTheDocument()
+    const { user } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Show FTP test (20 min)' }))
+    expect(screen.getByRole('dialog', { name: 'FTP test (20 min)' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete FTP test (20 min)' })).toBeNull()
   })
 
@@ -264,6 +294,41 @@ describe('StartScreen', () => {
       undefined,
       expect.objectContaining({ trainer: expect.objectContaining({ id: 'trainer-1' }), connect: props.connectTrainer }),
     )
+  })
+
+  it('opens the workout details from a click on the card and closes them with Escape', async () => {
+    const { user } = setup()
+    const opener = await screen.findByRole('button', { name: 'Show FTP test (20 min)' })
+    await user.click(opener.closest('li') as HTMLElement)
+    const dialog = screen.getByRole('dialog', { name: 'FTP test (20 min)' })
+    expect(within(dialog).getByRole('list', { name: 'Blocks' }).children).toHaveLength(10)
+    expect(within(dialog).getByText('Connect the trainer to ride.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Ride FTP test (20 min)' })).toBeDisabled()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+  })
+
+  it('opens the workout details from the keyboard with the Details button', async () => {
+    const { user } = setup()
+    ;(await screen.findByRole('button', { name: 'Show FTP test (20 min)' })).focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('dialog', { name: 'FTP test (20 min)' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('rides the workout from its details popup', async () => {
+    const { user, props } = setup()
+    await user.click(within(screen.getByRole('group', { name: 'Smart trainer' })).getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByText('Zwift Hub One, connected')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Show FTP test (20 min)' }))
+    const dialog = screen.getByRole('dialog', { name: 'FTP test (20 min)' })
+    expect(within(dialog).queryByText('Connect the trainer to ride.')).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Ride FTP test (20 min)' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(props.onRide).toHaveBeenCalledWith(expect.objectContaining({ id: 'builtin-ftp-test' }), undefined, expect.anything())
   })
 
   it('starts a free ride with the connected trainer and heart rate', async () => {

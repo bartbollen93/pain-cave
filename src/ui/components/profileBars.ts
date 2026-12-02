@@ -28,3 +28,12 @@ export function blockLabel(b: Block, ftp: number): string {
   if (b.kind === 'ramp') return `${dur}, ${Math.round(b.powerLow * ftp)} to ${Math.round(b.powerHigh * ftp)} W`
   return `${dur} at ${Math.round(b.power * ftp)} W (${Math.round(b.power * 100)}%)`
 }
+
+// The target of one block in watts and percent of FTP: "236 W (100%)", "71 to 165 W (30 to 70%)", "Free ride" or "FTP test".
+export function blockTarget(b: Block, ftp: number): string {
+  if (b.kind === 'free') return b.ftpTest ? 'FTP test, as hard as you can hold' : 'Free ride'
+  if (b.kind === 'ramp') {
+    return `${Math.round(b.powerLow * ftp)} to ${Math.round(b.powerHigh * ftp)} W (${Math.round(b.powerLow * 100)} to ${Math.round(b.powerHigh * 100)}%)`
+  }
+  return `${Math.round(b.power * ftp)} W (${Math.round(b.power * 100)}%)`
+}

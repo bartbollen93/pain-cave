@@ -5,11 +5,13 @@ import { BlockTip } from './BlockTip'
 import { barHeight, blockFraction, blockLabel } from './profileBars'
 import { ZONE_BG } from './zoneClasses'
 
-type Props = { workout: Workout; ftp: number; elapsedMs: number }
+// Without `elapsedMs` (a workout not ridden yet) the profile shows no progress marker.
+type Props = { workout: Workout; ftp: number; elapsedMs?: number }
 
 export function WorkoutProfile({ workout, ftp, elapsedMs }: Props) {
+  const elapsed = elapsedMs ?? 0
   const total = workout.totalSec
-  const progress = total > 0 ? Math.min(100, Math.max(0, (elapsedMs / (total * 1000)) * 100)) : 0
+  const progress = total > 0 ? Math.min(100, Math.max(0, (elapsed / (total * 1000)) * 100)) : 0
   const [active, setActive] = useState<number | null>(null)
   const starts = workout.blocks.reduce<number[]>((acc, _b, i) => [...acc, i === 0 ? 0 : acc[i - 1] + workout.blocks[i - 1].durationSec], [])
   const activeBlock = active === null ? null : workout.blocks[active]
@@ -27,7 +29,7 @@ export function WorkoutProfile({ workout, ftp, elapsedMs }: Props) {
               key={i}
               data-testid="profile-bar"
               data-part="profile-bar"
-              data-done={(starts[i] + b.durationSec) * 1000 <= elapsedMs ? 'true' : undefined}
+              data-done={elapsedMs !== undefined && (starts[i] + b.durationSec) * 1000 <= elapsedMs ? 'true' : undefined}
               role="listitem"
               tabIndex={0}
               aria-label={label}
@@ -40,13 +42,13 @@ export function WorkoutProfile({ workout, ftp, elapsedMs }: Props) {
             />
           )
         })}
-        <div
+        {elapsedMs === undefined ? null : <div
           data-testid="profile-marker"
           data-part="profile-marker"
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 w-[3px] bg-fg"
           style={{ left: `${progress}%` }}
-        />
+        />}
       </div>
       {activeBlock ? <BlockTip text={blockLabel(activeBlock, ftp)} centerPct={centerPct} /> : null}
     </div>

@@ -51,8 +51,11 @@ describe('every button uses a shared kind', () => {
     await screen.findByRole('button', { name: 'Ride Tempo 3 x 8' })
     await screen.findByText('Resume ride')
     everyButtonIsShared(container)
-    await user.click(screen.getByRole('button', { name: 'Delete Tempo 3 x 8' }))
     await user.click(screen.getByRole('button', { name: /^Discard/ }))
+    everyButtonIsShared(container)
+    await user.click(screen.getByRole('button', { name: 'Show Tempo 3 x 8' }))
+    everyButtonIsShared(container)
+    await user.click(screen.getByRole('button', { name: 'Delete Tempo 3 x 8' }))
     everyButtonIsShared(container)
   })
 
