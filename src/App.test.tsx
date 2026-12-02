@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { TrainerDevice } from './devices/types'
@@ -54,13 +54,29 @@ it('still opens home when the settings cannot be read', async () => {
   expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
 })
 
-it('opens settings and comes back', async () => {
+it('opens settings in a popup over the start screen and closes it', async () => {
   const user = userEvent.setup()
   render(<App />)
   await user.click(await screen.findByRole('button', { name: 'Settings' }))
-  expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Home' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Settings' })
   expect(screen.getByText('Pain Cave')).toBeInTheDocument()
+  await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+  expect(dialog).not.toBeInTheDocument()
+  expect(screen.getByText('Pain Cave')).toBeInTheDocument()
+})
+
+it('shows the start screen without the rides deleted in settings once the popup closes', async () => {
+  await createRide({ id: 'gone', workoutId: null, name: 'Old ride', startedAt: new Date(2026, 10, 20).getTime(), status: 'done', session: null, laps: [], durationSec: 60, distanceM: 1, powerPerMin: [] })
+  const user = userEvent.setup()
+  render(<App />)
+  expect(await screen.findByRole('button', { name: /^Open ride Old ride/ })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Settings' })
+  await user.click(await within(dialog).findByRole('button', { name: 'Delete all rides' }))
+  await user.click(within(dialog).getByRole('button', { name: 'Yes, delete' }))
+  await within(dialog).findByText('All rides deleted')
+  await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Open ride Old ride/ })).not.toBeInTheDocument())
 })
 
 it('opens the profile from the badge and from settings, and comes back home', async () => {
@@ -70,8 +86,9 @@ it('opens the profile from the badge and from settings, and comes back home', as
   expect(await screen.findByRole('heading', { name: 'Profile', level: 1 })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Home' }))
   await user.click(await screen.findByRole('button', { name: 'Settings' }))
-  await user.click(await screen.findByRole('button', { name: 'Profile' }))
+  await user.click(await within(await screen.findByRole('dialog', { name: 'Settings' })).findByRole('button', { name: 'Profile' }))
   expect(await screen.findByRole('heading', { name: 'Profile', level: 1 })).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Home' }))
   expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
 })

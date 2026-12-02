@@ -40,9 +40,9 @@ describe('ActivityDialog', () => {
 
   it('closes with Close, the cross and Escape', async () => {
     const { user, onClose } = setup()
+    await user.keyboard('{Escape}')
     await user.click(screen.getByRole('button', { name: 'Close' }))
     await user.click(screen.getByRole('button', { name: 'Close activity' }))
-    await user.keyboard('{Escape}')
     expect(onClose).toHaveBeenCalledTimes(3)
   })
 

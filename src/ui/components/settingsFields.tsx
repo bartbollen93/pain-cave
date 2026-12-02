@@ -16,9 +16,10 @@ export const button = `${BUTTON_SECONDARY} inline-flex h-10 items-center justify
 export const dangerSolid = `${BUTTON_DANGER_SOLID} inline-flex h-10 items-center rounded-lg px-4 text-sm font-semibold`
 export const danger = `${BUTTON_DANGER} inline-flex h-10 items-center rounded-lg px-4 text-sm font-semibold`
 
-export function Section({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
+// raised: inside a popup, whose panel colour the card would otherwise disappear into.
+export function Section({ id, title, description, raised = false, children }: { id: string; title: string; description?: string; raised?: boolean; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="theme-card flex scroll-mt-6 flex-col gap-5 rounded-2xl bg-panel p-6">
+    <section id={id} aria-labelledby={`${id}-title`} className={`theme-card flex scroll-mt-0 flex-col gap-5 rounded-2xl p-6 ${raised ? 'bg-panel-raised' : 'bg-panel'}`}>
       <div className="flex flex-col gap-1">
         <h2 id={`${id}-title`} className="text-lg font-semibold">{title}</h2>
         {description ? <p className="text-sm text-muted">{description}</p> : null}
