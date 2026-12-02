@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../storage/settings'
@@ -148,6 +148,39 @@ describe('SettingsDialog', () => {
     await open()
     await userEvent.click(screen.getByRole('button', { name: 'Export backup' }))
     await waitFor(() => expect(name).toMatch(/^trainer-backup-\d{4}-\d{2}-\d{2}\.json$/))
+  })
+
+  it('says a save folder needs Chrome or Edge where the browser has no folder picker', async () => {
+    await open()
+    expect(screen.getByText('Needs Chrome or Edge')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Choose folder' })).toBeNull()
+  })
+
+  it('chooses a save folder, shows it after a reopen, and forgets it', async () => {
+    // A handle without methods, so IndexedDB in the tests can store it.
+    vi.stubGlobal('showDirectoryPicker', vi.fn(async () => ({ name: 'pain-cave' })))
+    try {
+      await open()
+      await userEvent.click(await screen.findByRole('button', { name: 'Choose folder' }))
+      expect(await screen.findByText('Rides now save to pain-cave')).toBeInTheDocument()
+      cleanup()
+      render(<SettingsDialog onClose={onClose} onProfile={onProfile} />)
+      expect(await screen.findByText('After each ride the .fit and a backup are saved to pain-cave')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Forget save folder' }))
+      expect(await screen.findByRole('button', { name: 'Choose folder' })).toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('shows whether the browser protects the storage', async () => {
+    vi.stubGlobal('navigator', { ...navigator, storage: { persisted: async () => true } })
+    try {
+      await open()
+      expect(await screen.findByText('Protected')).toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('asks for confirmation before deleting all rides', async () => {

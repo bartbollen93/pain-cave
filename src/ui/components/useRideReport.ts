@@ -1,17 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { rideToFit } from '../../export/fit'
+import { fitFileName, rideToFit } from '../../export/fit'
 import { blockScores, rideDrift } from '../../metrics/blockScore'
 import { distanceAndSpeed } from '../../metrics/distance'
 import { averagePower, normalizedPower } from '../../metrics/power'
 import { DEFAULT_SETTINGS, loadSettings } from '../../storage/settings'
 import { getSamples, type Ride, type RideSample } from '../../storage/rides'
-
-const pad = (n: number) => String(n).padStart(2, '0')
-
-function fileName(ride: Ride): string {
-  const d = new Date(ride.startedAt)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${ride.name}.fit`
-}
 
 // Blocks shorter than this (a 30 s surge, a skipped block) say little on their own.
 const MIN_SCORED_SEC = 30
@@ -55,7 +48,7 @@ export function useRideReport(ride: Ride, given?: RideSample[]) {
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = fileName(ride)
+    a.download = fitFileName(ride)
     document.body.appendChild(a)
     a.click()
     a.remove()

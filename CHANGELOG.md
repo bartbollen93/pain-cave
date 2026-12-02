@@ -4,6 +4,19 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 1.5.0 (2026-12-02)
+
+### Added
+
+- Chrome and Edge can install the app. It then opens in its own window, with its own icon in the Dock and in Cmd-Tab, and keeps the rides you already have.
+- The app also opens without internet, once it has been opened online. A new version downloads in the background and takes over the next time you start the app after closing every window of it, never during a ride.
+- Settings has a save folder under Data. Pick a folder, for example in Documents or iCloud Drive, and after each ride the summary saves the .fit and a fresh backup there. When Chrome wants permission again, the summary shows a button to give it. Needs Chrome or Edge.
+- The app asks the browser to protect its storage, so Chrome does not clear your rides when the disk runs full. Settings shows under Data whether it is protected.
+
+### Changed
+
+- A slash or another character a file system refuses in a workout name becomes a dash in the name of the .fit file.
+
 ## 1.4.0 (2026-12-02)
 
 ### Added

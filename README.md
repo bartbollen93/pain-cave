@@ -20,6 +20,8 @@ The trainer accepts one control connection at a time, so close Zwift, MyWhoosh o
 4. Pick a workout, or import your own `.zwo` file, and start the ride.
 5. After the ride, download the `.fit` file from the summary and upload it to Strava, Garmin Connect or intervals.icu.
 
+To use it as an app, click the install icon at the right of Chrome's address bar, or choose Cast, save and share, then Install page as app. On a Mac it then sits in Launchpad and the Dock like any other app. After the first start it also opens without internet, and a new version takes over the next time you start it. In Settings, under Data, you can pick a save folder: after each ride the `.fit` and a backup are written there, so you can skip the download.
+
 No trainer at hand? Switch on Simulated devices in the header of the start screen. A simulated trainer and heart rate strap then take the place of real ones, so you can try every screen, also in a browser without Web Bluetooth. Rides you do this way are saved like any other ride. Switch it off again before you ride your real trainer.
 
 ## Features
