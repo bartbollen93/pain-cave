@@ -31,7 +31,7 @@ export function Kbd({ children }: { children: string }) {
 export function ShortcutBar({ bindings, mode, gears, hasWorkout, targetStepW = 5, sessionStepPct = 1 }: Props) {
   const items = gears ? gearItems(mode, hasWorkout) : ergItems(targetStepW, sessionStepPct)
   return (
-    <footer data-part="shortcuts" className="flex flex-wrap gap-5 text-[13px] text-muted">
+    <footer data-part="shortcuts" className="flex flex-wrap gap-5 text-[13px] text-muted pointer-coarse:hidden">
       {items.map(([actions, text]) => (
         <span key={text} className="flex items-center gap-1.5">
           {actions.map((a) => (

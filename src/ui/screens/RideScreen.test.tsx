@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSimulatedTrainer } from '../../devices/simulated'
@@ -120,6 +120,33 @@ describe('RideScreen in ERG', () => {
     expect(await screen.findByText('Paused')).toBeInTheDocument()
   })
 
+  // A tap is a touch pointerdown followed by a click; a scroll gesture ends without a click.
+  const tap = (el: Element, pointerType = 'touch') => {
+    fireEvent.pointerDown(el, { pointerType })
+    fireEvent.click(el)
+  }
+
+  it('pauses on a tap anywhere on a touch screen', async () => {
+    await setup()
+    tap(screen.getByText('Tempo test'))
+    expect(await screen.findByText('Paused')).toBeInTheDocument()
+  })
+
+  it('does not pause on a mouse click', async () => {
+    const { c } = await setup()
+    tap(screen.getByText('Tempo test'), 'mouse')
+    expect(c.getSnapshot().paused).toBe(false)
+  })
+
+  it('does not resume on a tap while paused: the Resume button does that', async () => {
+    const { c, user } = await setup()
+    await user.keyboard(' ')
+    await screen.findByText('Paused')
+    const toggle = vi.spyOn(c, 'togglePause')
+    tap(screen.getByText('Paused'))
+    expect(toggle).not.toHaveBeenCalled()
+  })
+
   it('opens the shortcut list on ?', async () => {
     const { user } = await setup()
     await user.keyboard('?')
@@ -238,6 +265,29 @@ describe('RideScreen in free ride', () => {
     expect(screen.queryByRole('list', { name: 'Workout profile' })).not.toBeInTheDocument()
     await user.keyboard('{ArrowUp}')
     expect(screen.getByText('13')).toBeInTheDocument()
+  })
+
+  it('shifts with the plus and minus buttons for touch screens', async () => {
+    const { user } = await setup({ workout: null })
+    await user.click(screen.getByRole('button', { name: 'Heavier gear' }))
+    expect(screen.getByText('13')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Lighter gear' }))
+    await user.click(screen.getByRole('button', { name: 'Lighter gear' }))
+    expect(screen.getByText('11')).toBeInTheDocument()
+  })
+
+  it('does not pause on a tap on a shift button', async () => {
+    const { c } = await setup({ workout: null })
+    const plus = screen.getByRole('button', { name: 'Heavier gear' })
+    fireEvent.pointerDown(plus, { pointerType: 'touch' })
+    fireEvent.click(plus)
+    expect(c.getSnapshot().paused).toBe(false)
+    expect(screen.getByText('13')).toBeInTheDocument()
+  })
+
+  it('shows no shift buttons while ERG holds the target', async () => {
+    await setup()
+    expect(screen.queryByRole('button', { name: 'Heavier gear' })).not.toBeInTheDocument()
   })
 })
 

@@ -6,7 +6,7 @@ import { RideController } from '../ride/controller'
 import { resetDb } from '../storage/db'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../storage/settings'
 import { RideScreen } from '../ui/screens/RideScreen'
-import { SettingsScreen } from '../ui/screens/SettingsScreen'
+import { SettingsDialog } from '../ui/components/SettingsDialog'
 import { StartScreen } from '../ui/screens/StartScreen'
 import { ThemeShortcut } from './ThemeShortcut'
 
@@ -60,7 +60,7 @@ describe('T elsewhere', () => {
   it('is ignored while focus is in an input', async () => {
     await saveSettings(DEFAULT_SETTINGS)
     const user = userEvent.setup()
-    render(<><ThemeShortcut /><SettingsScreen onBack={() => {}} onProfile={() => {}} /></>)
+    render(<><ThemeShortcut /><SettingsDialog onClose={() => {}} onProfile={() => {}} /></>)
     await screen.findByRole('heading', { name: 'Heart rate zones' })
     await user.type(screen.getByLabelText('Bike weight'), 't')
     await act(async () => {})
@@ -71,7 +71,7 @@ describe('T elsewhere', () => {
   it('is ignored while a shortcut is being rebound, and can be bound to another key', async () => {
     await saveSettings(DEFAULT_SETTINGS)
     const user = userEvent.setup()
-    render(<><ThemeShortcut /><SettingsScreen onBack={() => {}} onProfile={() => {}} /></>)
+    render(<><ThemeShortcut /><SettingsDialog onClose={() => {}} onProfile={() => {}} /></>)
     await screen.findByRole('heading', { name: 'Heart rate zones' })
     await user.click(screen.getByRole('button', { name: 'Rebind Lap' }))
     await user.keyboard('t')
@@ -93,7 +93,7 @@ describe('T elsewhere', () => {
   it('updates the Settings select when T is pressed there', async () => {
     await saveSettings(DEFAULT_SETTINGS)
     const user = userEvent.setup()
-    render(<><ThemeShortcut /><SettingsScreen onBack={() => {}} onProfile={() => {}} /></>)
+    render(<><ThemeShortcut /><SettingsDialog onClose={() => {}} onProfile={() => {}} /></>)
     await screen.findByRole('heading', { name: 'Appearance' })
     await user.click(document.body)
     await user.keyboard('t')

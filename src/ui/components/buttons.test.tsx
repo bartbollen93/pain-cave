@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS, saveSettings } from '../../storage/settings'
 import { resetDb } from '../../storage/db'
 import { createRide, type Ride } from '../../storage/rides'
 import fixture from '../../workout/fixtures/tempo-3x8.zwo?raw'
-import { SettingsScreen } from '../screens/SettingsScreen'
+import { SettingsDialog } from './SettingsDialog'
 import { StartScreen } from '../screens/StartScreen'
 import { SummaryScreen } from '../screens/SummaryScreen'
 import { BUTTON, BUTTON_DANGER, BUTTON_DANGER_SOLID, BUTTON_GHOST, BUTTON_PRIMARY, BUTTON_SECONDARY } from './buttons'
@@ -62,7 +62,7 @@ describe('every button uses a shared kind', () => {
   it('on the settings screen, including the delete confirm', async () => {
     await resetDb()
     await saveSettings({ ...DEFAULT_SETTINGS })
-    const { container } = render(<SettingsScreen onBack={() => {}} onProfile={() => {}} />)
+    const { container } = render(<SettingsDialog onClose={() => {}} onProfile={() => {}} />)
     await screen.findByRole('heading', { name: 'Heart rate zones' })
     everyButtonIsShared(container)
     await userEvent.click(screen.getByRole('button', { name: 'Delete all rides' }))

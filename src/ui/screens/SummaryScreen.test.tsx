@@ -81,6 +81,17 @@ describe('SummaryScreen', () => {
     expect(name).toBe('2026-11-26-Sweet Spot 2x20.fit')
   })
 
+  it.each([
+    ['Upload to Strava', 'https://www.strava.com/upload/select'],
+    ['Upload to Garmin', 'https://connect.garmin.com/modern/import-data'],
+  ])('%s links to the upload page in a new tab', (label, page) => {
+    render(<SummaryScreen ride={ride} samples={samples} onDone={() => {}} />)
+    const link = screen.getByRole('link', { name: label })
+    expect(link).toHaveAttribute('href', page)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
   it('calls onDone', async () => {
     const onDone = vi.fn()
     render(<SummaryScreen ride={ride} samples={samples} onDone={onDone} />)

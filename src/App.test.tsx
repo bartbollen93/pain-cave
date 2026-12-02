@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { TrainerDevice } from './devices/types'
@@ -54,26 +54,55 @@ it('still opens home when the settings cannot be read', async () => {
   expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
 })
 
-it('opens settings and comes back', async () => {
+it('opens settings in a popup over the start screen and closes it', async () => {
   const user = userEvent.setup()
   render(<App />)
   await user.click(await screen.findByRole('button', { name: 'Settings' }))
-  expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Home' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Settings' })
+  expect(screen.getByText('Pain Cave')).toBeInTheDocument()
+  await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+  expect(dialog).not.toBeInTheDocument()
   expect(screen.getByText('Pain Cave')).toBeInTheDocument()
 })
 
-it('opens the profile from the badge and from settings, and comes back home', async () => {
+it('shows the start screen without the rides deleted in settings once the popup closes', async () => {
+  await createRide({ id: 'gone', workoutId: null, name: 'Old ride', startedAt: new Date(2026, 10, 20).getTime(), status: 'done', session: null, laps: [], durationSec: 60, distanceM: 1, powerPerMin: [] })
+  const user = userEvent.setup()
+  render(<App />)
+  expect(await screen.findByRole('button', { name: /^Open ride Old ride/ })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Settings' })
+  await user.click(await within(dialog).findByRole('button', { name: 'Delete all rides' }))
+  await user.click(within(dialog).getByRole('button', { name: 'Yes, delete' }))
+  await within(dialog).findByText('All rides deleted')
+  await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Open ride Old ride/ })).not.toBeInTheDocument())
+})
+
+it('opens the profile in a popup from the badge and from settings', async () => {
   const user = userEvent.setup()
   render(<App />)
   await user.click(await screen.findByRole('button', { name: 'Profile' }))
-  expect(await screen.findByRole('heading', { name: 'Profile', level: 1 })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Home' }))
-  await user.click(await screen.findByRole('button', { name: 'Settings' }))
+  let profile = await screen.findByRole('dialog', { name: 'Profile' })
+  await user.click(within(profile).getByRole('button', { name: 'Close' }))
+  expect(profile).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  await user.click(await within(await screen.findByRole('dialog', { name: 'Settings' })).findByRole('button', { name: 'Profile' }))
+  profile = await screen.findByRole('dialog', { name: 'Profile' })
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  await user.click(within(profile).getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getByText('Pain Cave')).toBeInTheDocument()
+})
+
+it('greets with the name changed on the profile once the popup closes', async () => {
+  const user = userEvent.setup()
+  render(<App />)
   await user.click(await screen.findByRole('button', { name: 'Profile' }))
-  expect(await screen.findByRole('heading', { name: 'Profile', level: 1 })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Home' }))
-  expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
+  const profile = await screen.findByRole('dialog', { name: 'Profile' })
+  await user.type(await within(profile).findByLabelText('Name'), 'Sam{Enter}')
+  await user.click(within(profile).getByRole('button', { name: 'Close' }))
+  expect(await screen.findByText(/Sam/)).toBeInTheDocument()
 })
 
 it('opens every ride from the home screen and comes back the same way', async () => {
@@ -86,8 +115,12 @@ it('opens every ride from the home screen and comes back the same way', async ()
   await user.click(await screen.findByRole('button', { name: 'All activities (6)' }))
   expect(await screen.findByRole('heading', { name: 'Activities', level: 1 })).toBeInTheDocument()
   await user.click(await screen.findByRole('button', { name: /^Open ride Ride 0/ }))
-  await user.click(await screen.findByRole('button', { name: 'Done' }))
-  expect(await screen.findByRole('heading', { name: 'Activities', level: 1 })).toBeInTheDocument()
+  const dialog = await screen.findByRole('dialog', { name: 'Ride 0' })
+  // The popup opens over the Activities screen, so closing it leaves you there.
+  expect(screen.getByRole('heading', { name: 'Activities', level: 1 })).toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  expect(dialog).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Activities', level: 1 })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Home' }))
   expect(await screen.findByText('Pain Cave')).toBeInTheDocument()
 })
@@ -210,19 +243,25 @@ it('a reload during the ready popup offers no ride to resume', async () => {
 })
 
 describe('activities', () => {
-  it('opens a finished ride from the start screen and returns on Done', async () => {
+  async function pastRide() {
     await createRide({
       id: 'past', workoutId: null, name: 'Tempo 3 x 8', startedAt: new Date(2026, 10, 26, 21, 40).getTime(), status: 'done',
       session: null, laps: [], durationSec: 125, distanceM: 1000, powerPerMin: [100, 100, 100],
     })
     await appendSamples('past', [{ t: 0, watts: 250, cadence: 90, hr: null, speedMs: 8, distanceM: 8, targetW: null }])
+  }
+
+  it('opens a finished ride from the start screen in a popup and closes it back to the start screen', async () => {
+    await pastRide()
     const user = userEvent.setup()
     render(<App />)
     await user.click(await screen.findByRole('button', { name: 'Open ride Tempo 3 x 8, Thu 26 Nov' }))
-    expect(await screen.findByRole('heading', { name: 'Tempo 3 x 8' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Time')).toHaveTextContent('2:05')
-    expect(await within(screen.getByLabelText('Average power')).findByText('250')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Done' }))
-    expect(await screen.findByRole('heading', { name: 'Activities' })).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog', { name: 'Tempo 3 x 8' })
+    expect(within(dialog).getByLabelText('Time')).toHaveTextContent('2:05')
+    expect(await within(within(dialog).getByLabelText('Average power')).findByText('250')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Pain Cave' })).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Activities' })).toBeInTheDocument()
   })
 })

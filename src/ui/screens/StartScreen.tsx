@@ -694,7 +694,7 @@ export function StartScreen({
 
       <footer className="mt-auto flex flex-wrap justify-between gap-x-6 gap-y-1 text-[13px] text-muted">
         <span>Works in Chrome or Edge. Rides are saved in this browser and can be exported as .fit for Strava.</span>
-        <span>Version {__APP_VERSION__}</span>
+        <span>{__APP_RELEASE_DATE__ ? `Version ${__APP_VERSION__}, ${__APP_RELEASE_DATE__}` : `Version ${__APP_VERSION__}`}</span>
       </footer>
     </main>
   )

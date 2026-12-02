@@ -142,6 +142,16 @@
 @media (max-width: 1279px) {
   [data-theme="insert-coin"] [data-readout="stat"] + [data-part="unit"] { font-size: 22px; }
 }
+/* Phones: one column of cards about 320 px wide, so the readouts follow the width instead of the height. */
+@media (max-width: 639px) {
+  [data-theme="insert-coin"] {
+    --ic-power-size: 160px;
+    --ic-interval-size: 100px;
+    --ic-stat-size: 56px;
+  }
+  [data-theme="insert-coin"] [data-readout="gear"] { font-size: 110px; }
+  [data-theme="insert-coin"] [data-readout="power"] + [data-part="unit"] { font-size: 44px; }
+}
 
 /* Power panel secondary figures as a score row: pixel caps label, Jersey value */
 [data-theme="insert-coin"] [data-part="figures"] {
