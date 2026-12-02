@@ -15,6 +15,8 @@ type Props = {
   // The control that takes focus on open and gets it back when focus lands outside the popup.
   focusRef: RefObject<HTMLElement | null>
   onClose: () => void
+  // Settings needs room for its section list beside the sections; the details popups do not.
+  wide?: boolean
   // The content under the title. A PopupClose button in it closes the popup with the same animation as the cross.
   children: ReactNode
 }
@@ -37,7 +39,7 @@ function reducedMotion(): boolean {
     || window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-export function Popup({ title, subtitle, closeLabel, part, backdropTestId, focusRef, onClose, children }: Props) {
+export function Popup({ title, subtitle, closeLabel, part, backdropTestId, focusRef, onClose, wide = false, children }: Props) {
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   const focus = useRef(focusRef)
@@ -53,6 +55,8 @@ export function Popup({ title, subtitle, closeLabel, part, backdropTestId, focus
 
   function requestClose() {
     if (closing) return
+    // A field that saves on blur (the plan address) saves now, also when Escape closes the popup.
+    if (document.activeElement instanceof HTMLElement && dialogRef.current?.contains(document.activeElement)) document.activeElement.blur()
     if (reducedMotion()) {
       onClose()
       return
@@ -105,7 +109,7 @@ export function Popup({ title, subtitle, closeLabel, part, backdropTestId, focus
         data-part={part}
         data-state={closing ? 'closing' : 'open'}
         onKeyDown={onKeyDown}
-        className={`theme-card flex max-h-full w-full max-w-2xl flex-col gap-5 overflow-hidden rounded-[20px] bg-panel p-6 text-fg sm:p-8 ${closing
+        className={`theme-card flex max-h-full w-full ${wide ? 'max-w-4xl' : 'max-w-2xl'} flex-col gap-5 overflow-hidden rounded-[20px] bg-panel p-6 text-fg sm:p-8 ${closing
           ? 'motion-safe:animate-[popup-out_140ms_ease-in_forwards]'
           : 'motion-safe:animate-[popup-in_180ms_ease-out]'}`}
       >

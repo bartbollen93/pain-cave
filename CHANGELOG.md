@@ -15,6 +15,7 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 - The buttons at the bottom of the ride summary line up with the stat cards: Download .fit, Strava and Garmin in one row of three, Done across the full width below.
 - Opening an activity shows it in a popup over the list, the same popup as a workout's details, instead of on a page of its own. It has the stats, the records and the intervals, the .fit download, the Strava and Garmin links, and closes with Close, the cross, Escape or a click beside it.
+- Settings opens in a popup over the start screen instead of on a page of its own, with the section list beside the sections on a wide screen. Closing it, also with Escape, saves a plan address that was still being typed. After a change such as an imported backup or deleted rides, the start screen reads its data again when the popup closes.
 - The ride screen fits phones and tablets. On a phone the cards stack in one column, on a tablet the power panel runs across the top with the interval card and the stats side by side below it. Desktop is unchanged.
 - On a phone, Settings, Profile and the welcome screen put each field under its label and explanation instead of squeezing the explanation into a narrow column.
 - On a touch screen the ride screen no longer shows the keyboard shortcuts.

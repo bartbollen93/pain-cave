@@ -3,19 +3,40 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../storage/settings'
 import { resetDb } from '../../storage/db'
-import { SettingsScreen } from './SettingsScreen'
+import { SettingsDialog } from './SettingsDialog'
 
 beforeEach(async () => { await resetDb() })
 afterEach(() => vi.restoreAllMocks())
 
+const onClose = vi.fn()
 async function open(patch: Partial<typeof DEFAULT_SETTINGS> = {}) {
   await saveSettings({ ...DEFAULT_SETTINGS, ...patch })
-  render(<SettingsScreen onBack={() => {}} onProfile={onProfile} />)
+  render(<SettingsDialog onClose={onClose} onProfile={onProfile} />)
   await screen.findByRole('heading', { name: 'Heart rate zones' })
 }
 const onProfile = vi.fn()
 
-describe('SettingsScreen', () => {
+describe('SettingsDialog popup', () => {
+  it('closes on Escape', async () => {
+    await open()
+    onClose.mockClear()
+    await userEvent.setup().keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels a key being rebound on Escape and stays open', async () => {
+    await open()
+    onClose.mockClear()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Rebind Pause or resume' }))
+    expect(screen.getByRole('button', { name: 'Rebind Pause or resume' })).toHaveTextContent('Press a key')
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Rebind Pause or resume' })).toHaveTextContent('Space')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('SettingsDialog', () => {
   it('points to the profile for the rider numbers', async () => {
     await open()
     expect(screen.queryByRole('heading', { name: 'Rider' })).not.toBeInTheDocument()
@@ -141,7 +162,7 @@ describe('SettingsScreen', () => {
   })
 })
 
-describe('SettingsScreen theme', () => {
+describe('SettingsDialog theme', () => {
   it('applies the chosen theme at once and saves it', async () => {
     await open()
     expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument()
