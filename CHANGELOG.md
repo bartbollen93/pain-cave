@@ -7,10 +7,15 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 ### Added
 
 - The ride summary has a Strava and a Garmin button, in each brand's colours and logo. They open the Strava upload page and the Garmin Connect import page in a new tab, where you pick the .fit you downloaded.
+- On a touch screen, a tap anywhere on the ride screen pauses the ride, like Space on a keyboard. Scrolling does not pause, and Resume in the popup carries on.
+- On a touch screen the gear card has a minus and a plus button that shift to a lighter or heavier virtual gear, like the down and up arrow keys.
 
 ### Changed
 
 - The buttons at the bottom of the ride summary line up with the stat cards: Download .fit, Strava and Garmin in one row of three, Done across the full width below.
+- The ride screen fits phones and tablets. On a phone the cards stack in one column, on a tablet the power panel runs across the top with the interval card and the stats side by side below it. Desktop is unchanged.
+- On a phone, Settings, Profile and the welcome screen put each field under its label and explanation instead of squeezing the explanation into a narrow column.
+- On a touch screen the ride screen no longer shows the keyboard shortcuts.
 
 ## 1.3.0 (2026-12-02)
 

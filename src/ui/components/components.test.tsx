@@ -123,7 +123,7 @@ describe('PowerPanel', () => {
     const { container } = render(<PowerPanel snapshot={base} settings={DEFAULT_SETTINGS} />)
     const value = container.querySelector('[data-part="power-row"] [data-part="target-value"]')
     expect(value).toHaveTextContent('192')
-    expect(value).toHaveClass('text-[96px]')
+    expect(value).toHaveClass('sm:text-[96px]')
   })
 
   it('warns when the load release failed', () => {
@@ -215,6 +215,15 @@ describe('cards', () => {
     expect(screen.getByText('12')).toBeInTheDocument()
     expect(screen.getByText('of 24')).toBeInTheDocument()
     expect(screen.getByText(`Virtual ${GEARS[11].label}`)).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+  it('GearCard disables a shift button at the end of the range', () => {
+    const { rerender } = render(<GearCard gear={GEARS[0]} total={24} onLighter={() => {}} onHeavier={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Lighter gear' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Heavier gear' })).toBeEnabled()
+    rerender(<GearCard gear={GEARS[23]} total={24} onLighter={() => {}} onHeavier={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Lighter gear' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Heavier gear' })).toBeDisabled()
   })
 })
 

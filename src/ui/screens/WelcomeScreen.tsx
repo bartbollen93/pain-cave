@@ -61,8 +61,8 @@ export function WelcomeScreen({ settings, onDone }: Props) {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-bg px-6 py-10 text-fg">
-      <form onSubmit={ride} noValidate className="theme-card flex w-full max-w-xl flex-col gap-6 rounded-2xl bg-panel p-8">
+    <main className="flex min-h-screen items-center justify-center bg-bg px-4 py-6 text-fg sm:px-6 sm:py-10">
+      <form onSubmit={ride} noValidate className="theme-card flex w-full max-w-xl flex-col gap-6 rounded-2xl bg-panel p-6 sm:p-8">
         <div className="flex flex-col gap-1">
           <h1 data-part="app-title" className="font-numeric text-[28px] font-bold">Welcome to the pain cave</h1>
           <p className="text-muted">Tell the app who is riding. Workout targets, zones and virtual speed are worked out from these, and you can change them later on your profile.</p>
