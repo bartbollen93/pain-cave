@@ -19,6 +19,7 @@ import { fetchPlannedRide, localDay, type PlannedRide } from '../../workout/plan
 import { formatDay, formatDuration } from '../../metrics/rideStats'
 import { DeviceIcon, type DeviceIconKind } from '../components/DeviceIcon'
 import { MiniProfile } from '../components/MiniProfile'
+import { WorkoutDialog } from '../components/WorkoutDialog'
 
 // Built-ins first, then the stored workouts by name.
 function withBuiltins(stored: Workout[]): Workout[] {
@@ -188,7 +189,16 @@ export function StartScreen({
   const [connecting, setConnecting] = useState<{ trainer: boolean; hr: boolean }>({ trainer: false, hr: false })
   const [deviceError, setDeviceError] = useState<{ trainer: string | null; hr: string | null }>({ trainer: null, hr: null })
   const [importErrors, setImportErrors] = useState<string[]>([])
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  // The workout shown in the detail popup, and the card buttons that get focus back when it closes.
+  const [detail, setDetail] = useState<Workout | null>(null)
+  const openers = useRef(new Map<string, HTMLButtonElement>())
+  const refocus = useRef<string | null>(null)
+  // Focus goes back to the card once the popup is gone; while it is mounted, its focus guard would take it back.
+  useEffect(() => {
+    if (detail || !refocus.current) return
+    openers.current.get(refocus.current)?.focus()
+    refocus.current = null
+  }, [detail])
   const [rideError, setRideError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -423,9 +433,11 @@ export function StartScreen({
     await reloadWorkouts()
   }
 
+  // Deletes from the details popup. The card is gone afterwards, so focus does not go back to it.
   async function onDelete(id: string) {
-    setConfirmDelete(null)
     await deleteWorkout(id)
+    refocus.current = null
+    setDetail(null)
     await reloadWorkouts()
   }
 
@@ -434,6 +446,9 @@ export function StartScreen({
 
   const ftp = (settings ?? DEFAULT_SETTINGS).ftp
   const next = plan.ride?.workout ?? null
+  // With a training plan the next ride leads the page in a large card beside the week. Without one there is nothing to
+  // lead with: the week becomes a strip and the free ride a card among the workouts.
+  const withPlan = !!settings?.planUrl
 
   return (
     <main className="flex min-h-screen flex-col gap-8 bg-bg px-6 py-10 text-fg lg:px-14">
@@ -529,6 +544,7 @@ export function StartScreen({
 
       {rideError ? <p role="alert" className="text-out">{rideError}</p> : null}
 
+      {withPlan ? (
       <div className="flex flex-wrap gap-6">
         {/* The next ride: the session from the plan, or a free ride without one. The free ride is always one click away here. */}
         <section aria-label="Next ride"
@@ -575,10 +591,14 @@ export function StartScreen({
 
         <WeekPanel week={week} />
       </div>
+      ) : (
+        <WeekPanel week={week} wide />
+      )}
 
       <section className="flex flex-col gap-3">
         <div className={`${TITLE_ROW} flex-wrap max-sm:h-auto max-sm:min-h-10`}>
           <h2 className={LABEL}>Workouts</h2>
+          {!withPlan && !trainerReady ? <span className="ml-auto text-sm text-muted">Connect the trainer to ride.</span> : null}
           <label className={`${SECONDARY} cursor-pointer focus-within:outline-2 focus-within:outline-accent`}>
             Import .zwo
             <input type="file" accept=".zwo" multiple className="sr-only" onChange={e => void onImport(e)} />
@@ -594,47 +614,88 @@ export function StartScreen({
             </ul>
           </div>
         ) : null}
-        <ul className="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-4">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
+          {withPlan ? null : (
+            <li className="theme-card flex flex-col gap-4 rounded-2xl border border-transparent bg-panel p-5">
+              {/* A free ride has no targets: one low flat bar, as a free block shows in a workout profile. */}
+              <div aria-hidden="true" className="flex h-14 w-full items-end">
+                <div className="h-[40%] w-full bg-muted" />
+              </div>
+              <div className="flex grow flex-col gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <h3 className="text-[17px] font-semibold">Free ride</h3>
+                  <span className="text-sm text-muted">ERG off, virtual gears</span>
+                </div>
+                <div className="mt-auto flex items-center justify-end gap-2">
+                  <button type="button" className={RIDE} aria-label="Ride Free ride" disabled={rideDisabled} onClick={() => void ride(null)}>
+                    Ride
+                  </button>
+                </div>
+              </div>
+            </li>
+          )}
           {workouts.map(w => (
-            <li key={w.id} className="theme-card flex flex-col gap-4 rounded-2xl bg-panel p-5">
+            <li
+              key={w.id}
+              // A click anywhere on the card opens the details, except on its own buttons.
+              onClick={e => {
+                if (!(e.target as HTMLElement).closest('button')) setDetail(w)
+              }}
+              className="theme-card group flex cursor-pointer flex-col gap-4 rounded-2xl border border-transparent bg-panel p-5 transition duration-150 ease-out hover:border-accent hover:bg-[color-mix(in_oklab,var(--panel)_92%,var(--fg))] motion-reduce:transition-none"
+            >
               <MiniProfile workout={w} ftp={ftp} size="h-14 w-full" />
               {/* Name on its own line and the buttons on one line at the bottom, so every card keeps the same shape. */}
               <div className="flex grow flex-col gap-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-[17px] font-semibold">{w.name}</span>
+                  <span className="text-[17px] font-semibold transition-colors duration-150 group-hover:text-accent motion-reduce:transition-none">{w.name}</span>
                   <span className="text-sm text-muted">{Math.round(w.totalSec / 60)} min</span>
                 </div>
                 <div className="mt-auto flex items-center justify-end gap-2">
-                  {isBuiltin(w.id) || confirmDelete === w.id ? null : (
-                    <button type="button" className={GHOST} aria-label={`Delete ${w.name}`} onClick={() => setConfirmDelete(w.id)}>
-                      Delete
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    ref={el => {
+                      if (el) openers.current.set(w.id, el)
+                      else openers.current.delete(w.id)
+                    }}
+                    className={`${GHOST} mr-auto`}
+                    aria-label={`Show ${w.name}`}
+                    onClick={() => setDetail(w)}
+                  >
+                    Details
+                  </button>
                   <button type="button" className={RIDE} aria-label={`Ride ${w.name}`} disabled={rideDisabled} onClick={() => void ride(w)}>
                     Ride
                   </button>
                 </div>
               </div>
-              {confirmDelete === w.id ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm text-muted">Delete this workout?</span>
-                  <button type="button" className={DANGER} onClick={() => void onDelete(w.id)}>
-                    Yes, delete
-                  </button>
-                  <button type="button" className={SECONDARY} onClick={() => setConfirmDelete(null)}>
-                    Cancel
-                  </button>
-                </div>
-              ) : null}
             </li>
           ))}
         </ul>
       </section>
 
+      {detail ? (
+        <WorkoutDialog
+          workout={detail}
+          ftp={ftp}
+          rideDisabled={rideDisabled}
+          rideHint={trainerReady ? null : 'Connect the trainer to ride.'}
+          onRide={() => {
+            setDetail(null)
+            void ride(detail)
+          }}
+          onDelete={isBuiltin(detail.id) ? undefined : () => onDelete(detail.id)}
+          onClose={() => {
+            refocus.current = detail.id
+            setDetail(null)
+          }}
+        />
+      ) : null}
+
       <ActivityOverview ftp={ftp} onOpen={onOpenRide} onShowAll={onShowAllRides} />
 
-      <footer className="mt-auto text-[13px] text-muted">
-        Works in Chrome or Edge. Rides are saved in this browser and can be exported as .fit for Strava.
+      <footer className="mt-auto flex flex-wrap justify-between gap-x-6 gap-y-1 text-[13px] text-muted">
+        <span>Works in Chrome or Edge. Rides are saved in this browser and can be exported as .fit for Strava.</span>
+        <span>Version {__APP_VERSION__}</span>
       </footer>
     </main>
   )
@@ -653,7 +714,8 @@ function WeekStat({ label, value, unit }: { label: string; value: string; unit?:
 }
 
 // This week's totals and the last finished ride, beside the next ride.
-function WeekPanel({ week }: { week: { totals: WeekTotals; last: Ride | null } | null }) {
+// `wide`: one strip over the full width (no plan), with the stats and the last ride side by side.
+function WeekPanel({ week, wide = false }: { week: { totals: WeekTotals; last: Ride | null } | null; wide?: boolean }) {
   const t = week?.totals
   const last = week?.last ?? null
   const lastStats = last
@@ -665,18 +727,22 @@ function WeekPanel({ week }: { week: { totals: WeekTotals; last: Ride | null } |
       ].filter(Boolean).join(', ')
     : ''
   return (
-    <section aria-label="This week" className="theme-card flex flex-[1_1_22rem] flex-col gap-5 rounded-3xl bg-panel p-7">
+    <section aria-label="This week" className={wide
+      ? 'theme-card flex flex-wrap items-center gap-x-12 gap-y-4 rounded-3xl bg-panel px-7 py-5'
+      : 'theme-card flex flex-[1_1_22rem] flex-col gap-5 rounded-3xl bg-panel p-7'}>
       <h2 className={LABEL}>This week</h2>
       {t && t.rides === 0 ? <p className="text-muted">No rides yet this week</p> : null}
       {t && t.rides > 0 ? (
-        <div className="grid grid-cols-3 gap-3">
+        <div className={wide ? 'flex gap-10' : 'grid grid-cols-3 gap-3'}>
           <WeekStat label="Rides" value={String(t.rides)} />
           <WeekStat label="Time" value={weekTime(t.sec)} />
           <WeekStat label="Distance" value={(t.distanceM / 1000).toFixed(1)} unit="km" />
         </div>
       ) : null}
       {last ? (
-        <div role="group" aria-label="Last ride" className="flex flex-col gap-1 border-t border-border pt-4">
+        <div role="group" aria-label="Last ride" className={wide
+          ? 'flex flex-col gap-1 border-border sm:border-l sm:pl-12'
+          : 'flex flex-col gap-1 border-t border-border pt-4'}>
           <span className="text-[13px] text-muted">Last ride</span>
           <span className="font-semibold">{last.name}, {formatDay(last.startedAt)}</span>
           <span className="text-sm text-muted">{lastStats}</span>
