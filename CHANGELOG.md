@@ -4,6 +4,8 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 1.5.0 (2026-12-02)
+
 ### Added
 
 - Chrome and Edge can install the app. It then opens in its own window, with its own icon in the Dock and in Cmd-Tab, and keeps the rides you already have.
