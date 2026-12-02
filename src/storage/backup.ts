@@ -1,5 +1,12 @@
 import { getDb } from './db'
 
+const pad = (n: number) => String(n).padStart(2, '0')
+
+// trainer-backup-2026-12-02.json: one file per day, so a second backup on the same day replaces the first.
+export function backupFileName(d = new Date()): string {
+  return `trainer-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`
+}
+
 export async function exportBackup(): Promise<string> {
   const db = await getDb()
   const [settings, workouts, rides, samples] = await Promise.all([

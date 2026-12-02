@@ -20,6 +20,15 @@ function stats(samples: RideSample[]) {
   }
 }
 
+const pad = (n: number) => String(n).padStart(2, '0')
+
+// 2026-11-26-Sweet Spot 2x20.fit. Characters a file system refuses, such as a slash in a workout name, become a dash.
+export function fitFileName(ride: Ride): string {
+  const d = new Date(ride.startedAt)
+  const name = ride.name.replace(/[/\\:*?"<>|]/g, '-')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${name}.fit`
+}
+
 export function rideToFit(ride: Ride, samples: RideSample[]): Uint8Array {
   const at = (t: number) => new Date(ride.startedAt + t * 1000)
   const endT = samples.length ? samples[samples.length - 1].t + 1 : ride.durationSec

@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Lets Chrome and Edge install the app in its own window, with a Dock icon on macOS. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="theme-color" content="#0e1113" />
     <title>Pain Cave</title>
     <script>
       // Set the saved theme before the first paint. IndexedDB settings stay the source of truth and correct this once the app loads.
