@@ -6,13 +6,33 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../
 import { FtpResultDialog } from '../components/FtpResultDialog'
 import { ExportButtons, RideStats } from '../components/RideReport'
 import { useRideReport } from '../components/useRideReport'
+import { useFolderSave } from '../components/useFolderSave'
+import type { FolderSave } from '../../storage/folder'
 import type { Ride, RideSample } from '../../storage/rides'
 
 // loadReleaseFailed: the trainer did not confirm the last load release, so it may still hold a load.
-type Props = { ride: Ride; samples?: RideSample[]; loadReleaseFailed?: boolean; showFtpResult?: boolean; onDone: () => void }
+// saveToFolder: write the .fit and a backup to the folder chosen in Settings, right after the ride.
+type Props = {
+  ride: Ride; samples?: RideSample[]; loadReleaseFailed?: boolean; showFtpResult?: boolean; saveToFolder?: boolean; onDone: () => void
+}
+
+// One line under the buttons on what happened to the chosen folder, with a button when Chrome wants permission or a write failed.
+function FolderStatus({ result, saving, onRetry }: { result: FolderSave | null; saving: boolean; onRetry: () => void }) {
+  if (!result || result.status === 'none') return null
+  const retry = (label: string) => (
+    <button type="button" onClick={onRetry} disabled={saving} className={`${BUTTON_SECONDARY} rounded-lg px-4 py-1.5 text-sm font-semibold`}>{label}</button>
+  )
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-muted">
+      {result.status === 'saved' ? <p>Saved the .fit and a backup to {result.folder}.</p> : null}
+      {result.status === 'needs-access' ? <><p>Chrome needs your permission to save to {result.folder}.</p>{retry(`Save to ${result.folder}`)}</> : null}
+      {result.status === 'failed' ? <><p>Could not save to {result.folder}: {result.error}.</p>{retry('Try again')}</> : null}
+    </div>
+  )
+}
 
 // The screen right after a ride. An activity opened later shows the same report in ActivityDialog.
-export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false, showFtpResult = false, onDone }: Props) {
+export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false, showFtpResult = false, saveToFolder = false, onDone }: Props) {
   const ftpResult = useMemo(() => (ride.ftpTestPower ? ftpFromTest(ride.ftpTestPower) : null), [ride.ftpTestPower])
   const [settings, setSettings] = useState<Settings | null>(null)
   const [popupOpen, setPopupOpen] = useState(showFtpResult)
@@ -28,6 +48,7 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
     return () => { live = false }
   }, [ftpResult])
   const { samples, stats, download } = useRideReport(ride, given)
+  const folder = useFolderSave(ride, samples, saveToFolder)
 
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 bg-bg p-6 text-fg">
@@ -46,6 +67,7 @@ export function SummaryScreen({ ride, samples: given, loadReleaseFailed = false,
         <ExportButtons onDownload={download} disabled={!samples} />
         <button type="button" onClick={onDone} className={`${BUTTON_SECONDARY} rounded-2xl px-6 py-3 sm:col-span-3`}>Done</button>
       </div>
+      <FolderStatus result={folder.result} saving={folder.saving} onRetry={() => void folder.retry()} />
       {ftpResult && popupOpen && settings ? (
         <FtpResultDialog
           result={ftpResult}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  button, danger, dangerSolid, FOCUS, NumberField, ReadOnly, Row, ROW_INLINE, RowText, Section, Select, Toggle, UrlField,
+  button, danger, dangerSolid, FOCUS, NumberField, ReadOnly, Row, ROW, ROW_INLINE, RowText, Section, Select, Toggle, UrlField,
 } from './settingsFields'
 import { BUTTON_SECONDARY } from './buttons'
 import { Popup, PopupClose } from './Popup'
@@ -9,8 +9,10 @@ import { BIKE_PRESETS, type BikeType, type Position } from '../../physics/bikes'
 import { hrZoneUppers, type HrZoneBasis } from '../../metrics/zones'
 import { bindingLabel, findConflict } from '../../keys/shortcuts'
 import { applyTheme, THEME_LABELS, THEMES, type ThemeName } from '../../theme/themes'
-import { exportBackup, importBackup } from '../../storage/backup'
+import { backupFileName, exportBackup, importBackup } from '../../storage/backup'
 import { deleteAllRides } from '../../storage/rides'
+import { chooseFolder, folderSupported, forgetFolder, getFolder } from '../../storage/folder'
+import { isStoragePersisted } from '../../storage/persist'
 import { cdaForBike, DEFAULT_SETTINGS, loadSettings, type Action } from '../../storage/settings'
 
 // onChanged: called once something is saved, so the screen behind can read its data again when the popup closes.
@@ -49,12 +51,6 @@ function download(name: string, text: string) {
   URL.revokeObjectURL(url)
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
-function backupName(): string {
-  const d = new Date()
-  return `trainer-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`
-}
-
 function zoneRanges(u: [number, number, number, number]): string[] {
   return [`under ${u[0] + 1}`, `${u[0] + 1} to ${u[1]}`, `${u[1] + 1} to ${u[2]}`, `${u[2] + 1} to ${u[3]}`, `${u[3] + 1} and up`]
 }
@@ -83,7 +79,15 @@ export function SettingsDialog({ onClose, onProfile, onChanged = () => {} }: Pro
   const [zoneError, setZoneError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [dataMessage, setDataMessage] = useState<string | null>(null)
-
+  // The name of the chosen save folder, null when there is none, undefined while it is read.
+  const [folder, setFolder] = useState<string | null | undefined>(undefined)
+  const [persisted, setPersisted] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    getFolder().then((h) => { if (live) setFolder(h?.name ?? null) }, () => { if (live) setFolder(null) })
+    void isStoragePersisted().then((p) => { if (live) setPersisted(p) })
+    return () => { live = false }
+  }, [])
 
   useEffect(() => {
     if (!capturing || !s) return
@@ -156,6 +160,24 @@ export function SettingsDialog({ onClose, onProfile, onChanged = () => {} }: Pro
     } catch (e) {
       setDataMessage(`Import failed: ${e instanceof Error ? e.message : 'unknown error'}`)
     }
+  }
+
+  async function onChooseFolder() {
+    try {
+      const handle = await chooseFolder()
+      if (handle) {
+        setFolder(handle.name)
+        setDataMessage(`Rides now save to ${handle.name}`)
+      }
+    } catch (e) {
+      setDataMessage(`Could not use that folder: ${e instanceof Error ? e.message : 'unknown error'}`)
+    }
+  }
+
+  async function onForgetFolder() {
+    await forgetFolder()
+    setFolder(null)
+    setDataMessage('Rides no longer save to a folder')
   }
 
   async function onDeleteRides() {
@@ -300,8 +322,25 @@ export function SettingsDialog({ onClose, onProfile, onChanged = () => {} }: Pro
           </Section>
 
           <Section raised id="data" title="Data" description="Rides and settings live in this browser only. A backup moves them to another browser or computer.">
+            <div className={ROW}>
+              <RowText label="Save folder" hint={!folderSupported()
+                ? 'Needs Chrome or Edge'
+                : folder
+                  ? `After each ride the .fit and a backup are saved to ${folder}`
+                  : 'Pick a folder, for example in Documents or iCloud Drive, and each ride saves its .fit and a backup there'} />
+              {folderSupported() && folder !== undefined ? (
+                <div className="flex gap-2">
+                  <button type="button" className={`${button} flex-1`} onClick={() => void onChooseFolder()}>{folder ? 'Change' : 'Choose folder'}</button>
+                  {folder ? <button type="button" className={button} aria-label="Forget save folder" onClick={() => void onForgetFolder()}>Forget</button> : null}
+                </div>
+              ) : <span />}
+            </div>
+            {persisted === null ? null : (
+              <ReadOnly label="Storage" hint={persisted ? 'The browser keeps your rides, even when the disk runs full' : 'The browser may clear your rides when the disk runs full'}
+                value={persisted ? 'Protected' : 'Not protected'} />
+            )}
             <div className="flex flex-wrap gap-3">
-              <button type="button" className={button} onClick={async () => download(backupName(), await exportBackup())}>Export backup</button>
+              <button type="button" className={button} onClick={async () => download(backupFileName(), await exportBackup())}>Export backup</button>
               <label className={`${button} cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}>
                 Import backup
                 <input type="file" accept="application/json,.json" className="sr-only" aria-label="Import backup"

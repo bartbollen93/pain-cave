@@ -5,6 +5,7 @@ import { resetDb } from '../../storage/db'
 import { loadSettings } from '../../storage/settings'
 import * as settingsModule from '../../storage/settings'
 import { createRide, type Ride, type RideSample } from '../../storage/rides'
+import * as folderModule from '../../storage/folder'
 import { SummaryScreen } from './SummaryScreen'
 
 const ride: Ride = { id: 'r1', workoutId: 'w1', name: 'Sweet Spot 2x20', startedAt: new Date(2026, 10, 26, 8, 0, 0).getTime(), status: 'done', session: null, laps: [], durationSec: 3725 }
@@ -195,5 +196,37 @@ describe('SummaryScreen personal records', () => {
     render(<SummaryScreen ride={mine} samples={samples} onDone={() => {}} />)
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.queryByRole('region', { name: 'Personal records' })).not.toBeInTheDocument()
+  })
+})
+
+describe('SummaryScreen save folder', () => {
+  it('saves the ride to the chosen folder once and says so', async () => {
+    const save = vi.spyOn(folderModule, 'saveRideToFolder').mockResolvedValue({ status: 'saved', folder: 'pain-cave', files: [] })
+    render(<SummaryScreen ride={ride} samples={samples} saveToFolder onDone={() => {}} />)
+    expect(await screen.findByText('Saved the .fit and a backup to pain-cave.')).toBeInTheDocument()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenCalledWith(ride, samples)
+  })
+
+  it('offers a button that asks for permission when Chrome wants it', async () => {
+    const save = vi.spyOn(folderModule, 'saveRideToFolder')
+      .mockResolvedValueOnce({ status: 'needs-access', folder: 'pain-cave' })
+      .mockResolvedValueOnce({ status: 'saved', folder: 'pain-cave', files: [] })
+    render(<SummaryScreen ride={ride} samples={samples} saveToFolder onDone={() => {}} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Save to pain-cave' }))
+    expect(await screen.findByText('Saved the .fit and a backup to pain-cave.')).toBeInTheDocument()
+    expect(save).toHaveBeenLastCalledWith(ride, samples, true)
+  })
+
+  it('shows nothing without a folder, and does not save an activity opened later', async () => {
+    const save = vi.spyOn(folderModule, 'saveRideToFolder').mockResolvedValue({ status: 'none' })
+    const { unmount } = render(<SummaryScreen ride={ride} samples={samples} saveToFolder onDone={() => {}} />)
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(screen.queryByRole('status')).toBeNull()
+    unmount()
+    save.mockClear()
+    render(<SummaryScreen ride={ride} samples={samples} onDone={() => {}} />)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(save).not.toHaveBeenCalled()
   })
 })
