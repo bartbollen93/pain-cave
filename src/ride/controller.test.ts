@@ -19,7 +19,11 @@ const at = (ms: number) => {
   clock = T0 + ms
 }
 
-const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200 }
+// The ERG assists are off here so the other tests see the plain target; their own tests switch them on.
+const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200, softStart: false, ergBailout: false, autoPause: false }
+const assisted: Settings = { ...settings, softStart: true }
+const bailing: Settings = { ...settings, softStart: true, ergBailout: true }
+const pausing: Settings = { ...settings, softStart: true, autoPause: true }
 
 // 100 W for 60 s, 160 W for 60 s, then a free block.
 const workout: Workout = {
@@ -96,6 +100,301 @@ beforeEach(async () => {
 afterEach(async () => {
   await Promise.all(controllers.splice(0).map(c => c.dispose()))
   vi.unstubAllGlobals()
+})
+
+describe('Soft start', () => {
+  // Ticks every 250 ms from `fromMs` to `toMs` and returns the targets sent in that time.
+  async function ride(c: RideController, f: ReturnType<typeof fakeTrainer>, fromMs: number, toMs: number) {
+    const before = f.calls.length
+    for (let ms = fromMs; ms <= toMs; ms += 250) {
+      at(ms)
+      await c.tick()
+    }
+    return f.calls.slice(before)
+  }
+
+  it('eases from half the target to the full target in ten one-second steps', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: assisted })
+    await c.start()
+    const sent = await ride(c, f, 0, 12_000)
+    expect(sent).toEqual([50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100].map(w => `power ${w}`))
+  })
+
+  it('eases in again after a pause', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: assisted })
+    await c.start()
+    await ride(c, f, 0, 12_000)
+    await c.togglePause()
+    at(20_000)
+    await c.togglePause()
+    const sent = await ride(c, f, 20_000, 21_000)
+    expect(sent).toEqual(['power 50', 'power 55'])
+  })
+
+  it('eases a block change in the middle of the ramp instead of jumping to the new target', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: assisted })
+    await c.start()
+    await ride(c, f, 0, 4_000)
+    c.nextBlock()
+    const sent = await ride(c, f, 5_000, 5_000)
+    expect(sent).toEqual(['power 120'])
+  })
+
+  it('eases a target adjustment in the middle of the ramp too', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: assisted })
+    await c.start()
+    await ride(c, f, 0, 4_000)
+    for (let i = 0; i < 4; i++) c.up()
+    const sent = await ride(c, f, 5_000, 5_000)
+    expect(sent).toEqual(['power 90'])
+  })
+
+  it('goes straight to the target when the soft start is off', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    expect(await ride(c, f, 0, 1_000)).toEqual(['power 100'])
+  })
+
+  it('reports the soft start and does not judge the power during it', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: assisted })
+    await c.start()
+    f.emit(60)
+    await ride(c, f, 0, 3_000)
+    expect(c.getSnapshot()).toMatchObject({ ergAssist: 'soft-start', targetW: 100, margin: null })
+    await ride(c, f, 3_250, 10_750)
+    f.emit(100)
+    await ride(c, f, 11_000, 11_000)
+    expect(c.getSnapshot().ergAssist).toBeNull()
+    expect(c.getSnapshot().margin).not.toBeNull()
+  })
+
+  it('records the block target, not the eased power', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: assisted })
+    await c.start()
+    await ride(c, f, 0, 3_000)
+    await c.dispose()
+    expect((await getSamples(c.rideId)).map(x => x.targetW)).toEqual([100, 100, 100])
+  })
+
+  it('leaves the gears alone with ERG off', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: assisted })
+    await c.start()
+    c.toggleErg()
+    const sent = await ride(c, f, 0, 2_000)
+    expect(sent.every(x => x === 'send')).toBe(true)
+    expect(c.getSnapshot().ergAssist).toBeNull()
+  })
+})
+
+describe('Ease off at low cadence', () => {
+  // Ticks every 250 ms from `fromMs` to `toMs`, sending `cadence` with each tick when given, and returns the targets sent.
+  async function ride(c: RideController, f: ReturnType<typeof fakeTrainer>, fromMs: number, toMs: number, cadence?: number) {
+    const before = f.calls.length
+    for (let ms = fromMs; ms <= toMs; ms += 250) {
+      at(ms)
+      if (cadence !== undefined) f.emit(100, cadence)
+      await c.tick()
+    }
+    return f.calls.slice(before).filter(x => x.startsWith('power'))
+  }
+
+  it('eases the trainer to half the target after 3 seconds under 50 rpm', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: bailing })
+    await c.start()
+    await ride(c, f, 0, 20_000, 90)
+    expect(await ride(c, f, 20_250, 23_000, 40)).toEqual([])
+    expect(await ride(c, f, 23_250, 23_250, 40)).toEqual(['power 50'])
+    expect(c.getSnapshot()).toMatchObject({ ergAssist: 'bailout', targetW: 100, margin: null })
+  })
+
+  it('eases back in from half the target after 2 seconds at 70 rpm or more', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: bailing })
+    await c.start()
+    await ride(c, f, 0, 20_000, 90)
+    await ride(c, f, 20_250, 25_000, 40)
+    const sent = await ride(c, f, 25_250, 30_000, 90)
+    expect(sent[0]).toBe('power 55')
+    expect(c.getSnapshot().ergAssist).toBe('soft-start')
+  })
+
+  it('counts trainer data that stops coming as no cadence', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: bailing })
+    await c.start()
+    await ride(c, f, 0, 20_000, 90)
+    // No data from 20 s: the cadence goes stale after 3 s, then counts as low for 3 more.
+    await ride(c, f, 20_250, 26_000)
+    expect(c.getSnapshot().ergAssist).toBeNull()
+    await ride(c, f, 26_250, 26_250)
+    expect(c.getSnapshot().ergAssist).toBe('bailout')
+  })
+
+  it('leaves the gears alone with ERG off', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: bailing })
+    await c.start()
+    c.toggleErg()
+    await ride(c, f, 0, 10_000, 30)
+    expect(c.getSnapshot().ergAssist).toBeNull()
+    c.toggleErg()
+    expect(await ride(c, f, 10_250, 10_250, 90)).toEqual(['power 100'])
+  })
+
+  it('never eases off when the setting is off', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: assisted })
+    await c.start()
+    await ride(c, f, 0, 20_000, 90)
+    expect(await ride(c, f, 20_250, 30_000, 30)).toEqual([])
+    expect(c.getSnapshot().ergAssist).toBeNull()
+  })
+})
+
+describe('Auto-pause', () => {
+  // Ticks every 250 ms from `fromMs` to `toMs`, sending `cadence` with each tick when given.
+  async function ride(c: RideController, f: ReturnType<typeof fakeTrainer>, fromMs: number, toMs: number, cadence?: number) {
+    const before = f.calls.length
+    for (let ms = fromMs; ms <= toMs; ms += 250) {
+      at(ms)
+      if (cadence !== undefined) f.emit(cadence === 0 ? 0 : 100, cadence)
+      await c.tick()
+    }
+    return f.calls.slice(before)
+  }
+
+  it('pauses 5 seconds after the rider stops pedalling, dropping the load first', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 14_750, 0)
+    expect(c.getSnapshot().paused).toBe(false)
+    const sent = await ride(c, f, 15_000, 15_000, 0)
+    expect(sent).toContain('drop')
+    expect(c.getSnapshot()).toMatchObject({ paused: true, autoPaused: true })
+  })
+
+  it('resumes after 2 seconds of pedalling and eases the trainer back in', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 15_000, 0)
+    await ride(c, f, 15_250, 29_750, 0)
+    expect(c.getSnapshot().paused).toBe(true)
+    await ride(c, f, 30_000, 31_750, 50)
+    expect(c.getSnapshot().paused).toBe(true)
+    const sent = await ride(c, f, 32_000, 32_250, 50)
+    expect(c.getSnapshot()).toMatchObject({ paused: false, autoPaused: false, ergAssist: 'soft-start' })
+    expect(sent).toContain('power 50')
+  })
+
+  it('does not resume a ride the rider paused', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 5_000, 90)
+    await c.togglePause()
+    await ride(c, f, 5_250, 15_000, 90)
+    expect(c.getSnapshot()).toMatchObject({ paused: true, autoPaused: false })
+  })
+
+  it('never presses the first Start', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start({ paused: true })
+    await ride(c, f, 0, 10_000, 90)
+    expect(c.getSnapshot()).toMatchObject({ paused: true, begun: false })
+  })
+
+  it('does not resume without the trainer, and forgets the auto-pause when it disconnects', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 15_000, 0)
+    f.setState('disconnected')
+    expect(c.getSnapshot().autoPaused).toBe(false)
+    await ride(c, f, 15_250, 25_000, 90)
+    expect(c.getSnapshot().paused).toBe(true)
+  })
+
+  it('does not mark the ride auto-paused when the trainer drops while the load is released', async () => {
+    const f = fakeTrainer()
+    let release!: () => void
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 14_750, 0)
+    f.trainer.dropLoad.mockImplementationOnce(() => new Promise<void>(r => { release = r }))
+    at(15_000)
+    const pausing_ = c.tick()
+    await Promise.resolve()
+    f.setState('disconnected')
+    release()
+    await pausing_
+    expect(c.getSnapshot()).toMatchObject({ paused: true, autoPaused: false })
+  })
+
+  it('shows the auto-pause as soon as the load is released, before the ride is saved', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 14_750, 0)
+    const seen: boolean[] = []
+    c.subscribe(snap => { if (snap.paused) seen.push(snap.autoPaused) })
+    await ride(c, f, 15_000, 15_000, 0)
+    expect(seen[0]).toBe(true)
+  })
+
+  it('never pauses with ERG off', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    c.toggleErg()
+    await ride(c, f, 0, 20_000, 0)
+    expect(c.getSnapshot().paused).toBe(false)
+  })
+
+  it('never pauses a free ride', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing, workout: null })
+    await c.start()
+    await ride(c, f, 0, 20_000, 0)
+    expect(c.getSnapshot().paused).toBe(false)
+  })
+
+  it('never pauses when the setting is off', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: { ...pausing, autoPause: false } })
+    await c.start()
+    await ride(c, f, 0, 20_000, 0)
+    expect(c.getSnapshot().paused).toBe(false)
+  })
+
+  it('eases off first when the rider stops, pauses after, and eases in after the resume', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: { ...pausing, ergBailout: true } })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 13_000, 0)
+    expect(c.getSnapshot()).toMatchObject({ paused: false, ergAssist: 'bailout' })
+    await ride(c, f, 13_250, 15_000, 0)
+    expect(c.getSnapshot().paused).toBe(true)
+    await ride(c, f, 15_250, 22_000, 80)
+    expect(c.getSnapshot()).toMatchObject({ paused: false, ergAssist: 'soft-start' })
+  })
 })
 
 describe('ERG target', () => {

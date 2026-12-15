@@ -21,7 +21,7 @@ import type { SessionView } from '../../engine/session'
 const base: RideSnapshot = {
   session: null, mode: 'erg', paused: false, connection: 'connected',
   wattsAvg: 194, wattsNow: 194, targetW: 192, margin: 'in-range',
-  cadence: 90, cadenceRange: null, cadenceState: null, hr: 148, hrZone: 3, hrConnection: 'connected', speedKmh: 30, distanceKm: 1, position: 'hoods',
+  cadence: 90, cadenceRange: null, cadenceState: null, hr: 148, hrZone: 3, hrConnection: 'connected', ergAssist: null, autoPaused: false, speedKmh: 30, distanceKm: 1, position: 'hoods',
   gear: GEARS[11], rideSec: 100, laps: [], sessionAvgW: 176, intervalAvgW: 191, loadReleaseFailed: false, finished: false, begun: true, blockOffsetW: 0, sessionPercent: 0, adjust: null, lastBlock: null, ftpTest: null,
 }
 
@@ -243,14 +243,6 @@ describe('cards', () => {
     expect(screen.getByText('of 24')).toBeInTheDocument()
     expect(screen.getByText(`Virtual ${GEARS[11].label}`)).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
-  })
-  it('GearCard disables a shift button at the end of the range', () => {
-    const { rerender } = render(<GearCard gear={GEARS[0]} total={24} onLighter={() => {}} onHeavier={() => {}} />)
-    expect(screen.getByRole('button', { name: 'Lighter gear' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Heavier gear' })).toBeEnabled()
-    rerender(<GearCard gear={GEARS[23]} total={24} onLighter={() => {}} onHeavier={() => {}} />)
-    expect(screen.getByRole('button', { name: 'Lighter gear' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Heavier gear' })).toBeDisabled()
   })
 })
 

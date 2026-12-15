@@ -20,7 +20,9 @@ import { RideScreen } from './screens/RideScreen'
 
 // Stable hooks for theme CSS: data attributes, never Tailwind size classes or test ids.
 
-const settings = { ...DEFAULT_SETTINGS, ftp: 236 }
+// The ERG assists are off: the test moves the clock 30 s without the simulated trainer's timer sending a cadence,
+// which would ease ERG off and pause the ride.
+const settings = { ...DEFAULT_SETTINGS, ftp: 236, softStart: false, ergBailout: false, autoPause: false }
 const workout: Workout = {
   id: 'w', name: 'Tempo', description: '', totalSec: 300,
   blocks: [
@@ -36,7 +38,7 @@ const session = {
 const snap: RideSnapshot = {
   session, mode: 'erg', paused: false, connection: 'connected',
   wattsAvg: 130, wattsNow: 130, targetW: 118, margin: 'near',
-  cadence: 90, cadenceRange: null, cadenceState: null, hr: 148, hrZone: 3, hrConnection: 'connected', speedKmh: 30, distanceKm: 1, position: 'hoods',
+  cadence: 90, cadenceRange: null, cadenceState: null, hr: 148, hrZone: 3, hrConnection: 'connected', ergAssist: null, autoPaused: false, speedKmh: 30, distanceKm: 1, position: 'hoods',
   gear: GEARS[11], rideSec: 30, laps: [], sessionAvgW: 120, intervalAvgW: 125, loadReleaseFailed: false, finished: false, begun: true, blockOffsetW: 0, sessionPercent: 0, adjust: null, lastBlock: null, ftpTest: null,
 }
 

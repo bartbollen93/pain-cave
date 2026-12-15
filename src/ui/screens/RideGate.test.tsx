@@ -116,7 +116,8 @@ describe('Ride popup, ready state', () => {
     await startRiding(s)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await act(() => s.c.tick())
-    expect(s.setTargetPower).toHaveBeenCalledWith(100)
+    // The soft start eases in from half the 100 W target.
+    expect(s.setTargetPower).toHaveBeenCalledWith(50)
     clock = 3000
     await act(() => s.c.tick())
     expect(s.c.getSnapshot().rideSec).toBe(3)
@@ -131,7 +132,8 @@ describe('Ride popup, ready state', () => {
     expect(s.c.getSnapshot().paused).toBe(false)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await act(() => s.c.tick())
-    expect(s.setTargetPower).toHaveBeenCalledWith(100)
+    // The soft start eases in from half the 100 W target.
+    expect(s.setTargetPower).toHaveBeenCalledWith(50)
   })
 
   it('starts the ride on Enter with focus on Start', async () => {

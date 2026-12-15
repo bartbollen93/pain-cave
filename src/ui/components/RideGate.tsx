@@ -35,6 +35,8 @@ type Props = {
   onHr?: () => void
   hrBusy?: boolean
   hrError?: string | null
+  // The ride paused itself because the rider stopped pedalling: pedalling resumes it.
+  autoPaused?: boolean
   // Another dialog (the shortcut list) is on top: leave focus alone until it closes.
   suspended: boolean
 }
@@ -245,7 +247,9 @@ export function RideGate(props: Props) {
       ? 'Press Space or Enter'
       : state === 'disconnected'
         ? 'Ride paused'
-        : 'Press Space to resume'
+        : props.autoPaused
+          ? 'Paused, start pedalling to resume'
+          : 'Press Space to resume'
 
   let body: ReactNode
   if (counting) {

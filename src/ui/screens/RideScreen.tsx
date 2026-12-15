@@ -4,6 +4,7 @@ import type { SessionView } from '../../engine/session'
 import { reconnectHeartRate as reconnectHrm } from '../../devices/heartRate'
 import type { ConnectionState, HeartRateDevice } from '../../devices/types'
 import { GEARS } from '../../gears/gears'
+import { POSITIONS } from '../../physics/bikes'
 import { useShortcuts } from '../../keys/useShortcuts'
 import type { RideController, RideSnapshot } from '../../ride/controller'
 import { watchHeartRate } from '../../ride/hrRecovery'
@@ -22,6 +23,7 @@ import { RideGate, type GateState } from '../components/RideGate'
 import { ShortcutBar } from '../components/ShortcutBar'
 import { ShortcutHelp } from '../components/ShortcutHelp'
 import { StatCard } from '../components/StatCard'
+import { TouchControls } from '../components/TouchControls'
 import { WorkoutProfile } from '../components/WorkoutProfile'
 import { hrZoneFill, hrZoneUppers } from '../../metrics/zones'
 import { useIdleCursor } from '../components/useIdleCursor'
@@ -99,6 +101,13 @@ function RideTime({ name, label, value, end }: { name: 'elapsed' | 'left'; label
   )
 }
 
+function ergLabel(snap: RideSnapshot): string {
+  if (snap.mode !== 'erg' || snap.targetW === null) return 'ERG off'
+  if (snap.ergAssist === 'soft-start') return `ERG easing in to ${snap.targetW} W`
+  if (snap.ergAssist === 'bailout') return 'ERG eased off'
+  return `ERG ${snap.targetW} W`
+}
+
 function ConnectionDot({ state }: { state: ConnectionState }) {
   const tone = state === 'disconnected' ? 'bg-out' : state === 'connected' ? 'bg-in-range' : 'bg-near'
   return <span aria-hidden="true" data-part="chip-dot" className={`size-2 rounded-full ${tone}`} />
@@ -119,7 +128,7 @@ function Dot({ on }: { on: boolean }) {
   return <span aria-hidden="true" data-part="chip-dot" className={`size-2 rounded-full ${on ? 'bg-accent' : 'border-2 border-muted'}`} />
 }
 
-function Banner({ tone, role, children }: { tone: 'warn' | 'info'; role?: 'alert'; children: ReactNode }) {
+function Banner({ tone, role, children }: { tone: 'warn' | 'info'; role?: 'alert' | 'status'; children: ReactNode }) {
   return (
     <div
       role={role}
@@ -148,7 +157,8 @@ function useTapToPause(active: boolean, pause: () => void) {
     }
     const onClick = (e: MouseEvent) => {
       if (!touch) return
-      if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea, [role="dialog"]')) return
+      // The touch controls strip counts as a control, gaps included, so a near miss on a key never pauses.
+      if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea, [role="dialog"], [data-part="touch-controls"]')) return
       pauseRef.current()
     }
     document.addEventListener('pointerdown', onPointerDown)
@@ -274,6 +284,11 @@ export function RideScreen({
       className={`flex min-h-screen flex-col gap-4 bg-bg px-4 pt-5 pb-5 text-fg sm:gap-6 sm:px-6 sm:pt-8 sm:pb-6 lg:px-10${cursorHidden ? HIDE_CURSOR : ''}`}
     >
       {gateOpen ? null : releaseBanner}
+      {!gateOpen && snap.ergAssist === 'bailout' ? (
+        <Banner tone="info" role="status">
+          <span className="grow font-semibold">Cadence low, ERG eased off. Spin up to resume.</span>
+        </Banner>
+      ) : null}
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
         <div className="flex flex-col gap-1">
@@ -285,7 +300,7 @@ export function RideScreen({
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Pill strong={erg}>
             <Dot on={erg} />
-            {erg ? `ERG ${snap.targetW} W` : 'ERG off'}
+            {ergLabel(snap)}
           </Pill>
           <Pill>
             <ConnectionDot state={snap.connection} />
@@ -322,8 +337,7 @@ export function RideScreen({
           {gears || !view ? (
             <div className="flex grow flex-col [&>div]:grow">
               <GearCard gear={snap.gear} total={GEARS.length} session={view} adjust={snap.adjust}
-                testAvgW={snap.ftpTest ? snap.ftpTest.avgW : undefined}
-                onLighter={() => controller.down()} onHeavier={() => controller.up()} />
+                testAvgW={snap.ftpTest ? snap.ftpTest.avgW : undefined} />
             </div>
           ) : (
             <div className="theme-card flex grow flex-col justify-between gap-3 rounded-[20px] bg-panel px-5 py-5 sm:px-7 sm:py-6 lg:gap-0">
@@ -357,6 +371,15 @@ export function RideScreen({
 
       <ShortcutBar bindings={settings.shortcuts} mode={snap.mode} gears={gears} hasWorkout={workout !== null}
         targetStepW={settings.targetStepW} sessionStepPct={settings.sessionStepPct} />
+      <TouchControls mode={snap.mode} gears={gears} hasWorkout={workout !== null}
+        gearIndex={snap.gear.index} gearTotal={GEARS.length}
+        position={snap.position} positions={POSITIONS.filter(p => settings.cda[p] !== null)}
+        targetStepW={settings.targetStepW} sessionStepPct={settings.sessionStepPct}
+        onUp={() => controller.up()} onDown={() => controller.down()}
+        onBigUp={() => controller.bigUp()} onBigDown={() => controller.bigDown()}
+        onPrevBlock={() => controller.prevBlock()} onNextBlock={() => controller.nextBlock()}
+        onToggleErg={() => controller.toggleErg()} onLap={() => controller.lap()}
+        onCyclePosition={() => controller.cyclePosition()} onFullscreen={fullscreen} />
       {gateOpen ? (
         <RideGate
           state={gateState}
@@ -372,6 +395,7 @@ export function RideScreen({
           onCancel={onCancel}
           notBegun={!snap.begun && !controller.restored}
           onReconnect={reconnect}
+          autoPaused={snap.autoPaused}
           hrAction={hrAction}
           onHr={connectHr}
           hrBusy={hrBusy}

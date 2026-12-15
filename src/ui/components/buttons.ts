@@ -4,7 +4,8 @@
 
 export const BUTTON = 'btn'
 
-const BASE = [
+// The shared behaviour (cursor, press shift, focus ring, disabled) without a colour kind.
+export const BUTTON_BASE = [
   BUTTON,
   'border',
   'cursor-pointer',
@@ -18,21 +19,21 @@ const BASE = [
 const LIFT = 'hover:bg-[color-mix(in_oklab,var(--panel-raised)_85%,var(--fg))]'
 
 export const BUTTON_PRIMARY = [
-  BASE,
+  BUTTON_BASE,
   'btn-primary border-transparent bg-accent text-bg',
   'hover:brightness-110 hover:shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_35%,transparent)]',
   'disabled:hover:brightness-100 disabled:hover:shadow-none',
 ].join(' ')
 
 export const BUTTON_SECONDARY = [
-  BASE,
+  BUTTON_BASE,
   'btn-secondary border-border bg-panel-raised text-fg',
   `${LIFT} hover:border-accent`,
   'disabled:hover:border-border disabled:hover:bg-panel-raised',
 ].join(' ')
 
 export const BUTTON_DANGER = [
-  BASE,
+  BUTTON_BASE,
   'btn-danger border-out bg-panel-raised text-out',
   'hover:bg-out hover:text-bg hover:shadow-[0_0_0_3px_color-mix(in_oklab,var(--out)_30%,transparent)]',
   'disabled:hover:bg-panel-raised disabled:hover:text-out disabled:hover:shadow-none',
@@ -40,7 +41,7 @@ export const BUTTON_DANGER = [
 
 // The final confirm step (Yes, delete / Yes, discard): solid out fill, text-bg on it.
 export const BUTTON_DANGER_SOLID = [
-  BASE,
+  BUTTON_BASE,
   'btn-danger btn-danger-solid border-out bg-out text-bg',
   'hover:brightness-110 hover:shadow-[0_0_0_3px_color-mix(in_oklab,var(--out)_35%,transparent)]',
   'disabled:hover:brightness-100 disabled:hover:shadow-none',
@@ -48,7 +49,7 @@ export const BUTTON_DANGER_SOLID = [
 
 // A quiet action next to the main one on a row (Delete next to Ride): muted text, no fill until hover.
 export const BUTTON_GHOST = [
-  BASE,
+  BUTTON_BASE,
   'btn-ghost border-transparent bg-transparent text-muted',
   `${LIFT} hover:text-fg`,
   'disabled:hover:bg-transparent disabled:hover:text-muted',
