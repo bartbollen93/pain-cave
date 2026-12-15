@@ -4,6 +4,22 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 1.6.0 (2026-12-15)
+
+### Added
+
+- During a ride the mouse pointer hides after 5 seconds without mouse movement and comes back on any move, click or scroll. Settings has a switch for it and the number of seconds, from 2 to 60, under During a ride.
+- A heart rate strap that drops during a ride, for example when you walk away during a pause, reconnects on its own: the app tries it every 5 seconds while it is gone. The pause popup also has a Reconnect heart rate button, or Connect heart rate in a ride without a strap, and while riding the red heart rate chip in the header reconnects it with a click.
+- The cadence card shows the block's cadence range as a bar, like the power bar, with the range as a band and your cadence as a marker in its colour.
+- An exported .fit names the activity after the ride and labels it Indoor fietsen, so Garmin Connect and Strava show the same tag as a ride recorded on a Dutch Garmin.
+
+### Changed
+
+- Elapsed and Left under the stats are large numbers with a small label, easier to read from the saddle.
+- The heart rate chip in the header and the device list in the ride popup show when the strap is disconnected, instead of always saying connected.
+- Heart rate and cadence each take a full row on the ride screen, with speed and distance side by side below them.
+- The crank icon on the cadence card stands still.
+
 ## 1.5.0 (2026-12-02)
 
 ### Added
