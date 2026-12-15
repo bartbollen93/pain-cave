@@ -186,18 +186,10 @@ describe('cards', () => {
     expect(heart).not.toHaveClass('heartbeat')
     expect(heart.style.animationDuration).toBe('')
   })
-  it('CadenceCard turns its crank once per pedal revolution', () => {
+  it('CadenceCard keeps the crank icon still', () => {
     const { container } = render(<CadenceCard cadence={90} range={null} state={null} />)
-    const crank = container.querySelector('[data-part="cadence-spin"]') as HTMLElement
-    expect(crank).toHaveClass('crank-spin')
-    expect(crank.style.animationDuration).toBe('667ms')
-  })
-  it('CadenceCard keeps the crank still when not pedalling or without a reading', () => {
-    for (const cadence of [0, null]) {
-      const { container, unmount } = render(<CadenceCard cadence={cadence} range={null} state={null} />)
-      expect(container.querySelector('[data-part="cadence-spin"]')).not.toHaveClass('crank-spin')
-      unmount()
-    }
+    expect(container.querySelector('[data-part="cadence-spin"]')).toBeNull()
+    expect(container.querySelector('svg')?.getAttribute('class')).not.toMatch(/spin/)
   })
   it('HeartRateCard without a reading', () => {
     const { container } = render(<HeartRateCard hr={null} zone={null} />)
@@ -213,12 +205,28 @@ describe('cards', () => {
   })
   it('CadenceCard shows the range and colours the value by its state', () => {
     render(<CadenceCard cadence={102} range={[105, 110]} state="near" />)
-    expect(screen.getByText('105 to 110 rpm')).toBeInTheDocument()
+    expect(screen.getByText(/105 to 110 rpm/)).toBeInTheDocument()
     expect(screen.getByText('102')).toHaveClass('text-near')
+  })
+  it('CadenceCard shows a bar with the range as a band and the cadence as a marker', () => {
+    const { container } = render(<CadenceCard cadence={102} range={[105, 110]} state="near" />)
+    expect(screen.getByRole('img', { name: 'Cadence 102 rpm, near the range 105 to 110 rpm' })).toBeInTheDocument()
+    expect(screen.getByText('Near the range, 105 to 110 rpm')).toHaveClass('text-near')
+    // Scale 90 to 125: the band runs from 15/35 to 20/35 of the track.
+    const band = container.querySelector('[data-part="margin-band"]') as HTMLElement
+    expect(parseFloat(band.style.left)).toBeCloseTo((15 / 35) * 100)
+    expect(parseFloat(band.style.width)).toBeCloseTo((5 / 35) * 100)
+    expect(container.querySelector('[data-part="margin-marker"]')).toHaveClass('bg-near')
+  })
+  it('CadenceCard bar has no marker without a reading', () => {
+    const { container } = render(<CadenceCard cadence={null} range={[90, 100]} state="out" />)
+    expect(screen.getByRole('img', { name: 'No cadence reading, target range 90 to 100 rpm' })).toBeInTheDocument()
+    expect(container.querySelector('[data-part="margin-marker"]')).toBeNull()
   })
   it('CadenceCard looks like a plain stat card without a range', () => {
     render(<CadenceCard cadence={90} range={null} state={null} />)
     expect(screen.queryByText(/rpm/)).toBeNull()
+    expect(screen.queryByRole('img')).toBeNull()
     expect(screen.getByText('90').className).not.toMatch(/text-(in-range|near|out)/)
   })
   it('CadenceCard shows a dash without a reading', () => {
