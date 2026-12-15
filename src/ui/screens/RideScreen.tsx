@@ -4,6 +4,7 @@ import type { SessionView } from '../../engine/session'
 import { reconnectHeartRate as reconnectHrm } from '../../devices/heartRate'
 import type { ConnectionState, HeartRateDevice } from '../../devices/types'
 import { GEARS } from '../../gears/gears'
+import { POSITIONS } from '../../physics/bikes'
 import { useShortcuts } from '../../keys/useShortcuts'
 import type { RideController, RideSnapshot } from '../../ride/controller'
 import { watchHeartRate } from '../../ride/hrRecovery'
@@ -22,6 +23,7 @@ import { RideGate, type GateState } from '../components/RideGate'
 import { ShortcutBar } from '../components/ShortcutBar'
 import { ShortcutHelp } from '../components/ShortcutHelp'
 import { StatCard } from '../components/StatCard'
+import { TouchControls } from '../components/TouchControls'
 import { WorkoutProfile } from '../components/WorkoutProfile'
 import { hrZoneFill, hrZoneUppers } from '../../metrics/zones'
 import { useIdleCursor } from '../components/useIdleCursor'
@@ -155,7 +157,8 @@ function useTapToPause(active: boolean, pause: () => void) {
     }
     const onClick = (e: MouseEvent) => {
       if (!touch) return
-      if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea, [role="dialog"]')) return
+      // The touch controls strip counts as a control, gaps included, so a near miss on a key never pauses.
+      if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea, [role="dialog"], [data-part="touch-controls"]')) return
       pauseRef.current()
     }
     document.addEventListener('pointerdown', onPointerDown)
@@ -334,8 +337,7 @@ export function RideScreen({
           {gears || !view ? (
             <div className="flex grow flex-col [&>div]:grow">
               <GearCard gear={snap.gear} total={GEARS.length} session={view} adjust={snap.adjust}
-                testAvgW={snap.ftpTest ? snap.ftpTest.avgW : undefined}
-                onLighter={() => controller.down()} onHeavier={() => controller.up()} />
+                testAvgW={snap.ftpTest ? snap.ftpTest.avgW : undefined} />
             </div>
           ) : (
             <div className="theme-card flex grow flex-col justify-between gap-3 rounded-[20px] bg-panel px-5 py-5 sm:px-7 sm:py-6 lg:gap-0">
@@ -369,6 +371,15 @@ export function RideScreen({
 
       <ShortcutBar bindings={settings.shortcuts} mode={snap.mode} gears={gears} hasWorkout={workout !== null}
         targetStepW={settings.targetStepW} sessionStepPct={settings.sessionStepPct} />
+      <TouchControls mode={snap.mode} gears={gears} hasWorkout={workout !== null}
+        gearIndex={snap.gear.index} gearTotal={GEARS.length}
+        position={snap.position} positions={POSITIONS.filter(p => settings.cda[p] !== null)}
+        targetStepW={settings.targetStepW} sessionStepPct={settings.sessionStepPct}
+        onUp={() => controller.up()} onDown={() => controller.down()}
+        onBigUp={() => controller.bigUp()} onBigDown={() => controller.bigDown()}
+        onPrevBlock={() => controller.prevBlock()} onNextBlock={() => controller.nextBlock()}
+        onToggleErg={() => controller.toggleErg()} onLap={() => controller.lap()}
+        onCyclePosition={() => controller.cyclePosition()} onFullscreen={fullscreen} />
       {gateOpen ? (
         <RideGate
           state={gateState}

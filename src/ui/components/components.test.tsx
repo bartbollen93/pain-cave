@@ -244,14 +244,6 @@ describe('cards', () => {
     expect(screen.getByText(`Virtual ${GEARS[11].label}`)).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
-  it('GearCard disables a shift button at the end of the range', () => {
-    const { rerender } = render(<GearCard gear={GEARS[0]} total={24} onLighter={() => {}} onHeavier={() => {}} />)
-    expect(screen.getByRole('button', { name: 'Lighter gear' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Heavier gear' })).toBeEnabled()
-    rerender(<GearCard gear={GEARS[23]} total={24} onLighter={() => {}} onHeavier={() => {}} />)
-    expect(screen.getByRole('button', { name: 'Lighter gear' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Heavier gear' })).toBeDisabled()
-  })
 })
 
 describe('WorkoutProfile', () => {
