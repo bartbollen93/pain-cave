@@ -99,6 +99,13 @@ function RideTime({ name, label, value, end }: { name: 'elapsed' | 'left'; label
   )
 }
 
+function ergLabel(snap: RideSnapshot): string {
+  if (snap.mode !== 'erg' || snap.targetW === null) return 'ERG off'
+  if (snap.ergAssist === 'soft-start') return `ERG easing in to ${snap.targetW} W`
+  if (snap.ergAssist === 'bailout') return 'ERG eased off'
+  return `ERG ${snap.targetW} W`
+}
+
 function ConnectionDot({ state }: { state: ConnectionState }) {
   const tone = state === 'disconnected' ? 'bg-out' : state === 'connected' ? 'bg-in-range' : 'bg-near'
   return <span aria-hidden="true" data-part="chip-dot" className={`size-2 rounded-full ${tone}`} />
@@ -285,7 +292,7 @@ export function RideScreen({
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Pill strong={erg}>
             <Dot on={erg} />
-            {erg ? `ERG ${snap.targetW} W` : 'ERG off'}
+            {ergLabel(snap)}
           </Pill>
           <Pill>
             <ConnectionDot state={snap.connection} />

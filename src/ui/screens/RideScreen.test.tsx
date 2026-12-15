@@ -14,7 +14,7 @@ import { RideScreen } from './RideScreen'
 
 let clock = 0
 const now = () => clock
-const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200 }
+const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200, softStart: false }
 
 // 100 W for 60 s, then 160 W for 60 s.
 const workout: Workout = {
@@ -86,6 +86,16 @@ describe('RideScreen cadence', () => {
     const { c } = await setup({ workout: cadenceWorkout })
     act(() => c.toggleErg())
     expect(screen.getByRole('img', { name: /^(Cadence|No cadence).*105 to 110 rpm$/ })).toBeInTheDocument()
+  })
+})
+
+describe('RideScreen ERG assist', () => {
+  it('says the trainer eases in during the soft start, and shows the target after it', async () => {
+    const { c } = await setup({ settings: { ...settings, softStart: true } })
+    expect(screen.getByText('ERG easing in to 100 W')).toBeInTheDocument()
+    clock = 10_000
+    await act(() => c.tick())
+    expect(screen.getByText('ERG 100 W')).toBeInTheDocument()
   })
 })
 

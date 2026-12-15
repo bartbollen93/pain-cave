@@ -13,6 +13,7 @@ import { steadySpeed, stepSpeed, type Position, type RiderParams } from '../phys
 import { appendSamples, createRide, getSamples, updateRide, type Ride, type RideSample } from '../storage/rides'
 import type { Settings } from '../storage/settings'
 import type { Workout } from '../workout/types'
+import { assistFactor, normalAssist, softStart, stepAssist, type ErgAssist } from './ergAssist'
 
 export type RideMode = 'erg' | 'free'
 // The last Up, Down, Shift+Up or Shift+Down press. `seq` counts presses so the screen can react to a repeat.
@@ -22,6 +23,9 @@ export type RideSnapshot = {
   session: SessionView | null; mode: RideMode; paused: boolean; connection: ConnectionState
   wattsAvg: number | null; wattsNow: number | null; targetW: number | null; margin: MarginState | null
   cadence: number | null; hr: number | null; hrZone: ZoneNumber | null
+  // How the trainer holds the ERG target: easing in after a pause or eased off at low cadence. Null when it holds the
+  // target in full or holds no ERG target.
+  ergAssist: 'soft-start' | 'bailout' | null
   // The heart rate strap's connection, null when the ride has no strap.
   hrConnection: ConnectionState | null
   // The cadence range of the current block, in any mode, and how the cadence sits against it (null when not riding).
@@ -135,6 +139,7 @@ export class RideController {
 
   // Trainer commands. `epoch` invalidates replies from before a pause, resume or mode change.
   private epoch = 0
+  private assist: ErgAssist = normalAssist()
   private lastSentTarget: number | null = null
   // Epoch of the command still awaiting a reply, or null. A reply from an older epoch blocks nothing.
   private targetInFlight: number | null = null
@@ -269,6 +274,7 @@ export class RideController {
         return
       }
       if (this.buffer.length >= FLUSH_EVERY) flush = this.flush()
+      this.stepAssist(now)
       this.sendCommand(now)
     }
     this.emit()
@@ -444,6 +450,7 @@ export class RideController {
     }
     this.loadReleaseFailed = false
     this.resetCommands()
+    this.assist = softStart(now, this.settings.softStart)
     if (this.settings.keepAwake) void this.requestWakeLock()
   }
 
@@ -587,7 +594,7 @@ export class RideController {
     if (this.connection !== 'connected') return
     const epoch = this.epoch
     if (!this.gearsActive(now)) {
-      const target = Math.round(this.targetNow(now)!)
+      const target = Math.round(this.targetNow(now)! * assistFactor(this.assist, now))
       if (target === this.lastSentTarget || this.targetInFlight === epoch) return
       this.targetInFlight = epoch
       const settle = (sent: boolean) => {
@@ -611,6 +618,18 @@ export class RideController {
       if (this.gearInFlight === epoch) this.gearInFlight = null
     }
     this.trainer.send(gearCommand(GEARS[this.gearIndex - 1], cadence, this.rider())).then(settle, settle)
+  }
+
+  private stepAssist(now: number): void {
+    this.assist = stepAssist(this.assist, now, this.currentCadence(now), {
+      bailout: false, softStart: this.settings.softStart,
+    })
+  }
+
+  // The assist the rider sees: only while the trainer holds an ERG target.
+  private ergAssistNow(now: number): 'soft-start' | 'bailout' | null {
+    if (!this.isRiding() || this.gearsActive(now) || this.assist.phase === 'normal') return null
+    return this.assist.phase
   }
 
   private resetCommands(): void {
@@ -728,6 +747,7 @@ export class RideController {
     const hr = this.currentHr(now)
     const cadence = this.currentCadence(now)
     const cadenceRange = this.cadenceRangeAt(now)
+    const ergAssist = this.ergAssistNow(now)
     return {
       session: view,
       mode: this.mode,
@@ -737,7 +757,10 @@ export class RideController {
       wattsNow: now - this.lastWattsAt <= TRAINER_STALE_MS ? this.wattsNow : null,
       targetW,
       // Paused or not yet started: the trainer holds no target, so the power is not judged against one.
-      margin: this.isRiding() && targetW !== null && wattsAvg !== null ? marginState(wattsAvg, targetW, this.settings.marginPct) : null,
+      // Nor while the trainer eases in or is eased off: the rider is not asked to hold the target then.
+      margin: this.isRiding() && targetW !== null && wattsAvg !== null && ergAssist === null
+        ? marginState(wattsAvg, targetW, this.settings.marginPct) : null,
+      ergAssist,
       cadence,
       cadenceRange,
       // Judged like the power margin: only while riding.
