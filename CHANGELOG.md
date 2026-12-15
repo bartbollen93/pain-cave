@@ -4,6 +4,10 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Changed
+
+- Every theme shows the power zone ladder next to the power number: five columns that light up to your current zone, with a ZONE caption, in the theme's own zone colours. Before, only Insert Coin had it.
+
 ## 1.6.0 (2026-12-15)
 
 ### Added
