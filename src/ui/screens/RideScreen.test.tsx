@@ -177,6 +177,21 @@ describe('RideScreen heart rate strap', () => {
     expect(within(dialog).getByRole('button', { name: 'Reconnect heart rate' })).toBeEnabled()
   })
 
+  it('drops the strap error once the strap is back', async () => {
+    const strap = fakeStrap('strap')
+    const back = fakeStrap('strap')
+    const onConnectHr = vi.fn(async () => {
+      throw new Error('out of range')
+    })
+    const { c, user } = await setup({ hr: strap.device, start: false, onConnectHr })
+    act(() => strap.setState('disconnected'))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Reconnect heart rate' }))
+    expect(within(dialog).getByText(/Could not connect the heart rate strap/)).toBeInTheDocument()
+    act(() => c.setHeartRate(back.device))
+    expect(within(dialog).queryByText(/Could not connect the heart rate strap/)).toBeNull()
+  })
+
   it('shows no error when the rider closes the picker', async () => {
     const strap = fakeStrap()
     const onConnectHr = vi.fn(async () => {

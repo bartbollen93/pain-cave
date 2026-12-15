@@ -229,13 +229,12 @@ export function RideGate(props: Props) {
 
   // Not while counting down, and not while the trainer is gone: then only the trainer matters.
   const hrButton =
-    !counting && state !== 'disconnected' && props.onHr && (props.hrAction || props.hrError) ? (
+    // The error goes with the button: once the strap is back there is nothing left to report.
+    !counting && state !== 'disconnected' && props.onHr && props.hrAction ? (
       <div data-part="gate-hr" className="flex flex-col items-start gap-2">
-        {props.hrAction ? (
-          <button type="button" className={secondaryClass} onClick={guarded(props.onHr)} disabled={props.hrBusy}>
-            {props.hrBusy ? 'Connecting heart rate' : props.hrAction === 'connect' ? 'Connect heart rate' : 'Reconnect heart rate'}
-          </button>
-        ) : null}
+        <button type="button" className={secondaryClass} onClick={guarded(props.onHr)} disabled={props.hrBusy}>
+          {props.hrBusy ? 'Connecting heart rate' : props.hrAction === 'connect' ? 'Connect heart rate' : 'Reconnect heart rate'}
+        </button>
         {props.hrError ? <span className="text-base text-out">{props.hrError}</span> : null}
       </div>
     ) : null
