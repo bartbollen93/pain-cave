@@ -20,6 +20,9 @@ function stats(samples: RideSample[]) {
   }
 }
 
+// The label a Dutch Garmin device writes for an indoor ride, so Garmin Connect and Strava show the same tag.
+const SPORT_LABEL = 'Indoor fietsen'
+
 const pad = (n: number) => String(n).padStart(2, '0')
 
 // 2026-11-26-Sweet Spot 2x20.fit. Characters a file system refuses, such as a slash in a workout name, become a dash.
@@ -36,6 +39,8 @@ export function rideToFit(ride: Ride, samples: RideSample[]): Uint8Array {
   const enc = new Encoder()
 
   put(enc, Profile.MesgNum.FILE_ID, { type: 'activity', manufacturer: 'development', product: 1, timeCreated: at(0) })
+  put(enc, Profile.MesgNum.SPORT, { sport: 'cycling', subSport: 'indoorCycling', name: SPORT_LABEL })
+  put(enc, Profile.MesgNum.WORKOUT, { sport: 'cycling', subSport: 'indoorCycling', wktName: ride.name })
 
   for (const s of samples) {
     put(enc, Profile.MesgNum.RECORD, defined({
@@ -80,6 +85,7 @@ export function rideToFit(ride: Ride, samples: RideSample[]): Uint8Array {
     totalDistance,
     sport: 'cycling',
     subSport: 'indoorCycling',
+    sportProfileName: SPORT_LABEL,
     firstLapIndex: 0,
     numLaps: bounds.length - 1,
     ...stats(samples),
