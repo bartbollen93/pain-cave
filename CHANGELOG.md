@@ -4,6 +4,14 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Added
+
+- On a phone or tablet the ride screen has its controls pinned to the bottom, so a ride needs no keyboard. In ERG you raise or lower the target and the session, in gears you shift one or three gears, and in a workout you skip a block and switch ERG on or off. More holds lap, riding position and fullscreen. A tap on the controls never pauses the ride.
+
+### Changed
+
+- The plus and minus buttons on the gear card moved into the controls at the bottom of the screen, which also show the current gear.
+
 ## 1.6.0 (2026-12-15)
 
 ### Added
