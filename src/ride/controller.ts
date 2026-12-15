@@ -295,26 +295,35 @@ export class RideController {
     this.autoPausedNow = false
     this.autoPause = idleAutoPause()
     if (!this.paused) {
-      const t0 = this.now()
-      this.recordUpTo(t0)
-      this.pausing = true
-      this.epoch++
-      try {
-        await this.trainer.dropLoad()
-        this.loadReleaseFailed = false
-      } catch {
-        this.loadReleaseFailed = true
-      }
-      this.stopRiding(t0)
-      this.pausing = false
-      this.emit()
-      await this.flush()
+      await this.pause(false)
     } else {
       if (this.connection === 'disconnected') return
       this.resume()
       this.emit()
     }
   }
+
+  // Drops the load first, then stops the clock. `auto`: the rider stopped pedalling, so pedalling resumes the ride.
+  // The flag is set before the pause shows and before the save, so a rider's own pause during the save stays theirs.
+  private async pause(auto: boolean): Promise<void> {
+    const t0 = this.now()
+    this.recordUpTo(t0)
+    this.pausing = true
+    this.epoch++
+    try {
+      await this.trainer.dropLoad()
+      this.loadReleaseFailed = false
+    } catch {
+      this.loadReleaseFailed = true
+    }
+    this.stopRiding(t0)
+    this.pausing = false
+    // A trainer that dropped meanwhile is reconnected and resumed by hand.
+    this.autoPausedNow = auto && this.connection === 'connected'
+    this.emit()
+    await this.flush()
+  }
+
 
   up(): void {
     this.adjust(1, 'block')
@@ -645,9 +654,8 @@ export class RideController {
     const { state, action } = stepAutoPause(this.autoPause, now, this.currentCadence(now), riding)
     this.autoPause = state
     if (action === 'pause') {
-      await this.togglePause()
-      this.autoPausedNow = true
-      this.emit()
+      if (this.pausing || this.finishing) return true
+      await this.pause(true)
       return true
     }
     if (action === 'resume') {

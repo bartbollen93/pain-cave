@@ -329,6 +329,35 @@ describe('Auto-pause', () => {
     expect(c.getSnapshot().paused).toBe(true)
   })
 
+  it('does not mark the ride auto-paused when the trainer drops while the load is released', async () => {
+    const f = fakeTrainer()
+    let release!: () => void
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 14_750, 0)
+    f.trainer.dropLoad.mockImplementationOnce(() => new Promise<void>(r => { release = r }))
+    at(15_000)
+    const pausing_ = c.tick()
+    await Promise.resolve()
+    f.setState('disconnected')
+    release()
+    await pausing_
+    expect(c.getSnapshot()).toMatchObject({ paused: true, autoPaused: false })
+  })
+
+  it('shows the auto-pause as soon as the load is released, before the ride is saved', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 14_750, 0)
+    const seen: boolean[] = []
+    c.subscribe(snap => { if (snap.paused) seen.push(snap.autoPaused) })
+    await ride(c, f, 15_000, 15_000, 0)
+    expect(seen[0]).toBe(true)
+  })
+
   it('never pauses with ERG off', async () => {
     const f = fakeTrainer()
     const c = make({ trainer: f.trainer, settings: pausing })
