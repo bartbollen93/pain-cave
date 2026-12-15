@@ -78,6 +78,24 @@ describe('SettingsDialog', () => {
     expect(screen.queryByLabelText('Hide after')).toBeNull()
   })
 
+  it('saves the soft start option', async () => {
+    await open()
+    await userEvent.click(screen.getByLabelText('Soft start'))
+    await waitFor(async () => expect((await loadSettings()).softStart).toBe(false))
+  })
+
+  it('saves the low cadence option', async () => {
+    await open()
+    await userEvent.click(screen.getByLabelText('Ease off at low cadence'))
+    await waitFor(async () => expect((await loadSettings()).ergBailout).toBe(false))
+  })
+
+  it('saves the auto-pause option', async () => {
+    await open()
+    await userEvent.click(screen.getByLabelText('Auto-pause'))
+    await waitFor(async () => expect((await loadSettings()).autoPause).toBe(false))
+  })
+
   it('fills the preset CdA for a tt bike and hides drops', async () => {
     await open()
     await userEvent.selectOptions(screen.getByLabelText('Bike type'), 'tt')

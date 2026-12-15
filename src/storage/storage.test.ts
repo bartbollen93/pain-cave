@@ -58,6 +58,19 @@ describe('cursor settings', () => {
   })
 })
 
+describe('ERG assist settings', () => {
+  it('eases in after a pause by default', () => {
+    expect(mergeSettings(undefined).softStart).toBe(true)
+    expect(mergeSettings({ softStart: false }).softStart).toBe(false)
+  })
+  it('eases off at low cadence by default', () => {
+    expect(mergeSettings(undefined).ergBailout).toBe(true)
+  })
+  it('pauses on its own by default', () => {
+    expect(mergeSettings(undefined).autoPause).toBe(true)
+  })
+})
+
 describe('workouts', () => {
   it('saves, lists and deletes', async () => {
     const w = { id: 'w1', name: 'A' } as unknown as Workout

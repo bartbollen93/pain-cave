@@ -14,7 +14,7 @@ import { RideScreen } from './RideScreen'
 
 let clock = 0
 const now = () => clock
-const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200 }
+const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200, softStart: false, ergBailout: false, autoPause: false }
 
 // 100 W for 60 s, then 160 W for 60 s.
 const workout: Workout = {
@@ -86,6 +86,46 @@ describe('RideScreen cadence', () => {
     const { c } = await setup({ workout: cadenceWorkout })
     act(() => c.toggleErg())
     expect(screen.getByRole('img', { name: /^(Cadence|No cadence).*105 to 110 rpm$/ })).toBeInTheDocument()
+  })
+})
+
+describe('RideScreen ERG assist', () => {
+  it('says the trainer eases in during the soft start, and shows the target after it', async () => {
+    const { c } = await setup({ settings: { ...settings, softStart: true } })
+    expect(screen.getByText('ERG easing in to 100 W')).toBeInTheDocument()
+    clock = 10_000
+    await act(() => c.tick())
+    expect(screen.getByText('ERG 100 W')).toBeInTheDocument()
+  })
+})
+
+describe('RideScreen low cadence', () => {
+  it('says ERG eased off and asks to spin up while the cadence is low, and clears it after', async () => {
+    const { c } = await setup({ settings: { ...settings, ergBailout: true } })
+    vi.spyOn(c, 'getSnapshot').mockReturnValue({ ...c.getSnapshot(), ergAssist: 'bailout' })
+    await act(() => c.tick())
+    expect(screen.getByText('ERG eased off')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Cadence low, ERG eased off. Spin up to resume.')
+    vi.mocked(c.getSnapshot).mockRestore()
+    await act(() => c.tick())
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('RideScreen auto-pause', () => {
+  it('asks to start pedalling after the ride paused itself', async () => {
+    const { c } = await setup({ settings: { ...settings, autoPause: true } })
+    vi.spyOn(c, 'getSnapshot').mockReturnValue({ ...c.getSnapshot(), paused: true, autoPaused: true })
+    await act(() => c.tick())
+    const dialog = screen.getByRole('dialog', { name: 'Paused' })
+    expect(within(dialog).getByText('Paused, start pedalling to resume')).toBeInTheDocument()
+  })
+
+  it('keeps the usual hint after a pause by the rider', async () => {
+    const { c } = await setup({ settings: { ...settings, autoPause: true } })
+    await act(() => c.togglePause())
+    const dialog = await screen.findByRole('dialog', { name: 'Paused' })
+    expect(within(dialog).getByText('Press Space to resume')).toBeInTheDocument()
   })
 })
 

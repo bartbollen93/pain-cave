@@ -27,6 +27,7 @@ No trainer at hand? Switch on Simulated devices in the header of the start scree
 ## Features
 
 - ERG workouts block by block, with a margin bar that shows how close you ride to the target.
+- ERG assists: a soft start after every pause, an easier load when your cadence drops under 50 rpm, and an auto-pause when you stop pedalling in a workout that resumes when you pedal again. Each has a switch in Settings.
 - Free ride with ERG off and virtual gears, with a virtual speed based on power, rider weight, bike type and riding position.
 - `.zwo` import, including cadence targets, and a built-in 20 minute FTP test that proposes your new FTP.
 - An up next list of the coming blocks, a warning before every block change and a countdown beep.
