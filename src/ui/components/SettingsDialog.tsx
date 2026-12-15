@@ -271,6 +271,7 @@ export function SettingsDialog({ onClose, onProfile, onChanged = () => {} }: Pro
             <Toggle label="Keep screen awake" hint="Stops the screen from dimming while you ride" checked={s.keepAwake} onChange={(on) => update({ keepAwake: on })} />
             <Toggle label="Countdown beep" hint="3, 2, 1 beeps before the start and each block change" checked={s.blockSound} onChange={(on) => update({ blockSound: on })} />
             <Toggle label="Soft start" hint="Eases the trainer back to the target over 10 seconds after a pause" checked={s.softStart} onChange={(on) => update({ softStart: on })} />
+            <Toggle label="Ease off at low cadence" hint="Eases the trainer off when your cadence drops under 50 rpm" checked={s.ergBailout} onChange={(on) => update({ ergBailout: on })} />
             <Toggle label="Hide the mouse pointer" hint="Hides the pointer during a ride when the mouse is still" checked={s.hideCursor} onChange={(on) => update({ hideCursor: on })} />
             {s.hideCursor ? (
               <NumberField label="Hide after" hint="Seconds without mouse movement" value={s.hideCursorSec}

@@ -20,8 +20,9 @@ const at = (ms: number) => {
 }
 
 // The ERG assists are off here so the other tests see the plain target; their own tests switch them on.
-const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200, softStart: false }
+const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200, softStart: false, ergBailout: false }
 const assisted: Settings = { ...settings, softStart: true }
+const bailing: Settings = { ...settings, softStart: true, ergBailout: true }
 
 // 100 W for 60 s, 160 W for 60 s, then a free block.
 const workout: Workout = {
@@ -188,6 +189,72 @@ describe('Soft start', () => {
     c.toggleErg()
     const sent = await ride(c, f, 0, 2_000)
     expect(sent.every(x => x === 'send')).toBe(true)
+    expect(c.getSnapshot().ergAssist).toBeNull()
+  })
+})
+
+describe('Ease off at low cadence', () => {
+  // Ticks every 250 ms from `fromMs` to `toMs`, sending `cadence` with each tick when given, and returns the targets sent.
+  async function ride(c: RideController, f: ReturnType<typeof fakeTrainer>, fromMs: number, toMs: number, cadence?: number) {
+    const before = f.calls.length
+    for (let ms = fromMs; ms <= toMs; ms += 250) {
+      at(ms)
+      if (cadence !== undefined) f.emit(100, cadence)
+      await c.tick()
+    }
+    return f.calls.slice(before).filter(x => x.startsWith('power'))
+  }
+
+  it('eases the trainer to half the target after 3 seconds under 50 rpm', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: bailing })
+    await c.start()
+    await ride(c, f, 0, 20_000, 90)
+    expect(await ride(c, f, 20_250, 23_000, 40)).toEqual([])
+    expect(await ride(c, f, 23_250, 23_250, 40)).toEqual(['power 50'])
+    expect(c.getSnapshot()).toMatchObject({ ergAssist: 'bailout', targetW: 100, margin: null })
+  })
+
+  it('eases back in from half the target after 2 seconds at 70 rpm or more', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: bailing })
+    await c.start()
+    await ride(c, f, 0, 20_000, 90)
+    await ride(c, f, 20_250, 25_000, 40)
+    const sent = await ride(c, f, 25_250, 30_000, 90)
+    expect(sent[0]).toBe('power 55')
+    expect(c.getSnapshot().ergAssist).toBe('soft-start')
+  })
+
+  it('counts trainer data that stops coming as no cadence', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: bailing })
+    await c.start()
+    await ride(c, f, 0, 20_000, 90)
+    // No data from 20 s: the cadence goes stale after 3 s, then counts as low for 3 more.
+    await ride(c, f, 20_250, 26_000)
+    expect(c.getSnapshot().ergAssist).toBeNull()
+    await ride(c, f, 26_250, 26_250)
+    expect(c.getSnapshot().ergAssist).toBe('bailout')
+  })
+
+  it('leaves the gears alone with ERG off', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: bailing })
+    await c.start()
+    c.toggleErg()
+    await ride(c, f, 0, 10_000, 30)
+    expect(c.getSnapshot().ergAssist).toBeNull()
+    c.toggleErg()
+    expect(await ride(c, f, 10_250, 10_250, 90)).toEqual(['power 100'])
+  })
+
+  it('never eases off when the setting is off', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: assisted })
+    await c.start()
+    await ride(c, f, 0, 20_000, 90)
+    expect(await ride(c, f, 20_250, 30_000, 30)).toEqual([])
     expect(c.getSnapshot().ergAssist).toBeNull()
   })
 })

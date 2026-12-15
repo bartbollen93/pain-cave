@@ -16,7 +16,9 @@ export type Settings = {
   // Hide the mouse pointer on the ride screen after hideCursorSec seconds without mouse movement.
   hideCursor: boolean; hideCursorSec: number;
   // Ease the trainer back to the ERG target over 10 seconds after every resume.
-  softStart: boolean; hrZones: HrZoneBasis; startGear: number
+  softStart: boolean;
+  // Ease the trainer off to half the ERG target when the cadence stays under 50 rpm.
+  ergBailout: boolean; hrZones: HrZoneBasis; startGear: number
   shortcuts: Record<Action, Binding>; theme: ThemeName
   devices: { trainerId?: string; hrId?: string }
   // The rider's name, empty until they give one, and whether they went through the first-start welcome.
@@ -48,6 +50,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hideCursor: true,
   hideCursorSec: 5,
   softStart: true,
+  ergBailout: true,
   // The workdesk training plan endpoint, for example http://localhost:3000/api/training/ride. Empty: no plan card.
   planUrl: '',
   hrZones: { kind: 'max', maxHr: 192 },

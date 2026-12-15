@@ -620,9 +620,16 @@ export class RideController {
     this.trainer.send(gearCommand(GEARS[this.gearIndex - 1], cadence, this.rider())).then(settle, settle)
   }
 
+  // Only while the trainer holds an ERG target. On the gears the fallback ends and its count starts over; a soft start
+  // keeps running, so a resume in a free block still eases into the next ERG block.
   private stepAssist(now: number): void {
+    if (this.gearsActive(now)) {
+      if (this.assist.phase === 'bailout') this.assist = normalAssist()
+      else if (this.assist.lowSince !== null) this.assist = { ...this.assist, lowSince: null }
+      return
+    }
     this.assist = stepAssist(this.assist, now, this.currentCadence(now), {
-      bailout: false, softStart: this.settings.softStart,
+      bailout: this.settings.ergBailout, softStart: this.settings.softStart,
     })
   }
 

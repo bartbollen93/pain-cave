@@ -14,7 +14,7 @@ import { RideScreen } from './RideScreen'
 
 let clock = 0
 const now = () => clock
-const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200, softStart: false }
+const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200, softStart: false, ergBailout: false }
 
 // 100 W for 60 s, then 160 W for 60 s.
 const workout: Workout = {
@@ -96,6 +96,19 @@ describe('RideScreen ERG assist', () => {
     clock = 10_000
     await act(() => c.tick())
     expect(screen.getByText('ERG 100 W')).toBeInTheDocument()
+  })
+})
+
+describe('RideScreen low cadence', () => {
+  it('says ERG eased off and asks to spin up while the cadence is low, and clears it after', async () => {
+    const { c } = await setup({ settings: { ...settings, ergBailout: true } })
+    vi.spyOn(c, 'getSnapshot').mockReturnValue({ ...c.getSnapshot(), ergAssist: 'bailout' })
+    await act(() => c.tick())
+    expect(screen.getByText('ERG eased off')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Cadence low, ERG eased off. Spin up to resume.')
+    vi.mocked(c.getSnapshot).mockRestore()
+    await act(() => c.tick())
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })
 

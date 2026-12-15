@@ -126,7 +126,7 @@ function Dot({ on }: { on: boolean }) {
   return <span aria-hidden="true" data-part="chip-dot" className={`size-2 rounded-full ${on ? 'bg-accent' : 'border-2 border-muted'}`} />
 }
 
-function Banner({ tone, role, children }: { tone: 'warn' | 'info'; role?: 'alert'; children: ReactNode }) {
+function Banner({ tone, role, children }: { tone: 'warn' | 'info'; role?: 'alert' | 'status'; children: ReactNode }) {
   return (
     <div
       role={role}
@@ -281,6 +281,11 @@ export function RideScreen({
       className={`flex min-h-screen flex-col gap-4 bg-bg px-4 pt-5 pb-5 text-fg sm:gap-6 sm:px-6 sm:pt-8 sm:pb-6 lg:px-10${cursorHidden ? HIDE_CURSOR : ''}`}
     >
       {gateOpen ? null : releaseBanner}
+      {!gateOpen && snap.ergAssist === 'bailout' ? (
+        <Banner tone="info" role="status">
+          <span className="grow font-semibold">Cadence low, ERG eased off. Spin up to resume.</span>
+        </Banner>
+      ) : null}
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
         <div className="flex flex-col gap-1">

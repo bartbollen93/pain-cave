@@ -6,6 +6,13 @@
 export const SOFT_START_FROM = 0.5
 export const SOFT_START_SEC = 10
 
+// Under BAILOUT_BELOW_RPM for BAILOUT_AFTER_MS eases the trainer off to SOFT_START_FROM of the target. At or above
+// RECOVER_FROM_RPM for RECOVER_AFTER_MS ends it with a soft start. A missing cadence counts as 0.
+export const BAILOUT_BELOW_RPM = 50
+export const BAILOUT_AFTER_MS = 3000
+export const RECOVER_FROM_RPM = 70
+export const RECOVER_AFTER_MS = 2000
+
 export type ErgAssist = {
   phase: 'normal' | 'soft-start' | 'bailout'
   // When the current phase began.
@@ -32,7 +39,19 @@ export function assistFactor(a: ErgAssist, now: number): number {
   return steps >= SOFT_START_SEC ? 1 : SOFT_START_FROM + ((1 - SOFT_START_FROM) * steps) / SOFT_START_SEC
 }
 
-export function stepAssist(a: ErgAssist, now: number, _cadence: number | null, _opts: AssistOptions): ErgAssist {
-  if (a.phase === 'soft-start' && now - a.since >= SOFT_START_SEC * 1000) return normalAssist()
-  return a
+export function stepAssist(a: ErgAssist, now: number, cadence: number | null, opts: AssistOptions): ErgAssist {
+  const rpm = cadence ?? 0
+  if (a.phase === 'bailout') {
+    if (rpm < RECOVER_FROM_RPM) return a.highSince === null ? a : { ...a, highSince: null }
+    const highSince = a.highSince ?? now
+    if (now - highSince >= RECOVER_AFTER_MS) return softStart(now, opts.softStart)
+    return a.highSince === highSince ? a : { ...a, highSince }
+  }
+  let next = a
+  if (next.phase === 'soft-start' && now - next.since >= SOFT_START_SEC * 1000) next = normalAssist()
+  if (!opts.bailout) return next
+  if (rpm >= BAILOUT_BELOW_RPM) return next.lowSince === null ? next : { ...next, lowSince: null }
+  const lowSince = next.lowSince ?? now
+  if (now - lowSince >= BAILOUT_AFTER_MS) return { phase: 'bailout', since: now, lowSince: null, highSince: null }
+  return next.lowSince === lowSince ? next : { ...next, lowSince }
 }

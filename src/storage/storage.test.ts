@@ -63,6 +63,9 @@ describe('ERG assist settings', () => {
     expect(mergeSettings(undefined).softStart).toBe(true)
     expect(mergeSettings({ softStart: false }).softStart).toBe(false)
   })
+  it('eases off at low cadence by default', () => {
+    expect(mergeSettings(undefined).ergBailout).toBe(true)
+  })
 })
 
 describe('workouts', () => {
