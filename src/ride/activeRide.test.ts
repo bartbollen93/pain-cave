@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSimulatedTrainer } from '../devices/simulated'
-import type { TrainerDevice } from '../devices/types'
+import { createEmitter, createStateHolder } from '../devices/common'
+import type { HeartRateDevice, TrainerDevice } from '../devices/types'
 import { resetDb } from '../storage/db'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../storage/settings'
-import { reconnectActiveRide, type ActiveRide } from './activeRide'
+import { connectActiveHeartRate, reconnectActiveRide, type ActiveRide } from './activeRide'
 import { RideController } from './controller'
 
 let clock = 0
@@ -60,4 +61,52 @@ it('does not remember a trainer from a connection that is not remembered', async
   cleanup.push(() => next.controller.dispose(), () => sim.disconnect())
   expect(next.trainerId).toBe('simulated')
   expect((await loadSettings()).devices.trainerId).toBe('trainer-a')
+})
+
+function strap(id: string): HeartRateDevice {
+  const state = createStateHolder('connected')
+  return { id, name: id, onHr: cb => createEmitter<[number, number]>().on(cb), onState: state.on, disconnect: vi.fn(async () => {}) }
+}
+
+async function riding(rememberTrainer: boolean, hr?: HeartRateDevice, rideSettings: Settings = settings) {
+  const trainer = trainerWithId('trainer-a')
+  const controller = new RideController({ trainer, hr, settings: rideSettings, workout: null, now })
+  cleanup.push(() => controller.dispose(), () => trainer.disconnect())
+  await controller.start()
+  return { controller, settings: rideSettings, connect: async () => trainer, trainerId: trainer.id, rememberTrainer, trainer } satisfies ActiveRide
+}
+
+it('hands a strap connected by hand to the ride and remembers a new one', async () => {
+  const active = await riding(true, strap('hr-old'))
+  const fresh = strap('hr-new')
+  const connect = vi.fn(async () => fresh)
+  const next = await connectActiveHeartRate({ ...active, rememberTrainer: false }, connect)
+  expect(connect).toHaveBeenCalledWith('hr-old')
+  expect(active.controller.heartRate).toBe(fresh)
+  expect(next.settings.devices.hrId).toBe('hr-new')
+  expect((await loadSettings()).devices.hrId).toBe('hr-new')
+})
+
+it('asks for the remembered strap in a ride that started without one', async () => {
+  const active = await riding(true, undefined, { ...settings, devices: { ...settings.devices, hrId: 'hr-saved' } })
+  const connect = vi.fn(async () => strap('hr-saved'))
+  await connectActiveHeartRate(active, connect)
+  expect(connect).toHaveBeenCalledWith('hr-saved')
+})
+
+it('does not save the settings again for the strap already remembered', async () => {
+  const active = await riding(false, undefined, { ...settings, devices: { ...settings.devices, hrId: 'hr-saved' } })
+  await saveSettings({ ...settings, ftp: 321 })
+  const next = await connectActiveHeartRate(active, async () => strap('hr-saved'))
+  expect(next).toBe(active)
+  expect((await loadSettings()).devices.hrId).toBeUndefined()
+})
+
+it('keeps the strap the ride had when connecting fails', async () => {
+  const old = strap('hr-old')
+  const active = await riding(true, old)
+  await expect(connectActiveHeartRate(active, async () => {
+    throw new Error('cancelled')
+  })).rejects.toThrow('cancelled')
+  expect(active.controller.heartRate).toBe(old)
 })

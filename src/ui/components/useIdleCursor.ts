@@ -8,10 +8,7 @@ const ACTIVITY = ['mousemove', 'mousedown', 'wheel'] as const
 export function useIdleCursor(enabled: boolean, idleMs: number): boolean {
   const [idle, setIdle] = useState(false)
   useEffect(() => {
-    if (!enabled) {
-      setIdle(false)
-      return
-    }
+    if (!enabled) return
     let timer = setTimeout(() => setIdle(true), idleMs)
     const onActivity = () => {
       clearTimeout(timer)
@@ -22,7 +19,9 @@ export function useIdleCursor(enabled: boolean, idleMs: number): boolean {
     return () => {
       clearTimeout(timer)
       for (const type of ACTIVITY) document.removeEventListener(type, onActivity)
+      // A new delay or switching it off starts from a shown pointer.
+      setIdle(false)
     }
   }, [enabled, idleMs])
-  return idle
+  return enabled && idle
 }

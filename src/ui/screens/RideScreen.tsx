@@ -38,6 +38,9 @@ type Props = {
   onCancel: () => void
   // Finds the remembered strap again without the picker, for a strap that dropped during the ride.
   reconnectHeartRate?: (id: string) => Promise<HeartRateDevice | null>
+  // Runs from the click on the heart rate button, so the Bluetooth picker gets its user gesture.
+  // Without it the ride screen offers no strap button.
+  onConnectHr?: () => Promise<void>
 }
 
 
@@ -157,7 +160,9 @@ function useTapToPause(active: boolean, pause: () => void) {
   }, [active])
 }
 
-export function RideScreen({ controller, settings, onFinish, onReconnect, onCancel, reconnectHeartRate = reconnectHrm }: Props) {
+export function RideScreen({
+  controller, settings, onFinish, onReconnect, onCancel, reconnectHeartRate = reconnectHrm, onConnectHr,
+}: Props) {
   const snap = useRide(controller)!
   const reconnectHrRef = useRef(reconnectHeartRate)
   useLayoutEffect(() => {
@@ -170,6 +175,8 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
   const [releaseDismissed, setReleaseDismissed] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
   const [reconnectError, setReconnectError] = useState<string | null>(null)
+  const [hrBusy, setHrBusy] = useState(false)
+  const [hrError, setHrError] = useState<string | null>(null)
 
   // A new failure after a dismissed one shows the banner again.
   if (!snap.loadReleaseFailed && releaseDismissed) setReleaseDismissed(false)
@@ -219,6 +226,20 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
       .catch((e: unknown) => setReconnectError(`Could not reconnect: ${e instanceof Error ? e.message : 'unknown error'}`))
       .finally(() => setReconnecting(false))
   }
+
+  function connectHr() {
+    if (!onConnectHr) return
+    setHrError(null)
+    setHrBusy(true)
+    onConnectHr()
+      .catch((e: unknown) => {
+        // Closing the picker is not an error.
+        if (e instanceof DOMException && e.name === 'NotFoundError') return
+        setHrError(`Could not connect the heart rate strap: ${e instanceof Error ? e.message : 'unknown error'}`)
+      })
+      .finally(() => setHrBusy(false))
+  }
+  const hrAction = !onConnectHr ? null : snap.hrConnection === 'disconnected' ? 'reconnect' : !controller.heartRate ? 'connect' : null
 
   const workout = controller.workout
   const view = snap.session
@@ -271,10 +292,20 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
             {controller.trainerName}
           </Pill>
           {controller.hrName && snap.hrConnection ? (
-            <Pill>
-              <ConnectionDot state={snap.hrConnection} />
-              {controller.hrName}
-            </Pill>
+            hrAction === 'reconnect' && !gateOpen ? (
+              <button type="button" aria-label="Reconnect heart rate" title="Reconnect heart rate" onClick={connectHr} disabled={hrBusy}
+                className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg">
+                <Pill>
+                  <ConnectionDot state={snap.hrConnection} />
+                  {controller.hrName}
+                </Pill>
+              </button>
+            ) : (
+              <Pill>
+                <ConnectionDot state={snap.hrConnection} />
+                {controller.hrName}
+              </Pill>
+            )
           ) : null}
         </div>
       </header>
@@ -341,6 +372,10 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
           onCancel={onCancel}
           notBegun={!snap.begun && !controller.restored}
           onReconnect={reconnect}
+          hrAction={hrAction}
+          onHr={connectHr}
+          hrBusy={hrBusy}
+          hrError={hrError}
           suspended={helpOpen}
           sound={settings.blockSound}
         />

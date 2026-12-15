@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HeartRateDevice, TrainerDevice } from './devices/types'
 import { RideController } from './ride/controller'
-import { reconnectActiveRide, type ActiveRide } from './ride/activeRide'
+import { connectHeartRate } from './devices/heartRate'
+import { connectActiveHeartRate, reconnectActiveRide, type ActiveRide } from './ride/activeRide'
 import type { Ride } from './storage/rides'
 import { DEFAULT_SETTINGS, loadSettings, type Settings } from './storage/settings'
 import type { Workout } from './workout/types'
@@ -74,6 +75,11 @@ function Screens() {
       const next = await reconnectActiveRide(active)
       setRoute(r => (r.name === 'ride' && r.active.controller === active.controller ? { name: 'ride', active: next } : r))
     }
+    // Also straight from the click: the strap may need the Bluetooth picker.
+    const onConnectHr = async () => {
+      const next = await connectActiveHeartRate(active, connectHeartRate)
+      setRoute(r => (r.name === 'ride' && r.active.controller === active.controller ? { name: 'ride', active: next } : r))
+    }
     return (
       <RideScreen
         controller={active.controller}
@@ -82,6 +88,7 @@ function Screens() {
           setRoute({ name: 'summary', ride, loadReleaseFailed, devices: { trainer: active.trainer, hr: active.controller.heartRate } })
         }
         onReconnect={onReconnect}
+        onConnectHr={onConnectHr}
         onCancel={() => {
           // The ride never began, so the controller stores nothing; the devices go as they do after a summary.
           active.controller.dispose().catch(() => {})
