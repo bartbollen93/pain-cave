@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BUTTON_SECONDARY } from '../components/buttons'
 import type { SessionView } from '../../engine/session'
-import type { ConnectionState } from '../../devices/types'
+import { reconnectHeartRate as reconnectHrm } from '../../devices/heartRate'
+import type { ConnectionState, HeartRateDevice } from '../../devices/types'
 import { GEARS } from '../../gears/gears'
 import { useShortcuts } from '../../keys/useShortcuts'
 import type { RideController, RideSnapshot } from '../../ride/controller'
+import { watchHeartRate } from '../../ride/hrRecovery'
 import { useRide } from '../../ride/useRide'
 import type { Ride } from '../../storage/rides'
 import type { Settings } from '../../storage/settings'
@@ -34,6 +36,8 @@ type Props = {
   onReconnect: () => Promise<void>
   // Cancel on the ready popup: leave before the ride began. No ride is kept.
   onCancel: () => void
+  // Finds the remembered strap again without the picker, for a strap that dropped during the ride.
+  reconnectHeartRate?: (id: string) => Promise<HeartRateDevice | null>
 }
 
 
@@ -153,8 +157,14 @@ function useTapToPause(active: boolean, pause: () => void) {
   }, [active])
 }
 
-export function RideScreen({ controller, settings, onFinish, onReconnect, onCancel }: Props) {
+export function RideScreen({ controller, settings, onFinish, onReconnect, onCancel, reconnectHeartRate = reconnectHrm }: Props) {
   const snap = useRide(controller)!
+  const reconnectHrRef = useRef(reconnectHeartRate)
+  useLayoutEffect(() => {
+    reconnectHrRef.current = reconnectHeartRate
+  })
+  // A dropped strap comes back on its own; a trainer reconnect brings a new controller and a new watcher.
+  useEffect(() => watchHeartRate(controller, id => reconnectHrRef.current(id)), [controller])
   const [helpOpen, setHelpOpen] = useState(false)
   useCountdownSound(snap.session, settings.blockSound)
   const [releaseDismissed, setReleaseDismissed] = useState(false)

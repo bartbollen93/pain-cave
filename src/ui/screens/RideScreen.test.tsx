@@ -5,6 +5,7 @@ import { createEmitter, createStateHolder } from '../../devices/common'
 import { createSimulatedTrainer } from '../../devices/simulated'
 import type { HeartRateDevice } from '../../devices/types'
 import { RideController } from '../../ride/controller'
+import { HR_RETRY_MS } from '../../ride/hrRecovery'
 import { resetDb } from '../../storage/db'
 import { DEFAULT_SETTINGS, type Settings } from '../../storage/settings'
 import type { Workout } from '../../workout/types'
@@ -44,6 +45,7 @@ afterEach(async () => {
 async function setup(opts: {
   workout?: Workout | null; failDrop?: boolean; ftpTest?: { avgW: number | null; seconds: number } | null
   settings?: Settings; start?: boolean; hr?: HeartRateDevice
+  reconnectHeartRate?: (id: string) => Promise<HeartRateDevice | null>
 } = {}) {
   const rideSettings = opts.settings ?? settings
   const sim = createSimulatedTrainer({ now })
@@ -59,7 +61,8 @@ async function setup(opts: {
   const onFinish = vi.fn()
   const onReconnect = vi.fn(async () => {})
   const user = userEvent.setup()
-  render(<RideScreen controller={c} settings={rideSettings} onFinish={onFinish} onReconnect={onReconnect} onCancel={() => {}} />)
+  render(<RideScreen controller={c} settings={rideSettings} onFinish={onFinish} onReconnect={onReconnect} onCancel={() => {}}
+    reconnectHeartRate={opts.reconnectHeartRate ?? (async () => null)} />)
   return { c, sim, user, onFinish, onReconnect }
 }
 
@@ -146,6 +149,23 @@ describe('RideScreen heart rate strap', () => {
     const pill = screen.getByText('Polar H10', { selector: 'header *' })
     expect(pill.querySelector('[data-part="chip-dot"]')).toHaveClass('bg-in-range')
     expect(within(screen.getByRole('dialog')).getByText('Polar H10 connected')).toBeInTheDocument()
+  })
+
+  it('reconnects a dropped strap on its own', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    try {
+      const strap = fakeStrap('strap')
+      const back = fakeStrap('strap')
+      const reconnectHeartRate = vi.fn(async () => back.device)
+      const { c } = await setup({ hr: strap.device, start: false, reconnectHeartRate })
+      act(() => strap.setState('disconnected'))
+      await act(() => vi.advanceTimersByTimeAsync(HR_RETRY_MS))
+      expect(reconnectHeartRate).toHaveBeenCalledWith('strap')
+      expect(c.heartRate).toBe(back.device)
+      expect(within(screen.getByRole('dialog')).getByText('Polar H10 connected')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows a dropped strap with a red dot in the header and as disconnected in the ride popup', async () => {
