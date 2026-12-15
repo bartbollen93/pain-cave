@@ -73,6 +73,27 @@ describe('RideScreen cadence', () => {
   })
 })
 
+describe('RideScreen ride times', () => {
+  it('shows elapsed and left as large readouts during a workout', async () => {
+    await setup()
+    const times = document.querySelector('[data-part="ride-times"]') as HTMLElement
+    expect(within(times).getByText('Elapsed')).toHaveAttribute('data-part', 'label')
+    expect(within(times).getByText('Left')).toHaveAttribute('data-part', 'label')
+    for (const name of ['elapsed', 'left']) {
+      const readout = times.querySelector(`[data-readout="${name}"]`) as HTMLElement
+      expect(readout).toHaveClass('text-[32px]', 'sm:text-[40px]')
+      expect(readout.textContent).toMatch(/^\d+:\d\d$/)
+    }
+  })
+
+  it('shows only elapsed as a large readout in a free ride', async () => {
+    await setup({ workout: null })
+    const times = document.querySelector('[data-part="ride-times"]') as HTMLElement
+    expect(times.querySelector('[data-readout="elapsed"]')).toHaveClass('text-[32px]')
+    expect(times.querySelector('[data-readout="left"]')).toBeNull()
+  })
+})
+
 describe('RideScreen in ERG', () => {
   it('shows the workout, the block line and the next block', async () => {
     await setup()

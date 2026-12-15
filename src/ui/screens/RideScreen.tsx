@@ -77,6 +77,16 @@ function readyInfo(
   return { summary, devices }
 }
 
+// One of the ride times under the stats: a small label above a number large enough to read from the saddle.
+function RideTime({ name, label, value, end }: { name: 'elapsed' | 'left'; label: string; value: string; end?: boolean }) {
+  return (
+    <span className={`flex flex-col gap-1.5${end ? ' items-end' : ''}`}>
+      <span data-part="label" className={LABEL}>{label}</span>
+      <span data-readout={name} className="theme-big font-numeric text-[32px] font-bold leading-none text-fg sm:text-[40px]">{value}</span>
+    </span>
+  )
+}
+
 function Pill({ children, strong }: { children: ReactNode; strong?: boolean }) {
   return (
     <span
@@ -281,22 +291,10 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
       </main>
 
       <section className="flex flex-col gap-2.5">
-        <div data-part="ride-times" className="flex justify-between text-[15px] text-muted">
-          {view && workout ? (
-            <>
-              <span>
-                Elapsed <strong className="text-fg">{clock(Math.floor(view.elapsedMs / 1000))}</strong>
-              </span>
-              <span>
-                Left <strong className="text-fg">{clock(Math.ceil((workout.totalSec * 1000 - view.elapsedMs) / 1000))}</strong>
-              </span>
-            </>
-          ) : (
-            <span>
-              Elapsed <strong className="text-fg">{clock(snap.rideSec)}</strong>
-            </span>
-          )}
+        <div data-part="ride-times" className="flex items-end justify-between gap-4 text-[15px] text-muted">
+          <RideTime name="elapsed" label="Elapsed" value={clock(elapsedSec)} />
           {snap.laps.length > 0 ? <span>Lap {snap.laps.length + 1}</span> : null}
+          {leftSec !== null ? <RideTime name="left" label="Left" value={clock(leftSec)} end /> : null}
         </div>
         {view && workout ? <WorkoutProfile workout={workout} ftp={settings.ftp} elapsedMs={view.elapsedMs} /> : null}
       </section>
