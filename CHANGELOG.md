@@ -4,6 +4,8 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 1.7.0 (2026-12-15)
+
 ### Added
 
 - Soft start: after Start, Resume or an automatic resume the trainer eases from half the ERG target to the full target over 10 seconds, so a hard interval does not hit at once after a break. The ERG chip reads "ERG easing in" meanwhile. Settings has a switch for it under During a ride.
