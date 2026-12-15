@@ -67,6 +67,17 @@ describe('SettingsDialog', () => {
     expect(screen.queryByLabelText('Spoken cues')).not.toBeInTheDocument()
   })
 
+  it('saves the mouse pointer options', async () => {
+    await open()
+    const after = screen.getByLabelText('Hide after')
+    await userEvent.clear(after)
+    await userEvent.type(after, '12')
+    await waitFor(async () => expect((await loadSettings()).hideCursorSec).toBe(12))
+    await userEvent.click(screen.getByLabelText('Hide the mouse pointer'))
+    await waitFor(async () => expect((await loadSettings()).hideCursor).toBe(false))
+    expect(screen.queryByLabelText('Hide after')).toBeNull()
+  })
+
   it('fills the preset CdA for a tt bike and hides drops', async () => {
     await open()
     await userEvent.selectOptions(screen.getByLabelText('Bike type'), 'tt')

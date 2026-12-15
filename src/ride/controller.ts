@@ -22,6 +22,8 @@ export type RideSnapshot = {
   session: SessionView | null; mode: RideMode; paused: boolean; connection: ConnectionState
   wattsAvg: number | null; wattsNow: number | null; targetW: number | null; margin: MarginState | null
   cadence: number | null; hr: number | null; hrZone: ZoneNumber | null
+  // The heart rate strap's connection, null when the ride has no strap.
+  hrConnection: ConnectionState | null
   // The cadence range of the current block, in any mode, and how the cadence sits against it (null when not riding).
   cadenceRange: [number, number] | null; cadenceState: MarginState | null
   speedKmh: number; distanceKm: number; position: Position; gear: Gear
@@ -74,12 +76,13 @@ export class RideController {
   readonly name: string
   readonly workout: Workout | null
   readonly trainerName: string
-  readonly hrName: string | null
   // The ride was restored from a saved one (a reload or a trainer reconnect), not started fresh.
   readonly restored: boolean
 
   private readonly trainer: TrainerDevice
-  private readonly hrDevice?: HeartRateDevice
+  private hrDevice?: HeartRateDevice
+  private hrConnection: ConnectionState | null = null
+  private hrUnsubs: (() => void)[] = []
   private readonly settings: Settings
   private readonly now: () => number
   private readonly resumeFrom?: Ride
@@ -178,7 +181,6 @@ export class RideController {
     this.name = this.ride.name
     this.workout = this.session?.workout ?? null
     this.trainerName = deps.trainer.name
-    this.hrName = deps.hr?.name ?? null
     this.restored = deps.resume !== undefined
     this.ftpTestPower = r?.ftpTestPower ?? EMPTY_POWER
     this.recorded = this.restored
@@ -212,18 +214,7 @@ export class RideController {
       }),
       this.trainer.onState(s => this.onTrainerState(s)),
     )
-    if (this.hrDevice) {
-      this.unsubs.push(
-        this.hrDevice.onHr(bpm => {
-          // A strap without skin contact can report 0: that is no reading, not a heart rate.
-          this.hr = bpm > 0 ? bpm : null
-          this.lastHrAt = this.now()
-        }),
-        this.hrDevice.onState(s => {
-          if (s === 'disconnected') this.hr = null
-        }),
-      )
-    }
+    if (this.hrDevice) this.listenToHr(this.hrDevice)
     if (typeof window !== 'undefined') {
       const onUnload = () => {
         this.trainer.dropLoad().catch(() => {})
@@ -378,6 +369,7 @@ export class RideController {
     if (this.isRiding()) this.recordUpTo(this.now())
     this.disposed = true
     for (const off of this.unsubs.splice(0)) off()
+    for (const off of this.hrUnsubs.splice(0)) off()
     this.releaseWakeLock()
     return this.started && !this.finished ? this.flush() : this.flushChain
   }
@@ -678,6 +670,49 @@ export class RideController {
     }
   }
 
+  get heartRate(): HeartRateDevice | undefined {
+    return this.hrDevice
+  }
+
+  get hrName(): string | null {
+    return this.hrDevice?.name ?? null
+  }
+
+  // Takes a new strap, for one reconnected during the ride, and lets the old one go. A device object with the
+  // same id shares its connection with the new one, so that one is not disconnected. After dispose the
+  // ride takes nothing: the new strap is let go instead.
+  setHeartRate(device: HeartRateDevice | null): void {
+    if (this.disposed) {
+      device?.disconnect().catch(() => {})
+      return
+    }
+    const old = this.hrDevice
+    if (device === old) return
+    for (const off of this.hrUnsubs.splice(0)) off()
+    this.hr = null
+    this.hrConnection = null
+    this.hrDevice = device ?? undefined
+    if (old && old.id !== device?.id) old.disconnect().catch(() => {})
+    if (device) this.listenToHr(device)
+    this.emit()
+  }
+
+  private listenToHr(device: HeartRateDevice): void {
+    this.hrUnsubs.push(
+      device.onHr(bpm => {
+        // A strap without skin contact can report 0: that is no reading, not a heart rate.
+        this.hr = bpm > 0 ? bpm : null
+        this.lastHrAt = this.now()
+      }),
+      device.onState(s => {
+        this.hrConnection = s
+        if (s === 'disconnected') this.hr = null
+        // onState calls back straight away; the constructor computes the first snapshot itself.
+        if (this.snapshot) this.emit()
+      }),
+    )
+  }
+
   private releaseWakeLock(): void {
     const lock = this.wakeLock
     this.wakeLock = null
@@ -709,6 +744,7 @@ export class RideController {
       cadenceState: this.isRiding() && cadenceRange ? cadenceState(cadence, cadenceRange[0], cadenceRange[1]) : null,
       hr,
       hrZone: hr === null ? null : hrZone(hr, hrZoneUppers(this.settings.hrZones)),
+      hrConnection: this.hrDevice ? this.hrConnection : null,
       speedKmh: this.speedMs * 3.6,
       distanceKm: this.distanceM / 1000,
       position: this.position,

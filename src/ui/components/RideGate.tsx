@@ -30,6 +30,11 @@ type Props = {
   // Beep on 3, 2 and 1 and play the go tone when the countdown ends, like the block countdown (the Countdown beep setting).
   sound?: boolean
   onReconnect: () => void
+  // The heart rate strap button: connect a strap the ride has none of, reconnect one that dropped, or none.
+  hrAction?: 'connect' | 'reconnect' | null
+  onHr?: () => void
+  hrBusy?: boolean
+  hrError?: string | null
   // Another dialog (the shortcut list) is on top: leave focus alone until it closes.
   suspended: boolean
 }
@@ -222,6 +227,18 @@ export function RideGate(props: Props) {
       )
   }
 
+  // Not while counting down, and not while the trainer is gone: then only the trainer matters.
+  const hrButton =
+    // The error goes with the button: once the strap is back there is nothing left to report.
+    !counting && state !== 'disconnected' && props.onHr && props.hrAction ? (
+      <div data-part="gate-hr" className="flex flex-col items-start gap-2">
+        <button type="button" className={secondaryClass} onClick={guarded(props.onHr)} disabled={props.hrBusy}>
+          {props.hrBusy ? 'Connecting heart rate' : props.hrAction === 'connect' ? 'Connect heart rate' : 'Reconnect heart rate'}
+        </button>
+        {props.hrError ? <span className="text-base text-out">{props.hrError}</span> : null}
+      </div>
+    ) : null
+
   const hint = counting
     ? 'Space, Enter or Escape cancels'
     : state === 'ready'
@@ -323,6 +340,8 @@ export function RideGate(props: Props) {
           <div data-testid="gate-body" data-part="gate-body" className={`flex min-w-0 flex-col gap-4 ${state === 'ready' ? 'h-36 justify-center' : ''}`}>
             {body}
           </div>
+
+          {hrButton}
 
           <div data-testid="gate-footer" data-part="gate-footer" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <span data-part="gate-hint" className="text-[15px] text-muted">{hint}</span>

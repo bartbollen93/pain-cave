@@ -12,7 +12,9 @@ export type Settings = {
   ftp: number; riderKg: number | null; maxHr: number
   bikeType: BikeType; bikeKg: number; cda: Record<Position, number | null>
   powerWindowSec: 1 | 3 | 10; marginPct: number; targetStepW: number; sessionStepPct: number
-  keepAwake: boolean; blockSound: boolean; planUrl: string; hrZones: HrZoneBasis; startGear: number
+  keepAwake: boolean; blockSound: boolean; planUrl: string;
+  // Hide the mouse pointer on the ride screen after hideCursorSec seconds without mouse movement.
+  hideCursor: boolean; hideCursorSec: number; hrZones: HrZoneBasis; startGear: number
   shortcuts: Record<Action, Binding>; theme: ThemeName
   devices: { trainerId?: string; hrId?: string }
   // The rider's name, empty until they give one, and whether they went through the first-start welcome.
@@ -41,6 +43,8 @@ export const DEFAULT_SETTINGS: Settings = {
   sessionStepPct: 1,
   keepAwake: true,
   blockSound: true,
+  hideCursor: true,
+  hideCursorSec: 5,
   // The workdesk training plan endpoint, for example http://localhost:3000/api/training/ride. Empty: no plan card.
   planUrl: '',
   hrZones: { kind: 'max', maxHr: 192 },
@@ -68,6 +72,13 @@ export const DEFAULT_SETTINGS: Settings = {
   simulateDevices: false,
 }
 
+// The seconds a rider can pick before the pointer hides.
+export const HIDE_CURSOR_SEC_RANGE = [2, 60] as const
+
+function validHideCursorSec(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= HIDE_CURSOR_SEC_RANGE[0] && v <= HIDE_CURSOR_SEC_RANGE[1]
+}
+
 export function mergeSettings(saved: Partial<Settings> | undefined): Settings {
   const d = DEFAULT_SETTINGS
   // Spoken cues were removed; older records still carry the flag.
@@ -80,6 +91,7 @@ export function mergeSettings(saved: Partial<Settings> | undefined): Settings {
     shortcuts: { ...d.shortcuts, ...s.shortcuts },
     devices: { ...d.devices, ...s.devices },
     ftpHistory: Array.isArray(s.ftpHistory) ? s.ftpHistory : [],
+    hideCursorSec: validHideCursorSec(s.hideCursorSec) ? s.hideCursorSec : d.hideCursorSec,
   }
 }
 

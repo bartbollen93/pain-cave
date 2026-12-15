@@ -195,7 +195,7 @@ it('loads the ride behind a Start popup and sends nothing until Start', async ()
   })
   expect(setTargetPower).not.toHaveBeenCalled()
   expect(send).not.toHaveBeenCalled()
-  expect(screen.getByText('Elapsed').textContent).toBe('Elapsed 0:00')
+  expect(document.querySelector('[data-readout="elapsed"]')?.textContent).toBe('0:00')
   await user.click(within(dialog).getByRole('button', { name: 'Start' }))
   await act(async () => {
     await vi.advanceTimersByTimeAsync(2900)
@@ -209,7 +209,7 @@ it('loads the ride behind a Start popup and sends nothing until Start', async ()
     await vi.advanceTimersByTimeAsync(2000)
   })
   expect(send).toHaveBeenCalled()
-  expect(screen.getByText('Elapsed').textContent).toMatch(/^Elapsed 0:0[12]$/)
+  expect(document.querySelector('[data-readout="elapsed"]')?.textContent).toMatch(/^0:0[12]$/)
 })
 
 it('Cancel on the ready popup returns to start and stores no ride', async () => {

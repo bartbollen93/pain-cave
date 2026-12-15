@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createEmitter, createStateHolder } from '../../devices/common'
 import { createSimulatedTrainer } from '../../devices/simulated'
+import type { HeartRateDevice } from '../../devices/types'
 import { RideController } from '../../ride/controller'
+import { HR_RETRY_MS } from '../../ride/hrRecovery'
 import { resetDb } from '../../storage/db'
 import { DEFAULT_SETTINGS, type Settings } from '../../storage/settings'
 import type { Workout } from '../../workout/types'
@@ -22,6 +25,14 @@ const workout: Workout = {
   ],
 }
 
+function fakeStrap(id = 'strap', name = 'Polar H10') {
+  const state = createStateHolder('connected')
+  const device: HeartRateDevice = {
+    id, name, onHr: cb => createEmitter<[number, number]>().on(cb), onState: state.on, disconnect: vi.fn(async () => {}),
+  }
+  return { device, setState: state.set }
+}
+
 const cleanup: (() => Promise<unknown>)[] = []
 beforeEach(async () => {
   await resetDb()
@@ -33,12 +44,16 @@ afterEach(async () => {
 
 async function setup(opts: {
   workout?: Workout | null; failDrop?: boolean; ftpTest?: { avgW: number | null; seconds: number } | null
+  settings?: Settings; start?: boolean; hr?: HeartRateDevice
+  reconnectHeartRate?: (id: string) => Promise<HeartRateDevice | null>
+  onConnectHr?: () => Promise<void>
 } = {}) {
+  const rideSettings = opts.settings ?? settings
   const sim = createSimulatedTrainer({ now })
   if (opts.failDrop) vi.spyOn(sim, 'dropLoad').mockRejectedValue(new Error('not confirmed'))
-  const c = new RideController({ trainer: sim, settings, workout: opts.workout === undefined ? workout : opts.workout, now })
+  const c = new RideController({ trainer: sim, hr: opts.hr, settings: rideSettings, workout: opts.workout === undefined ? workout : opts.workout, now })
   cleanup.push(() => c.dispose(), () => sim.disconnect())
-  await c.start()
+  await c.start({ paused: opts.start === false })
   await c.tick()
   if (opts.ftpTest !== undefined) {
     const real = c.getSnapshot()
@@ -47,7 +62,8 @@ async function setup(opts: {
   const onFinish = vi.fn()
   const onReconnect = vi.fn(async () => {})
   const user = userEvent.setup()
-  render(<RideScreen controller={c} settings={settings} onFinish={onFinish} onReconnect={onReconnect} onCancel={() => {}} />)
+  render(<RideScreen controller={c} settings={rideSettings} onFinish={onFinish} onReconnect={onReconnect} onCancel={() => {}}
+    reconnectHeartRate={opts.reconnectHeartRate ?? (async () => null)} onConnectHr={opts.onConnectHr} />)
   return { c, sim, user, onFinish, onReconnect }
 }
 
@@ -70,6 +86,178 @@ describe('RideScreen cadence', () => {
     const { c } = await setup({ workout: cadenceWorkout })
     act(() => c.toggleErg())
     expect(screen.getByRole('img', { name: /^(Cadence|No cadence).*105 to 110 rpm$/ })).toBeInTheDocument()
+  })
+})
+
+describe('RideScreen ride times', () => {
+  it('shows elapsed and left as large readouts during a workout', async () => {
+    await setup()
+    const times = document.querySelector('[data-part="ride-times"]') as HTMLElement
+    expect(within(times).getByText('Elapsed')).toHaveAttribute('data-part', 'label')
+    expect(within(times).getByText('Left')).toHaveAttribute('data-part', 'label')
+    for (const name of ['elapsed', 'left']) {
+      const readout = times.querySelector(`[data-readout="${name}"]`) as HTMLElement
+      expect(readout).toHaveClass('text-[32px]', 'sm:text-[40px]')
+      expect(readout.textContent).toMatch(/^\d+:\d\d$/)
+    }
+  })
+
+  it('shows only elapsed as a large readout in a free ride', async () => {
+    await setup({ workout: null })
+    const times = document.querySelector('[data-part="ride-times"]') as HTMLElement
+    expect(times.querySelector('[data-readout="elapsed"]')).toHaveClass('text-[32px]')
+    expect(times.querySelector('[data-readout="left"]')).toBeNull()
+  })
+})
+
+describe('RideScreen mouse pointer', () => {
+  afterEach(() => vi.useRealTimers())
+  const root = () => document.querySelector('[data-cursor]') as HTMLElement
+  // Only the timeouts are faked, and they still advance on their own, so the ride setup runs as usual.
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true }))
+
+  it('hides the pointer after the idle time and shows it again on a mouse move', async () => {
+    await setup({ settings: { ...settings, hideCursor: true, hideCursorSec: 5 } })
+    expect(root()).toHaveAttribute('data-cursor', 'shown')
+    act(() => vi.advanceTimersByTime(5000))
+    expect(root()).toHaveAttribute('data-cursor', 'hidden')
+    expect(root()).toHaveClass('cursor-none')
+    fireEvent.mouseMove(document)
+    expect(root()).toHaveAttribute('data-cursor', 'shown')
+    expect(root()).not.toHaveClass('cursor-none')
+  })
+
+  it('shows the pointer on a mouse move while the ride popup is open', async () => {
+    await setup({ settings: { ...settings, hideCursor: true, hideCursorSec: 5 }, start: false })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(5000))
+    expect(root()).toHaveAttribute('data-cursor', 'hidden')
+    fireEvent.mouseMove(document)
+    expect(root()).toHaveAttribute('data-cursor', 'shown')
+  })
+
+  it('keeps the pointer when the setting is off', async () => {
+    await setup({ settings: { ...settings, hideCursor: false, hideCursorSec: 5 } })
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(root()).toHaveAttribute('data-cursor', 'shown')
+  })
+})
+
+describe('RideScreen heart rate strap', () => {
+  it('offers Reconnect heart rate in the paused popup when the strap dropped', async () => {
+    const strap = fakeStrap()
+    const onConnectHr = vi.fn(async () => {})
+    const { user } = await setup({ hr: strap.device, start: false, onConnectHr })
+    act(() => strap.setState('disconnected'))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reconnect heart rate' }))
+    expect(onConnectHr).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers Connect heart rate in a ride without a strap', async () => {
+    await setup({ start: false, onConnectHr: async () => {} })
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Connect heart rate' })).toBeInTheDocument()
+  })
+
+  it('offers no strap button while the strap is connected', async () => {
+    await setup({ hr: fakeStrap().device, start: false, onConnectHr: async () => {} })
+    expect(screen.queryByRole('button', { name: /heart rate/ })).toBeNull()
+  })
+
+  it('shows Connecting heart rate while it connects, then the error when it fails', async () => {
+    const strap = fakeStrap()
+    let fail!: (e: Error) => void
+    const onConnectHr = vi.fn(() => new Promise<void>((_, reject) => { fail = reject }))
+    const { user } = await setup({ hr: strap.device, start: false, onConnectHr })
+    act(() => strap.setState('disconnected'))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Reconnect heart rate' }))
+    expect(within(dialog).getByRole('button', { name: 'Connecting heart rate' })).toBeDisabled()
+    await act(async () => fail(new Error('out of range')))
+    expect(within(dialog).getByText('Could not connect the heart rate strap: out of range')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Reconnect heart rate' })).toBeEnabled()
+  })
+
+  it('drops the strap error once the strap is back', async () => {
+    const strap = fakeStrap('strap')
+    const back = fakeStrap('strap')
+    const onConnectHr = vi.fn(async () => {
+      throw new Error('out of range')
+    })
+    const { c, user } = await setup({ hr: strap.device, start: false, onConnectHr })
+    act(() => strap.setState('disconnected'))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Reconnect heart rate' }))
+    expect(within(dialog).getByText(/Could not connect the heart rate strap/)).toBeInTheDocument()
+    act(() => c.setHeartRate(back.device))
+    expect(within(dialog).queryByText(/Could not connect the heart rate strap/)).toBeNull()
+  })
+
+  it('shows no error when the rider closes the picker', async () => {
+    const strap = fakeStrap()
+    const onConnectHr = vi.fn(async () => {
+      throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError')
+    })
+    const { user } = await setup({ hr: strap.device, start: false, onConnectHr })
+    act(() => strap.setState('disconnected'))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reconnect heart rate' }))
+    expect(screen.queryByText(/Could not connect the heart rate strap/)).toBeNull()
+  })
+
+  it('offers only the trainer reconnect while the trainer is gone', async () => {
+    const strap = fakeStrap()
+    const { sim } = await setup({ hr: strap.device, start: false, onConnectHr: async () => {} })
+    act(() => strap.setState('disconnected'))
+    act(() => sim.failNow())
+    expect(await screen.findByText('Trainer disconnected')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /heart rate/ })).toBeNull()
+  })
+
+  it('turns the header pill into a reconnect button while riding, and a tap on it does not pause', async () => {
+    const strap = fakeStrap()
+    const onConnectHr = vi.fn(async () => {})
+    const { c } = await setup({ hr: strap.device, onConnectHr })
+    expect(screen.queryByRole('button', { name: 'Reconnect heart rate' })).toBeNull()
+    act(() => strap.setState('disconnected'))
+    const pill = screen.getByRole('button', { name: 'Reconnect heart rate' })
+    fireEvent.pointerDown(pill, { pointerType: 'touch' })
+    fireEvent.click(pill)
+    expect(onConnectHr).toHaveBeenCalledTimes(1)
+    expect(c.getSnapshot().paused).toBe(false)
+  })
+
+  it('shows a connected strap with a green dot in the header and the ride popup', async () => {
+    const strap = fakeStrap()
+    await setup({ hr: strap.device, start: false })
+    const pill = screen.getByText('Polar H10', { selector: 'header *' })
+    expect(pill.querySelector('[data-part="chip-dot"]')).toHaveClass('bg-in-range')
+    expect(within(screen.getByRole('dialog')).getByText('Polar H10 connected')).toBeInTheDocument()
+  })
+
+  it('reconnects a dropped strap on its own', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    try {
+      const strap = fakeStrap('strap')
+      const back = fakeStrap('strap')
+      const reconnectHeartRate = vi.fn(async () => back.device)
+      const { c } = await setup({ hr: strap.device, start: false, reconnectHeartRate })
+      act(() => strap.setState('disconnected'))
+      await act(() => vi.advanceTimersByTimeAsync(HR_RETRY_MS))
+      expect(reconnectHeartRate).toHaveBeenCalledWith('strap')
+      expect(c.heartRate).toBe(back.device)
+      expect(within(screen.getByRole('dialog')).getByText('Polar H10 connected')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows a dropped strap with a red dot in the header and as disconnected in the ride popup', async () => {
+    const strap = fakeStrap()
+    await setup({ hr: strap.device, start: false })
+    act(() => strap.setState('disconnected'))
+    const pill = screen.getByText('Polar H10', { selector: 'header *' })
+    expect(pill.querySelector('[data-part="chip-dot"]')).toHaveClass('bg-out')
+    const line = within(screen.getByRole('dialog')).getByText('Polar H10 disconnected')
+    expect(line.parentElement?.querySelector('[data-status]')).toHaveAttribute('data-status', 'off')
   })
 })
 

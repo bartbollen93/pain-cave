@@ -12,16 +12,16 @@ export type ActiveRide = {
   trainerId?: string
   // The trainer was connected through the remembered-device flow, so a newly picked one is remembered too.
   rememberTrainer: boolean
-  // App owns the devices while riding and disconnects them when the rider leaves the summary.
+  // App owns the trainer while riding and disconnects it when the rider leaves the summary.
+  // The heart rate strap lives in the controller (controller.heartRate), which can swap it during the ride.
   trainer: TrainerDevice
-  hr?: HeartRateDevice
 }
 
 // Call straight from the click, so connect() inside reconnectRide still has the user gesture.
 export async function reconnectActiveRide(active: ActiveRide): Promise<ActiveRide> {
   const { controller, trainer } = await reconnectRide({
     old: active.controller, connect: active.connect, trainerId: active.trainerId,
-    settings: active.settings, hr: active.hr,
+    settings: active.settings,
   })
   // A different trainer was picked: let the old one go. The same device shares its GATT server
   // with the new connection, so disconnecting the old object would cut the new one.
@@ -38,4 +38,25 @@ export async function reconnectActiveRide(active: ActiveRide): Promise<ActiveRid
     }
   }
   return { ...active, controller, trainer, trainerId: trainer.id, settings }
+}
+
+// Call straight from the click: connect() may open the Bluetooth picker, which needs the user gesture.
+// Tries the ride's strap (or the remembered one) first, hands the strap to the ride, and remembers a newly
+// picked one, like the start screen does. A failed connect leaves the ride's strap as it was.
+export async function connectActiveHeartRate(
+  active: ActiveRide,
+  connect: (rememberedId?: string) => Promise<HeartRateDevice>,
+): Promise<ActiveRide> {
+  const hr = await connect(active.controller.heartRate?.id ?? active.settings.devices.hrId)
+  active.controller.setHeartRate(hr)
+  if (hr.id === active.settings.devices.hrId) return active
+  const settings = { ...active.settings, devices: { ...active.settings.devices, hrId: hr.id } }
+  try {
+    const stored = await loadSettings()
+    await saveSettings({ ...stored, devices: { ...stored.devices, hrId: hr.id } })
+  } catch (e) {
+    // The ride goes on; the start screen asks for the strap again next time.
+    console.warn('Could not remember the heart rate strap', e)
+  }
+  return { ...active, settings }
 }

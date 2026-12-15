@@ -13,7 +13,7 @@ import { backupFileName, exportBackup, importBackup } from '../../storage/backup
 import { deleteAllRides } from '../../storage/rides'
 import { chooseFolder, folderSupported, forgetFolder, getFolder } from '../../storage/folder'
 import { isStoragePersisted } from '../../storage/persist'
-import { cdaForBike, DEFAULT_SETTINGS, loadSettings, type Action } from '../../storage/settings'
+import { cdaForBike, DEFAULT_SETTINGS, HIDE_CURSOR_SEC_RANGE, loadSettings, type Action } from '../../storage/settings'
 
 // onChanged: called once something is saved, so the screen behind can read its data again when the popup closes.
 type Props = { onClose: () => void; onProfile: () => void; onChanged?: () => void }
@@ -270,6 +270,12 @@ export function SettingsDialog({ onClose, onProfile, onChanged = () => {} }: Pro
               onCommit={(n) => update({ sessionStepPct: n })} />
             <Toggle label="Keep screen awake" hint="Stops the screen from dimming while you ride" checked={s.keepAwake} onChange={(on) => update({ keepAwake: on })} />
             <Toggle label="Countdown beep" hint="3, 2, 1 beeps before the start and each block change" checked={s.blockSound} onChange={(on) => update({ blockSound: on })} />
+            <Toggle label="Hide the mouse pointer" hint="Hides the pointer during a ride when the mouse is still" checked={s.hideCursor} onChange={(on) => update({ hideCursor: on })} />
+            {s.hideCursor ? (
+              <NumberField label="Hide after" hint="Seconds without mouse movement" value={s.hideCursorSec}
+                min={HIDE_CURSOR_SEC_RANGE[0]} max={HIDE_CURSOR_SEC_RANGE[1]} step={1} unit="s"
+                onCommit={(n) => { if (Number.isInteger(n)) update({ hideCursorSec: n }) }} />
+            ) : null}
           </Section>
 
           <Section raised id="virtual-gears" title="Virtual gears" description={`Free rides use ${GEAR_COUNT} virtual gears, from 34 x 34 to 50 x 11.`}>

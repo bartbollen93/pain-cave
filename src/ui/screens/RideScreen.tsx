@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BUTTON_SECONDARY } from '../components/buttons'
 import type { SessionView } from '../../engine/session'
+import { reconnectHeartRate as reconnectHrm } from '../../devices/heartRate'
+import type { ConnectionState, HeartRateDevice } from '../../devices/types'
 import { GEARS } from '../../gears/gears'
 import { useShortcuts } from '../../keys/useShortcuts'
 import type { RideController, RideSnapshot } from '../../ride/controller'
+import { watchHeartRate } from '../../ride/hrRecovery'
 import { useRide } from '../../ride/useRide'
 import type { Ride } from '../../storage/rides'
 import type { Settings } from '../../storage/settings'
@@ -21,6 +24,7 @@ import { ShortcutHelp } from '../components/ShortcutHelp'
 import { StatCard } from '../components/StatCard'
 import { WorkoutProfile } from '../components/WorkoutProfile'
 import { hrZoneFill, hrZoneUppers } from '../../metrics/zones'
+import { useIdleCursor } from '../components/useIdleCursor'
 import { LABEL } from '../components/zoneClasses'
 
 type Props = {
@@ -32,10 +36,18 @@ type Props = {
   onReconnect: () => Promise<void>
   // Cancel on the ready popup: leave before the ride began. No ride is kept.
   onCancel: () => void
+  // Finds the remembered strap again without the picker, for a strap that dropped during the ride.
+  reconnectHeartRate?: (id: string) => Promise<HeartRateDevice | null>
+  // Runs from the click on the heart rate button, so the Bluetooth picker gets its user gesture.
+  // Without it the ride screen offers no strap button.
+  onConnectHr?: () => Promise<void>
 }
 
 
 const pad = (n: number) => String(n).padStart(2, '0')
+
+// Buttons set their own pointer cursor, so the hidden cursor has to reach every element under the root.
+const HIDE_CURSOR = ' cursor-none [&_*]:cursor-none'
 
 function clock(sec: number): string {
   const s = Math.max(0, sec)
@@ -61,7 +73,7 @@ function blockWhat(view: SessionView, workout: Workout, ftp: number): string {
 
 // The ready popup: what the ride is, then one line per device.
 function readyInfo(
-  c: RideController, connection: RideSnapshot['connection'], view: SessionView | null, workout: Workout | null,
+  c: RideController, snap: RideSnapshot, view: SessionView | null, workout: Workout | null,
 ): { summary: string; devices: { label: string; connected: boolean }[] } {
   let summary = 'ERG off, virtual gears'
   if (workout && view) {
@@ -69,12 +81,27 @@ function readyInfo(
     summary = view.targetW === null ? `${length}, starts with free riding` : `${length}, starts at ${view.targetW} W`
   }
   const devices = [
-    { label: `${c.trainerName} ${connection}`, connected: connection === 'connected' },
-    c.hrName
-      ? { label: `${c.hrName} connected`, connected: true }
+    { label: `${c.trainerName} ${snap.connection}`, connected: snap.connection === 'connected' },
+    c.hrName && snap.hrConnection
+      ? { label: `${c.hrName} ${snap.hrConnection}`, connected: snap.hrConnection === 'connected' }
       : { label: 'Heart rate not connected, optional', connected: false },
   ]
   return { summary, devices }
+}
+
+// One of the ride times under the stats: a small label above a number large enough to read from the saddle.
+function RideTime({ name, label, value, end }: { name: 'elapsed' | 'left'; label: string; value: string; end?: boolean }) {
+  return (
+    <span className={`flex flex-col gap-1.5${end ? ' items-end' : ''}`}>
+      <span data-part="label" className={LABEL}>{label}</span>
+      <span data-readout={name} className="theme-big font-numeric text-[32px] font-bold leading-none text-fg sm:text-[40px]">{value}</span>
+    </span>
+  )
+}
+
+function ConnectionDot({ state }: { state: ConnectionState }) {
+  const tone = state === 'disconnected' ? 'bg-out' : state === 'connected' ? 'bg-in-range' : 'bg-near'
+  return <span aria-hidden="true" data-part="chip-dot" className={`size-2 rounded-full ${tone}`} />
 }
 
 function Pill({ children, strong }: { children: ReactNode; strong?: boolean }) {
@@ -133,13 +160,23 @@ function useTapToPause(active: boolean, pause: () => void) {
   }, [active])
 }
 
-export function RideScreen({ controller, settings, onFinish, onReconnect, onCancel }: Props) {
+export function RideScreen({
+  controller, settings, onFinish, onReconnect, onCancel, reconnectHeartRate = reconnectHrm, onConnectHr,
+}: Props) {
   const snap = useRide(controller)!
+  const reconnectHrRef = useRef(reconnectHeartRate)
+  useLayoutEffect(() => {
+    reconnectHrRef.current = reconnectHeartRate
+  })
+  // A dropped strap comes back on its own; a trainer reconnect brings a new controller and a new watcher.
+  useEffect(() => watchHeartRate(controller, id => reconnectHrRef.current(id)), [controller])
   const [helpOpen, setHelpOpen] = useState(false)
   useCountdownSound(snap.session, settings.blockSound)
   const [releaseDismissed, setReleaseDismissed] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
   const [reconnectError, setReconnectError] = useState<string | null>(null)
+  const [hrBusy, setHrBusy] = useState(false)
+  const [hrError, setHrError] = useState<string | null>(null)
 
   // A new failure after a dismissed one shows the banner again.
   if (!snap.loadReleaseFailed && releaseDismissed) setReleaseDismissed(false)
@@ -180,6 +217,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
     help: toggleHelp,
   })
   useTapToPause(!gateOpen && !helpOpen, () => void controller.togglePause())
+  const cursorHidden = useIdleCursor(settings.hideCursor, settings.hideCursorSec * 1000)
 
   function reconnect() {
     setReconnectError(null)
@@ -188,6 +226,20 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
       .catch((e: unknown) => setReconnectError(`Could not reconnect: ${e instanceof Error ? e.message : 'unknown error'}`))
       .finally(() => setReconnecting(false))
   }
+
+  function connectHr() {
+    if (!onConnectHr) return
+    setHrError(null)
+    setHrBusy(true)
+    onConnectHr()
+      .catch((e: unknown) => {
+        // Closing the picker is not an error.
+        if (e instanceof DOMException && e.name === 'NotFoundError') return
+        setHrError(`Could not connect the heart rate strap: ${e instanceof Error ? e.message : 'unknown error'}`)
+      })
+      .finally(() => setHrBusy(false))
+  }
+  const hrAction = !onConnectHr ? null : snap.hrConnection === 'disconnected' ? 'reconnect' : !controller.heartRate ? 'connect' : null
 
   const workout = controller.workout
   const view = snap.session
@@ -217,7 +269,10 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
     ) : null
 
   return (
-    <div className="flex min-h-screen flex-col gap-4 bg-bg px-4 pt-5 pb-5 text-fg sm:gap-6 sm:px-6 sm:pt-8 sm:pb-6 lg:px-10">
+    <div
+      data-cursor={cursorHidden ? 'hidden' : 'shown'}
+      className={`flex min-h-screen flex-col gap-4 bg-bg px-4 pt-5 pb-5 text-fg sm:gap-6 sm:px-6 sm:pt-8 sm:pb-6 lg:px-10${cursorHidden ? HIDE_CURSOR : ''}`}
+    >
       {gateOpen ? null : releaseBanner}
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
@@ -233,14 +288,25 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
             {erg ? `ERG ${snap.targetW} W` : 'ERG off'}
           </Pill>
           <Pill>
-            <span
-              aria-hidden="true"
-              data-part="chip-dot"
-              className={`size-2 rounded-full ${disconnected ? 'bg-out' : snap.connection === 'connected' ? 'bg-in-range' : 'bg-near'}`}
-            />
+            <ConnectionDot state={snap.connection} />
             {controller.trainerName}
           </Pill>
-          {controller.hrName ? <Pill>{controller.hrName}</Pill> : null}
+          {controller.hrName && snap.hrConnection ? (
+            hrAction === 'reconnect' && !gateOpen ? (
+              <button type="button" aria-label="Reconnect heart rate" title="Reconnect heart rate" onClick={connectHr} disabled={hrBusy}
+                className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg">
+                <Pill>
+                  <ConnectionDot state={snap.hrConnection} />
+                  {controller.hrName}
+                </Pill>
+              </button>
+            ) : (
+              <Pill>
+                <ConnectionDot state={snap.hrConnection} />
+                {controller.hrName}
+              </Pill>
+            )
+          ) : null}
         </div>
       </header>
 
@@ -281,22 +347,10 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
       </main>
 
       <section className="flex flex-col gap-2.5">
-        <div data-part="ride-times" className="flex justify-between text-[15px] text-muted">
-          {view && workout ? (
-            <>
-              <span>
-                Elapsed <strong className="text-fg">{clock(Math.floor(view.elapsedMs / 1000))}</strong>
-              </span>
-              <span>
-                Left <strong className="text-fg">{clock(Math.ceil((workout.totalSec * 1000 - view.elapsedMs) / 1000))}</strong>
-              </span>
-            </>
-          ) : (
-            <span>
-              Elapsed <strong className="text-fg">{clock(snap.rideSec)}</strong>
-            </span>
-          )}
+        <div data-part="ride-times" className="flex items-end justify-between gap-4 text-[15px] text-muted">
+          <RideTime name="elapsed" label="Elapsed" value={clock(elapsedSec)} />
           {snap.laps.length > 0 ? <span>Lap {snap.laps.length + 1}</span> : null}
+          {leftSec !== null ? <RideTime name="left" label="Left" value={clock(leftSec)} end /> : null}
         </div>
         {view && workout ? <WorkoutProfile workout={workout} ftp={settings.ftp} elapsedMs={view.elapsedMs} /> : null}
       </section>
@@ -307,7 +361,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
         <RideGate
           state={gateState}
           rideName={workout ? controller.name : 'Free ride'}
-          {...readyInfo(controller, snap.connection, view, workout)}
+          {...readyInfo(controller, snap, view, workout)}
           elapsed={clock(elapsedSec)}
           left={leftSec === null ? null : clock(leftSec)}
           warning={releaseBanner}
@@ -318,6 +372,10 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
           onCancel={onCancel}
           notBegun={!snap.begun && !controller.restored}
           onReconnect={reconnect}
+          hrAction={hrAction}
+          onHr={connectHr}
+          hrBusy={hrBusy}
+          hrError={hrError}
           suspended={helpOpen}
           sound={settings.blockSound}
         />
