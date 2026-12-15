@@ -1,4 +1,5 @@
 export type Position = 'hoods' | 'drops' | 'aero'
+export const POSITIONS: Position[] = ['hoods', 'drops', 'aero']
 export type BikeType = 'road' | 'road-clipons' | 'gravel' | 'tt'
 
 // CdA in m²

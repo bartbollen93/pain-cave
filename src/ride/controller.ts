@@ -10,6 +10,7 @@ import { rideStats } from '../metrics/rideStats'
 import { EMPTY_POWER, addPower, powerTotalAverage, rollingAverage, type PowerTotal, type Sample } from '../metrics/power'
 import { hrZone, hrZoneUppers, type ZoneNumber } from '../metrics/zones'
 import { steadySpeed, stepSpeed, type Position, type RiderParams } from '../physics/speed'
+import { POSITIONS } from '../physics/bikes'
 import { appendSamples, createRide, getSamples, updateRide, type Ride, type RideSample } from '../storage/rides'
 import type { Settings } from '../storage/settings'
 import type { Workout } from '../workout/types'
@@ -61,7 +62,6 @@ const GEAR_INTERVAL_MS = 1000
 const POWER_KEEP_MS = 11_000
 const TRAINER_STALE_MS = 3000
 const HR_STALE_MS = 5000
-const POSITIONS: Position[] = ['hoods', 'drops', 'aero']
 
 type WakeLockSentinelLike = { release(): Promise<void> }
 type WakeLockLike = { request(type: 'screen'): Promise<WakeLockSentinelLike> }

@@ -473,9 +473,28 @@ describe('RideScreen in free ride', () => {
     expect(screen.getByText('13')).toBeInTheDocument()
   })
 
+  it('does not pause on a tap in a gap of the touch controls', async () => {
+    const { c } = await setup({ workout: null })
+    const strip = document.querySelector('[data-part="touch-controls"]')!
+    fireEvent.pointerDown(strip, { pointerType: 'touch' })
+    fireEvent.click(strip)
+    expect(c.getSnapshot().paused).toBe(false)
+  })
+
   it('shows no shift buttons while ERG holds the target', async () => {
     await setup()
     expect(screen.queryByRole('button', { name: 'Heavier gear' })).not.toBeInTheDocument()
+  })
+})
+
+describe('RideScreen touch controls in ERG', () => {
+  it('raises the target and skips a block with the touch keys', async () => {
+    const { c, user } = await setup()
+    const before = c.getSnapshot().targetW!
+    await user.click(screen.getByRole('button', { name: 'Raise target 5 W' }))
+    expect(c.getSnapshot().targetW).toBe(before + 5)
+    await user.click(screen.getByRole('button', { name: 'Next block' }))
+    expect(c.getSnapshot().session?.blockIndex).toBe(1)
   })
 })
 
