@@ -79,13 +79,13 @@ function Screens() {
         controller={active.controller}
         settings={active.settings}
         onFinish={(ride, loadReleaseFailed) =>
-          setRoute({ name: 'summary', ride, loadReleaseFailed, devices: { trainer: active.trainer, hr: active.hr } })
+          setRoute({ name: 'summary', ride, loadReleaseFailed, devices: { trainer: active.trainer, hr: active.controller.heartRate } })
         }
         onReconnect={onReconnect}
         onCancel={() => {
           // The ride never began, so the controller stores nothing; the devices go as they do after a summary.
           active.controller.dispose().catch(() => {})
-          release({ trainer: active.trainer, hr: active.hr })
+          release({ trainer: active.trainer, hr: active.controller.heartRate })
           toStart()
         }}
       />
@@ -107,7 +107,7 @@ function Screens() {
       name: 'ride',
       active: {
         controller, settings, connect: devices.connect, trainerId: devices.trainer.id, rememberTrainer: devices.rememberTrainer,
-        trainer: devices.trainer, hr: devices.hr,
+        trainer: devices.trainer,
       },
     })
   }

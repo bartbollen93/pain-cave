@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BUTTON_SECONDARY } from '../components/buttons'
 import type { SessionView } from '../../engine/session'
+import type { ConnectionState } from '../../devices/types'
 import { GEARS } from '../../gears/gears'
 import { useShortcuts } from '../../keys/useShortcuts'
 import type { RideController, RideSnapshot } from '../../ride/controller'
@@ -65,7 +66,7 @@ function blockWhat(view: SessionView, workout: Workout, ftp: number): string {
 
 // The ready popup: what the ride is, then one line per device.
 function readyInfo(
-  c: RideController, connection: RideSnapshot['connection'], view: SessionView | null, workout: Workout | null,
+  c: RideController, snap: RideSnapshot, view: SessionView | null, workout: Workout | null,
 ): { summary: string; devices: { label: string; connected: boolean }[] } {
   let summary = 'ERG off, virtual gears'
   if (workout && view) {
@@ -73,9 +74,9 @@ function readyInfo(
     summary = view.targetW === null ? `${length}, starts with free riding` : `${length}, starts at ${view.targetW} W`
   }
   const devices = [
-    { label: `${c.trainerName} ${connection}`, connected: connection === 'connected' },
-    c.hrName
-      ? { label: `${c.hrName} connected`, connected: true }
+    { label: `${c.trainerName} ${snap.connection}`, connected: snap.connection === 'connected' },
+    c.hrName && snap.hrConnection
+      ? { label: `${c.hrName} ${snap.hrConnection}`, connected: snap.hrConnection === 'connected' }
       : { label: 'Heart rate not connected, optional', connected: false },
   ]
   return { summary, devices }
@@ -89,6 +90,11 @@ function RideTime({ name, label, value, end }: { name: 'elapsed' | 'left'; label
       <span data-readout={name} className="theme-big font-numeric text-[32px] font-bold leading-none text-fg sm:text-[40px]">{value}</span>
     </span>
   )
+}
+
+function ConnectionDot({ state }: { state: ConnectionState }) {
+  const tone = state === 'disconnected' ? 'bg-out' : state === 'connected' ? 'bg-in-range' : 'bg-near'
+  return <span aria-hidden="true" data-part="chip-dot" className={`size-2 rounded-full ${tone}`} />
 }
 
 function Pill({ children, strong }: { children: ReactNode; strong?: boolean }) {
@@ -251,14 +257,15 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
             {erg ? `ERG ${snap.targetW} W` : 'ERG off'}
           </Pill>
           <Pill>
-            <span
-              aria-hidden="true"
-              data-part="chip-dot"
-              className={`size-2 rounded-full ${disconnected ? 'bg-out' : snap.connection === 'connected' ? 'bg-in-range' : 'bg-near'}`}
-            />
+            <ConnectionDot state={snap.connection} />
             {controller.trainerName}
           </Pill>
-          {controller.hrName ? <Pill>{controller.hrName}</Pill> : null}
+          {controller.hrName && snap.hrConnection ? (
+            <Pill>
+              <ConnectionDot state={snap.hrConnection} />
+              {controller.hrName}
+            </Pill>
+          ) : null}
         </div>
       </header>
 
@@ -313,7 +320,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
         <RideGate
           state={gateState}
           rideName={workout ? controller.name : 'Free ride'}
-          {...readyInfo(controller, snap.connection, view, workout)}
+          {...readyInfo(controller, snap, view, workout)}
           elapsed={clock(elapsedSec)}
           left={leftSec === null ? null : clock(leftSec)}
           warning={releaseBanner}

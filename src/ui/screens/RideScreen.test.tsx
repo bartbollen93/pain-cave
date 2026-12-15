@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createEmitter, createStateHolder } from '../../devices/common'
 import { createSimulatedTrainer } from '../../devices/simulated'
+import type { HeartRateDevice } from '../../devices/types'
 import { RideController } from '../../ride/controller'
 import { resetDb } from '../../storage/db'
 import { DEFAULT_SETTINGS, type Settings } from '../../storage/settings'
@@ -22,6 +24,14 @@ const workout: Workout = {
   ],
 }
 
+function fakeStrap(id = 'strap', name = 'Polar H10') {
+  const state = createStateHolder('connected')
+  const device: HeartRateDevice = {
+    id, name, onHr: cb => createEmitter<[number, number]>().on(cb), onState: state.on, disconnect: vi.fn(async () => {}),
+  }
+  return { device, setState: state.set }
+}
+
 const cleanup: (() => Promise<unknown>)[] = []
 beforeEach(async () => {
   await resetDb()
@@ -33,12 +43,12 @@ afterEach(async () => {
 
 async function setup(opts: {
   workout?: Workout | null; failDrop?: boolean; ftpTest?: { avgW: number | null; seconds: number } | null
-  settings?: Settings; start?: boolean
+  settings?: Settings; start?: boolean; hr?: HeartRateDevice
 } = {}) {
   const rideSettings = opts.settings ?? settings
   const sim = createSimulatedTrainer({ now })
   if (opts.failDrop) vi.spyOn(sim, 'dropLoad').mockRejectedValue(new Error('not confirmed'))
-  const c = new RideController({ trainer: sim, settings: rideSettings, workout: opts.workout === undefined ? workout : opts.workout, now })
+  const c = new RideController({ trainer: sim, hr: opts.hr, settings: rideSettings, workout: opts.workout === undefined ? workout : opts.workout, now })
   cleanup.push(() => c.dispose(), () => sim.disconnect())
   await c.start({ paused: opts.start === false })
   await c.tick()
@@ -126,6 +136,26 @@ describe('RideScreen mouse pointer', () => {
     await setup({ settings: { ...settings, hideCursor: false, hideCursorSec: 5 } })
     act(() => vi.advanceTimersByTime(60_000))
     expect(root()).toHaveAttribute('data-cursor', 'shown')
+  })
+})
+
+describe('RideScreen heart rate strap', () => {
+  it('shows a connected strap with a green dot in the header and the ride popup', async () => {
+    const strap = fakeStrap()
+    await setup({ hr: strap.device, start: false })
+    const pill = screen.getByText('Polar H10', { selector: 'header *' })
+    expect(pill.querySelector('[data-part="chip-dot"]')).toHaveClass('bg-in-range')
+    expect(within(screen.getByRole('dialog')).getByText('Polar H10 connected')).toBeInTheDocument()
+  })
+
+  it('shows a dropped strap with a red dot in the header and as disconnected in the ride popup', async () => {
+    const strap = fakeStrap()
+    await setup({ hr: strap.device, start: false })
+    act(() => strap.setState('disconnected'))
+    const pill = screen.getByText('Polar H10', { selector: 'header *' })
+    expect(pill.querySelector('[data-part="chip-dot"]')).toHaveClass('bg-out')
+    const line = within(screen.getByRole('dialog')).getByText('Polar H10 disconnected')
+    expect(line.parentElement?.querySelector('[data-status]')).toHaveAttribute('data-status', 'off')
   })
 })
 

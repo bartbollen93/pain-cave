@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createEmitter, createStateHolder } from '../devices/common'
+import type { HeartRateDevice } from '../devices/types'
 import { createSimulatedTrainer } from '../devices/simulated'
 import { resetDb } from '../storage/db'
 import { getSamples } from '../storage/rides'
@@ -122,4 +124,23 @@ it('builds a fresh paused controller when the trainer drops before the first Sta
   expect(controller.workout?.name).toBe('Two blocks')
   expect(controller.getSnapshot().paused).toBe(true)
   expect(controller.getSnapshot().begun).toBe(false)
+})
+
+it('hands the strap the old controller holds now to the new controller', async () => {
+  const strap = (id: string): HeartRateDevice => {
+    const state = createStateHolder('connected')
+    return { id, name: id, onHr: cb => createEmitter<[number, number]>().on(cb), onState: state.on, disconnect: async () => {} }
+  }
+  const sim1 = createSimulatedTrainer({ now })
+  const old = new RideController({ trainer: sim1, hr: strap('dead'), settings, workout, now })
+  cleanup.push(() => old.dispose())
+  await old.start()
+  const fresh = strap('fresh')
+  old.setHeartRate(fresh)
+  sim1.failNow()
+
+  const sim2 = createSimulatedTrainer({ now })
+  const { controller } = await reconnectRide({ old, connect: async () => sim2, settings, now })
+  cleanup.push(() => controller.dispose(), () => sim2.disconnect())
+  expect(controller.heartRate).toBe(fresh)
 })

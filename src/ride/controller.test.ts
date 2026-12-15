@@ -59,17 +59,18 @@ function fakeTrainer() {
   return { trainer, emit, calls, setState: state.set }
 }
 
-function fakeHr() {
+function fakeHr(id = 'hr', name = 'HR') {
   const hr = createEmitter<[number, number]>()
   const state = createStateHolder('connected')
+  const disconnect = vi.fn(async () => {})
   const device: HeartRateDevice = {
-    id: 'hr',
-    name: 'HR',
+    id,
+    name,
     onHr: cb => hr.on(cb),
     onState: state.on,
-    disconnect: async () => {},
+    disconnect,
   }
-  return { device, emit: (bpm: number) => hr.emit(bpm, 0) }
+  return { device, emit: (bpm: number) => hr.emit(bpm, 0), setState: state.set, disconnect }
 }
 
 // Ticks once per second of ride time from `fromSec` to `toSec` inclusive.
@@ -481,6 +482,86 @@ describe('recording', () => {
     await c.tick()
     expect(c.getSnapshot().hr).toBe(148)
     expect(c.getSnapshot().hrZone).toBe(3)
+  })
+
+  it('reports the strap connection, null without a strap', async () => {
+    const f = fakeTrainer()
+    const h = fakeHr()
+    const c = make({ trainer: f.trainer, hr: h.device })
+    await c.start()
+    expect(c.getSnapshot().hrConnection).toBe('connected')
+    const bare = make({ trainer: fakeTrainer().trainer })
+    expect(bare.getSnapshot().hrConnection).toBeNull()
+    expect(bare.heartRate).toBeUndefined()
+  })
+
+  it('drops the reading and reports the strap as disconnected when it goes away', async () => {
+    const f = fakeTrainer()
+    const h = fakeHr()
+    const c = make({ trainer: f.trainer, hr: h.device })
+    await c.start()
+    h.emit(148)
+    await c.tick()
+    const seen: (string | null)[] = []
+    c.subscribe(s => seen.push(s.hrConnection))
+    h.setState('disconnected')
+    expect(seen).toContain('disconnected')
+    expect(c.getSnapshot()).toMatchObject({ hr: null, hrConnection: 'disconnected' })
+  })
+
+  it('swaps in a new strap: the old one is let go and its readings ignored', async () => {
+    const f = fakeTrainer()
+    const first = fakeHr('hr-1', 'Strap one')
+    const second = fakeHr('hr-2', 'Strap two')
+    const c = make({ trainer: f.trainer, hr: first.device })
+    await c.start()
+    first.setState('disconnected')
+    c.setHeartRate(second.device)
+    expect(first.disconnect).toHaveBeenCalledTimes(1)
+    expect(c.heartRate).toBe(second.device)
+    expect(c.hrName).toBe('Strap two')
+    expect(c.getSnapshot().hrConnection).toBe('connected')
+    first.emit(120)
+    await c.tick()
+    expect(c.getSnapshot().hr).toBeNull()
+    second.emit(150)
+    await c.tick()
+    expect(c.getSnapshot().hr).toBe(150)
+  })
+
+  it('does not disconnect the old object of the same strap, which shares its connection', async () => {
+    const f = fakeTrainer()
+    const old = fakeHr('hr-1')
+    const again = fakeHr('hr-1')
+    const c = make({ trainer: f.trainer, hr: old.device })
+    await c.start()
+    c.setHeartRate(again.device)
+    expect(old.disconnect).not.toHaveBeenCalled()
+    expect(c.heartRate).toBe(again.device)
+  })
+
+  it('takes a strap into a ride that started without one', async () => {
+    const f = fakeTrainer()
+    const h = fakeHr('hr-1', 'Strap')
+    const c = make({ trainer: f.trainer })
+    await c.start()
+    c.setHeartRate(h.device)
+    h.emit(140)
+    await c.tick()
+    expect(c.getSnapshot()).toMatchObject({ hr: 140, hrConnection: 'connected' })
+    expect(c.hrName).toBe('Strap')
+  })
+
+  it('lets a strap go that arrives after the ride was disposed', async () => {
+    const f = fakeTrainer()
+    const first = fakeHr('hr-1')
+    const late = fakeHr('hr-2')
+    const c = make({ trainer: f.trainer, hr: first.device })
+    await c.start()
+    await c.dispose()
+    c.setHeartRate(late.device)
+    expect(late.disconnect).toHaveBeenCalledTimes(1)
+    expect(c.heartRate).toBe(first.device)
   })
 
   it('treats 0 bpm as no heart rate, on screen and in the samples', async () => {

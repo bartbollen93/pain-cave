@@ -1,4 +1,4 @@
-import type { HeartRateDevice, TrainerDevice } from '../devices/types'
+import type { TrainerDevice } from '../devices/types'
 import { loadSettings, saveSettings, type Settings } from '../storage/settings'
 import type { RideController } from './controller'
 import { reconnectRide } from './reconnect'
@@ -12,16 +12,16 @@ export type ActiveRide = {
   trainerId?: string
   // The trainer was connected through the remembered-device flow, so a newly picked one is remembered too.
   rememberTrainer: boolean
-  // App owns the devices while riding and disconnects them when the rider leaves the summary.
+  // App owns the trainer while riding and disconnects it when the rider leaves the summary.
+  // The heart rate strap lives in the controller (controller.heartRate), which can swap it during the ride.
   trainer: TrainerDevice
-  hr?: HeartRateDevice
 }
 
 // Call straight from the click, so connect() inside reconnectRide still has the user gesture.
 export async function reconnectActiveRide(active: ActiveRide): Promise<ActiveRide> {
   const { controller, trainer } = await reconnectRide({
     old: active.controller, connect: active.connect, trainerId: active.trainerId,
-    settings: active.settings, hr: active.hr,
+    settings: active.settings,
   })
   // A different trainer was picked: let the old one go. The same device shares its GATT server
   // with the new connection, so disconnecting the old object would cut the new one.
