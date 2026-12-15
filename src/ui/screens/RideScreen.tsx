@@ -21,6 +21,7 @@ import { ShortcutHelp } from '../components/ShortcutHelp'
 import { StatCard } from '../components/StatCard'
 import { WorkoutProfile } from '../components/WorkoutProfile'
 import { hrZoneFill, hrZoneUppers } from '../../metrics/zones'
+import { useIdleCursor } from '../components/useIdleCursor'
 import { LABEL } from '../components/zoneClasses'
 
 type Props = {
@@ -36,6 +37,9 @@ type Props = {
 
 
 const pad = (n: number) => String(n).padStart(2, '0')
+
+// Buttons set their own pointer cursor, so the hidden cursor has to reach every element under the root.
+const HIDE_CURSOR = ' cursor-none [&_*]:cursor-none'
 
 function clock(sec: number): string {
   const s = Math.max(0, sec)
@@ -190,6 +194,7 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
     help: toggleHelp,
   })
   useTapToPause(!gateOpen && !helpOpen, () => void controller.togglePause())
+  const cursorHidden = useIdleCursor(settings.hideCursor, settings.hideCursorSec * 1000)
 
   function reconnect() {
     setReconnectError(null)
@@ -227,7 +232,10 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
     ) : null
 
   return (
-    <div className="flex min-h-screen flex-col gap-4 bg-bg px-4 pt-5 pb-5 text-fg sm:gap-6 sm:px-6 sm:pt-8 sm:pb-6 lg:px-10">
+    <div
+      data-cursor={cursorHidden ? 'hidden' : 'shown'}
+      className={`flex min-h-screen flex-col gap-4 bg-bg px-4 pt-5 pb-5 text-fg sm:gap-6 sm:px-6 sm:pt-8 sm:pb-6 lg:px-10${cursorHidden ? HIDE_CURSOR : ''}`}
+    >
       {gateOpen ? null : releaseBanner}
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">

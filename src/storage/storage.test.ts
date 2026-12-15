@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { resetDb } from './db'
-import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings'
+import { DEFAULT_SETTINGS, loadSettings, mergeSettings, saveSettings } from './settings'
 import { deleteWorkout, listWorkouts, saveWorkout } from './workouts'
 import {
   activeRide, appendSamples, createRide, deleteAllRides, finishRide, getRide, getSamples, listRides, updateRide,
@@ -36,6 +36,25 @@ describe('settings', () => {
     const s = await loadSettings()
     expect(s.ftp).toBe(300)
     expect(s.startGear).toBe(12)
+  })
+})
+
+describe('cursor settings', () => {
+  it('hides the pointer after 5 seconds by default', () => {
+    expect(mergeSettings(undefined)).toMatchObject({ hideCursor: true, hideCursorSec: 5 })
+  })
+  it('falls back to 5 seconds for a value out of range or not a whole number', () => {
+    for (const bad of [0, 1, 61, 500, 2.5, '7', null]) {
+      expect(mergeSettings({ hideCursorSec: bad as never }).hideCursorSec).toBe(5)
+    }
+  })
+  it('keeps a valid number of seconds', () => {
+    expect(mergeSettings({ hideCursorSec: 12 }).hideCursorSec).toBe(12)
+    expect(mergeSettings({ hideCursorSec: 2 }).hideCursorSec).toBe(2)
+    expect(mergeSettings({ hideCursorSec: 60 }).hideCursorSec).toBe(60)
+  })
+  it('keeps the pointer switched off', () => {
+    expect(mergeSettings({ hideCursor: false }).hideCursor).toBe(false)
   })
 })
 

@@ -33,12 +33,14 @@ afterEach(async () => {
 
 async function setup(opts: {
   workout?: Workout | null; failDrop?: boolean; ftpTest?: { avgW: number | null; seconds: number } | null
+  settings?: Settings; start?: boolean
 } = {}) {
+  const rideSettings = opts.settings ?? settings
   const sim = createSimulatedTrainer({ now })
   if (opts.failDrop) vi.spyOn(sim, 'dropLoad').mockRejectedValue(new Error('not confirmed'))
-  const c = new RideController({ trainer: sim, settings, workout: opts.workout === undefined ? workout : opts.workout, now })
+  const c = new RideController({ trainer: sim, settings: rideSettings, workout: opts.workout === undefined ? workout : opts.workout, now })
   cleanup.push(() => c.dispose(), () => sim.disconnect())
-  await c.start()
+  await c.start({ paused: opts.start === false })
   await c.tick()
   if (opts.ftpTest !== undefined) {
     const real = c.getSnapshot()
@@ -47,7 +49,7 @@ async function setup(opts: {
   const onFinish = vi.fn()
   const onReconnect = vi.fn(async () => {})
   const user = userEvent.setup()
-  render(<RideScreen controller={c} settings={settings} onFinish={onFinish} onReconnect={onReconnect} onCancel={() => {}} />)
+  render(<RideScreen controller={c} settings={rideSettings} onFinish={onFinish} onReconnect={onReconnect} onCancel={() => {}} />)
   return { c, sim, user, onFinish, onReconnect }
 }
 
@@ -91,6 +93,39 @@ describe('RideScreen ride times', () => {
     const times = document.querySelector('[data-part="ride-times"]') as HTMLElement
     expect(times.querySelector('[data-readout="elapsed"]')).toHaveClass('text-[32px]')
     expect(times.querySelector('[data-readout="left"]')).toBeNull()
+  })
+})
+
+describe('RideScreen mouse pointer', () => {
+  afterEach(() => vi.useRealTimers())
+  const root = () => document.querySelector('[data-cursor]') as HTMLElement
+  // Only the timeouts are faked, and they still advance on their own, so the ride setup runs as usual.
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true }))
+
+  it('hides the pointer after the idle time and shows it again on a mouse move', async () => {
+    await setup({ settings: { ...settings, hideCursor: true, hideCursorSec: 5 } })
+    expect(root()).toHaveAttribute('data-cursor', 'shown')
+    act(() => vi.advanceTimersByTime(5000))
+    expect(root()).toHaveAttribute('data-cursor', 'hidden')
+    expect(root()).toHaveClass('cursor-none')
+    fireEvent.mouseMove(document)
+    expect(root()).toHaveAttribute('data-cursor', 'shown')
+    expect(root()).not.toHaveClass('cursor-none')
+  })
+
+  it('shows the pointer on a mouse move while the ride popup is open', async () => {
+    await setup({ settings: { ...settings, hideCursor: true, hideCursorSec: 5 }, start: false })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(5000))
+    expect(root()).toHaveAttribute('data-cursor', 'hidden')
+    fireEvent.mouseMove(document)
+    expect(root()).toHaveAttribute('data-cursor', 'shown')
+  })
+
+  it('keeps the pointer when the setting is off', async () => {
+    await setup({ settings: { ...settings, hideCursor: false, hideCursorSec: 5 } })
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(root()).toHaveAttribute('data-cursor', 'shown')
   })
 })
 
