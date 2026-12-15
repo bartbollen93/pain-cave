@@ -82,17 +82,8 @@ body {
   animation: heartbeat 1s ease-out infinite;
 }
 
-/* The crank icon on the cadence card: one turn per period, which the card sets to one pedal revolution. */
-@keyframes crank-spin {
-  to { transform: rotate(360deg); }
-}
-.crank-spin {
-  animation: crank-spin 1s linear infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .heartbeat,
-  .crank-spin { animation: none; }
+  .heartbeat { animation: none; }
 }
 
 @keyframes block-pulse {

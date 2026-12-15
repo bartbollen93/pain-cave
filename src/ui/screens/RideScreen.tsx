@@ -269,7 +269,8 @@ export function RideScreen({ controller, settings, onFinish, onReconnect, onCanc
               <UpNextList upcoming={view.upcoming} max={3} />
             </div>
           )}
-          <div className="grid grid-cols-2 gap-4 sm:gap-5">
+          {/* Heart rate and cadence carry a bar, so the first two cards take a full row each; speed and distance share the last. */}
+          <div className="grid grid-cols-2 gap-4 sm:gap-5 [&>*:nth-child(-n+2)]:col-span-2">
             <HeartRateCard hr={snap.hr} zone={snap.hrZone}
               zoneFill={snap.hr === null ? null : hrZoneFill(snap.hr, hrZoneUppers(settings.hrZones))} />
             <CadenceCard cadence={snap.cadence} range={snap.cadenceRange} state={snap.cadenceState} />

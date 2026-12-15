@@ -63,13 +63,13 @@ describe('RideScreen cadence', () => {
   it('adds the cadence range to the block line and the cadence card', async () => {
     await setup({ workout: cadenceWorkout })
     expect(screen.getByText('Block 1 of 2 at 145 W, cadence 105 to 110')).toBeInTheDocument()
-    expect(screen.getByText('105 to 110 rpm')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /^(Cadence|No cadence).*105 to 110 rpm$/ })).toBeInTheDocument()
   })
 
   it('keeps the range on the cadence card with ERG off', async () => {
     const { c } = await setup({ workout: cadenceWorkout })
     act(() => c.toggleErg())
-    expect(screen.getByText('105 to 110 rpm')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /^(Cadence|No cadence).*105 to 110 rpm$/ })).toBeInTheDocument()
   })
 })
 

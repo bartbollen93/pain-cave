@@ -39,6 +39,15 @@ describe('rideToFit', () => {
     expect(messages.activityMesgs).toHaveLength(1)
   })
 
+  it('names the activity after the ride and labels it Indoor fietsen', () => {
+    const { ride, samples } = makeRide([])
+    const { errors, messages } = decode(rideToFit({ ...ride, name: 'Sweet Spot 2x20' }, samples))
+    expect(errors).toEqual([])
+    expect(messages.workoutMesgs![0].wktName).toBe('Sweet Spot 2x20')
+    expect(messages.sportMesgs![0]).toMatchObject({ sport: 'cycling', subSport: 'indoorCycling', name: 'Indoor fietsen' })
+    expect(messages.sessionMesgs![0].sportProfileName).toBe('Indoor fietsen')
+  })
+
   it('writes one lap when there are no lap marks', () => {
     const { ride, samples } = makeRide([])
     expect(decode(rideToFit(ride, samples)).messages.lapMesgs).toHaveLength(1)
