@@ -10,6 +10,10 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 - When your cadence stays under 50 rpm for 3 seconds in ERG, the trainer eases off to half the target and a banner asks you to spin up, so a tired moment does not lock up the pedals. At 70 rpm or more for 2 seconds it eases back in. Settings has a switch for it under During a ride.
 - Auto-pause: in a workout, 5 seconds without pedalling pauses the ride and releases the load, and pedalling at 40 rpm or more for 2 seconds resumes it with a soft start. A pause you make yourself never resumes on its own. Settings has a switch for it under During a ride.
 
+### Changed
+
+- Every theme shows the power zone ladder next to the power number: five columns that light up to your current zone, with a ZONE caption, in the theme's own zone colours. Before, only Insert Coin had it.
+
 ## 1.6.0 (2026-12-15)
 
 ### Added

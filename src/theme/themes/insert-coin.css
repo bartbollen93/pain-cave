@@ -311,51 +311,13 @@
 }
 
 /* ----- Power zone ladder -----
-   Five pixel columns of rising height at the right end of the power figure row, lit up to the current zone like a
-   level meter, with a ZONE caption on top. It is a flex item of that row (margin-left: auto), so it only takes the
-   space the number and unit leave free and never overlaps them or the margin bar below. It shrinks with the panel
-   and is left out when the panel is too narrow to hold it next to the number. */
-[data-theme="insert-coin"] [data-power-zone] {
-  container-type: inline-size;
-  --l1: color-mix(in srgb, var(--zone-1) 16%, var(--panel));
-  --l2: color-mix(in srgb, var(--zone-2) 16%, var(--panel));
-  --l3: color-mix(in srgb, var(--zone-3) 16%, var(--panel));
-  --l4: color-mix(in srgb, var(--zone-4) 16%, var(--panel));
-  --l5: color-mix(in srgb, var(--zone-5) 16%, var(--panel));
-}
-[data-theme="insert-coin"] [data-power-zone="1"] { --zone-caption: "ZONE 1"; }
-[data-theme="insert-coin"] [data-power-zone="2"] { --zone-caption: "ZONE 2"; }
-[data-theme="insert-coin"] [data-power-zone="3"] { --zone-caption: "ZONE 3"; }
-[data-theme="insert-coin"] [data-power-zone="4"] { --zone-caption: "ZONE 4"; }
-[data-theme="insert-coin"] [data-power-zone="5"] { --zone-caption: "ZONE 5"; }
-[data-theme="insert-coin"] :is([data-power-zone="1"], [data-power-zone="2"], [data-power-zone="3"], [data-power-zone="4"], [data-power-zone="5"]) { --l1: var(--zone-1); }
-[data-theme="insert-coin"] :is([data-power-zone="2"], [data-power-zone="3"], [data-power-zone="4"], [data-power-zone="5"]) { --l2: var(--zone-2); }
-[data-theme="insert-coin"] :is([data-power-zone="3"], [data-power-zone="4"], [data-power-zone="5"]) { --l3: var(--zone-3); }
-[data-theme="insert-coin"] :is([data-power-zone="4"], [data-power-zone="5"]) { --l4: var(--zone-4); }
-[data-theme="insert-coin"] [data-power-zone="5"] { --l5: var(--zone-5); }
+   tokens.css draws the ladder for every theme. Insert Coin cuts its columns into pixel rows and writes the caption in
+   the pixel label face. */
 [data-theme="insert-coin"] [data-power-zone] [data-part="power-row"]::after {
-  content: var(--zone-caption);
-  flex: 0 1 196px;
-  min-width: 96px; /* the caption width; the container rule below drops the ladder before space runs out */
-  margin-left: auto;
-  align-self: flex-end;
-  box-sizing: border-box;
-  height: min(200px, 22vh);
-  white-space: nowrap;
-  text-align: right;
   font-family: var(--face-label);
   font-size: 16px;
-  line-height: 20px;
   letter-spacing: 0.08em;
   color: var(--fg);
-  pointer-events: none;
-  /* Five columns, 16 % wide, spread edge to edge, from 25 % to 100 % of the height under the caption */
-  background:
-    linear-gradient(var(--l1), var(--l1)) 0% 100% / 16% calc((100% - 30px) * 0.25) no-repeat,
-    linear-gradient(var(--l2), var(--l2)) 25% 100% / 16% calc((100% - 30px) * 0.43) no-repeat,
-    linear-gradient(var(--l3), var(--l3)) 50% 100% / 16% calc((100% - 30px) * 0.62) no-repeat,
-    linear-gradient(var(--l4), var(--l4)) 75% 100% / 16% calc((100% - 30px) * 0.81) no-repeat,
-    linear-gradient(var(--l5), var(--l5)) 100% 100% / 16% calc(100% - 30px) no-repeat;
   /* The caption line stays whole; the columns are cut into 8 px rows with 2 px gaps from the bottom. */
   -webkit-mask:
     linear-gradient(#000, #000) 0 0 / 100% 22px no-repeat,
@@ -363,10 +325,6 @@
   mask:
     linear-gradient(#000, #000) 0 0 / 100% 22px no-repeat,
     repeating-linear-gradient(to top, #000 0 8px, transparent 8px 10px);
-}
-/* Too narrow for the number, the unit and a readable ladder: the plain panel. */
-@container (max-width: 600px) {
-  [data-theme="insert-coin"] [data-power-zone] [data-part="power-row"]::after { display: none; }
 }
 
 /* ----- Zone blocks glow in their own colour; dark text on them gets no glow ----- */
