@@ -21,7 +21,9 @@ import { RideScreen } from './screens/RideScreen'
 // Dark and Cryo style the ride components through their class names only. The theme hooks for Insert Coin are data
 // attributes, so adding them must leave every class name as it was. This snapshot was taken before the hooks existed.
 
-const settings = { ...DEFAULT_SETTINGS, ftp: 236 }
+// The ERG assists are off: the test moves the clock 30 s without the simulated trainer's timer sending a cadence,
+// which would ease ERG off and pause the ride.
+const settings = { ...DEFAULT_SETTINGS, ftp: 236, softStart: false, ergBailout: false, autoPause: false }
 const workout: Workout = {
   id: 'w', name: 'Tempo', description: '', totalSec: 300,
   blocks: [
@@ -37,7 +39,7 @@ const session: SessionView = {
 const snap: RideSnapshot = {
   session, mode: 'erg', paused: false, connection: 'connected',
   wattsAvg: 130, wattsNow: 130, targetW: 118, margin: 'near',
-  cadence: 90, cadenceRange: null, cadenceState: null, hr: 148, hrZone: 3, hrConnection: 'connected', ergAssist: null, speedKmh: 30, distanceKm: 1, position: 'hoods',
+  cadence: 90, cadenceRange: null, cadenceState: null, hr: 148, hrZone: 3, hrConnection: 'connected', ergAssist: null, autoPaused: false, speedKmh: 30, distanceKm: 1, position: 'hoods',
   gear: GEARS[11], rideSec: 30, laps: [], sessionAvgW: 120, intervalAvgW: 125, loadReleaseFailed: false, finished: false, begun: true, blockOffsetW: 0, sessionPercent: 0, adjust: null, lastBlock: null, ftpTest: null,
 }
 

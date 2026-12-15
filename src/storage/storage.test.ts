@@ -66,6 +66,9 @@ describe('ERG assist settings', () => {
   it('eases off at low cadence by default', () => {
     expect(mergeSettings(undefined).ergBailout).toBe(true)
   })
+  it('pauses on its own by default', () => {
+    expect(mergeSettings(undefined).autoPause).toBe(true)
+  })
 })
 
 describe('workouts', () => {

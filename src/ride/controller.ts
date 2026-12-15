@@ -13,6 +13,7 @@ import { steadySpeed, stepSpeed, type Position, type RiderParams } from '../phys
 import { appendSamples, createRide, getSamples, updateRide, type Ride, type RideSample } from '../storage/rides'
 import type { Settings } from '../storage/settings'
 import type { Workout } from '../workout/types'
+import { idleAutoPause, stepAutoPause, type AutoPauseState } from './autoPause'
 import { assistFactor, normalAssist, softStart, stepAssist, type ErgAssist } from './ergAssist'
 
 export type RideMode = 'erg' | 'free'
@@ -26,6 +27,8 @@ export type RideSnapshot = {
   // How the trainer holds the ERG target: easing in after a pause or eased off at low cadence. Null when it holds the
   // target in full or holds no ERG target.
   ergAssist: 'soft-start' | 'bailout' | null
+  // The ride paused itself because the rider stopped pedalling, and resumes when they pedal again.
+  autoPaused: boolean
   // The heart rate strap's connection, null when the ride has no strap.
   hrConnection: ConnectionState | null
   // The cadence range of the current block, in any mode, and how the cadence sits against it (null when not riding).
@@ -140,6 +143,8 @@ export class RideController {
   // Trainer commands. `epoch` invalidates replies from before a pause, resume or mode change.
   private epoch = 0
   private assist: ErgAssist = normalAssist()
+  private autoPause: AutoPauseState = idleAutoPause()
+  private autoPausedNow = false
   private lastSentTarget: number | null = null
   // Epoch of the command still awaiting a reply, or null. A reply from an older epoch blocks nothing.
   private targetInFlight: number | null = null
@@ -275,7 +280,10 @@ export class RideController {
       }
       if (this.buffer.length >= FLUSH_EVERY) flush = this.flush()
       this.stepAssist(now)
+      if (await this.stepAutoPause(now)) return
       this.sendCommand(now)
+    } else if (this.autoPausedNow && this.connection === 'connected' && !this.pausing) {
+      await this.stepAutoPause(now)
     }
     this.emit()
     if (flush) await flush
@@ -283,6 +291,9 @@ export class RideController {
 
   async togglePause(): Promise<void> {
     if (this.finished || this.finishing || this.pausing || !this.started || this.disposed) return
+    // A pause or resume by the rider: from now on the rider decides.
+    this.autoPausedNow = false
+    this.autoPause = idleAutoPause()
     if (!this.paused) {
       const t0 = this.now()
       this.recordUpTo(t0)
@@ -418,6 +429,8 @@ export class RideController {
   private onTrainerState(s: ConnectionState): void {
     this.connection = s
     if (s === 'disconnected') {
+      // After a disconnect the rider reconnects and resumes by hand.
+      this.autoPausedNow = false
       this.resetCommands()
       if (this.isRiding() && !this.pausing) {
         // The load cannot be dropped without a connection: pause and save what we have.
@@ -622,6 +635,28 @@ export class RideController {
 
   // Only while the trainer holds an ERG target. On the gears the fallback ends and its count starts over; a soft start
   // keeps running, so a resume in a free block still eases into the next ERG block.
+  // Only in an ERG block of a begun ride. True when it paused the ride, so the tick stops there.
+  private async stepAutoPause(now: number): Promise<boolean> {
+    const riding = this.isRiding()
+    if (!this.settings.autoPause || (riding && this.gearsActive(now))) {
+      this.autoPause = idleAutoPause()
+      return false
+    }
+    const { state, action } = stepAutoPause(this.autoPause, now, this.currentCadence(now), riding)
+    this.autoPause = state
+    if (action === 'pause') {
+      await this.togglePause()
+      this.autoPausedNow = true
+      this.emit()
+      return true
+    }
+    if (action === 'resume') {
+      this.autoPausedNow = false
+      this.resume()
+    }
+    return false
+  }
+
   private stepAssist(now: number): void {
     if (this.gearsActive(now)) {
       if (this.assist.phase === 'bailout') this.assist = normalAssist()
@@ -768,6 +803,7 @@ export class RideController {
       margin: this.isRiding() && targetW !== null && wattsAvg !== null && ergAssist === null
         ? marginState(wattsAvg, targetW, this.settings.marginPct) : null,
       ergAssist,
+      autoPaused: this.autoPausedNow && this.paused,
       cadence,
       cadenceRange,
       // Judged like the power margin: only while riding.

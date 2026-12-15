@@ -384,6 +384,7 @@ export function RideScreen({
           onCancel={onCancel}
           notBegun={!snap.begun && !controller.restored}
           onReconnect={reconnect}
+          autoPaused={snap.autoPaused}
           hrAction={hrAction}
           onHr={connectHr}
           hrBusy={hrBusy}

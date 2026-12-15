@@ -8,6 +8,7 @@ All notable changes to pain-cave are listed here. The format follows [Keep a Cha
 
 - Soft start: after Start, Resume or an automatic resume the trainer eases from half the ERG target to the full target over 10 seconds, so a hard interval does not hit at once after a break. The ERG chip reads "ERG easing in" meanwhile. Settings has a switch for it under During a ride.
 - When your cadence stays under 50 rpm for 3 seconds in ERG, the trainer eases off to half the target and a banner asks you to spin up, so a tired moment does not lock up the pedals. At 70 rpm or more for 2 seconds it eases back in. Settings has a switch for it under During a ride.
+- Auto-pause: in a workout, 5 seconds without pedalling pauses the ride and releases the load, and pedalling at 40 rpm or more for 2 seconds resumes it with a soft start. A pause you make yourself never resumes on its own. Settings has a switch for it under During a ride.
 
 ## 1.6.0 (2026-12-15)
 

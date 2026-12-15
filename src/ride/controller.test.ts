@@ -20,9 +20,10 @@ const at = (ms: number) => {
 }
 
 // The ERG assists are off here so the other tests see the plain target; their own tests switch them on.
-const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200, softStart: false, ergBailout: false }
+const settings: Settings = { ...DEFAULT_SETTINGS, ftp: 200, softStart: false, ergBailout: false, autoPause: false }
 const assisted: Settings = { ...settings, softStart: true }
 const bailing: Settings = { ...settings, softStart: true, ergBailout: true }
+const pausing: Settings = { ...settings, softStart: true, autoPause: true }
 
 // 100 W for 60 s, 160 W for 60 s, then a free block.
 const workout: Workout = {
@@ -256,6 +257,114 @@ describe('Ease off at low cadence', () => {
     await ride(c, f, 0, 20_000, 90)
     expect(await ride(c, f, 20_250, 30_000, 30)).toEqual([])
     expect(c.getSnapshot().ergAssist).toBeNull()
+  })
+})
+
+describe('Auto-pause', () => {
+  // Ticks every 250 ms from `fromMs` to `toMs`, sending `cadence` with each tick when given.
+  async function ride(c: RideController, f: ReturnType<typeof fakeTrainer>, fromMs: number, toMs: number, cadence?: number) {
+    const before = f.calls.length
+    for (let ms = fromMs; ms <= toMs; ms += 250) {
+      at(ms)
+      if (cadence !== undefined) f.emit(cadence === 0 ? 0 : 100, cadence)
+      await c.tick()
+    }
+    return f.calls.slice(before)
+  }
+
+  it('pauses 5 seconds after the rider stops pedalling, dropping the load first', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 14_750, 0)
+    expect(c.getSnapshot().paused).toBe(false)
+    const sent = await ride(c, f, 15_000, 15_000, 0)
+    expect(sent).toContain('drop')
+    expect(c.getSnapshot()).toMatchObject({ paused: true, autoPaused: true })
+  })
+
+  it('resumes after 2 seconds of pedalling and eases the trainer back in', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 15_000, 0)
+    await ride(c, f, 15_250, 29_750, 0)
+    expect(c.getSnapshot().paused).toBe(true)
+    await ride(c, f, 30_000, 31_750, 50)
+    expect(c.getSnapshot().paused).toBe(true)
+    const sent = await ride(c, f, 32_000, 32_250, 50)
+    expect(c.getSnapshot()).toMatchObject({ paused: false, autoPaused: false, ergAssist: 'soft-start' })
+    expect(sent).toContain('power 50')
+  })
+
+  it('does not resume a ride the rider paused', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 5_000, 90)
+    await c.togglePause()
+    await ride(c, f, 5_250, 15_000, 90)
+    expect(c.getSnapshot()).toMatchObject({ paused: true, autoPaused: false })
+  })
+
+  it('never presses the first Start', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start({ paused: true })
+    await ride(c, f, 0, 10_000, 90)
+    expect(c.getSnapshot()).toMatchObject({ paused: true, begun: false })
+  })
+
+  it('does not resume without the trainer, and forgets the auto-pause when it disconnects', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 15_000, 0)
+    f.setState('disconnected')
+    expect(c.getSnapshot().autoPaused).toBe(false)
+    await ride(c, f, 15_250, 25_000, 90)
+    expect(c.getSnapshot().paused).toBe(true)
+  })
+
+  it('never pauses with ERG off', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing })
+    await c.start()
+    c.toggleErg()
+    await ride(c, f, 0, 20_000, 0)
+    expect(c.getSnapshot().paused).toBe(false)
+  })
+
+  it('never pauses a free ride', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: pausing, workout: null })
+    await c.start()
+    await ride(c, f, 0, 20_000, 0)
+    expect(c.getSnapshot().paused).toBe(false)
+  })
+
+  it('never pauses when the setting is off', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: { ...pausing, autoPause: false } })
+    await c.start()
+    await ride(c, f, 0, 20_000, 0)
+    expect(c.getSnapshot().paused).toBe(false)
+  })
+
+  it('eases off first when the rider stops, pauses after, and eases in after the resume', async () => {
+    const f = fakeTrainer()
+    const c = make({ trainer: f.trainer, settings: { ...pausing, ergBailout: true } })
+    await c.start()
+    await ride(c, f, 0, 9_750, 90)
+    await ride(c, f, 10_000, 13_000, 0)
+    expect(c.getSnapshot()).toMatchObject({ paused: false, ergAssist: 'bailout' })
+    await ride(c, f, 13_250, 15_000, 0)
+    expect(c.getSnapshot().paused).toBe(true)
+    await ride(c, f, 15_250, 22_000, 80)
+    expect(c.getSnapshot()).toMatchObject({ paused: false, ergAssist: 'soft-start' })
   })
 })
 
